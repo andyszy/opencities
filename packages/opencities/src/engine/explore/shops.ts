@@ -10,7 +10,7 @@ export type Shop = { id: string; name: string; kind: string; at: [lat: number, l
 export type ShopFile = { paths?: Paths; timeZone: string; shops: Shop[] };
 /** What someone reads after choosing a sign. */
 export type ShopCard = Shop & { week: Week | null; now: State | null; /** The day there now, Monday first. */ day: number };
-type Sign = { shop: Shop; wall: Solid; x: number; y: number; z: number; /** Points away from the wall. */ nx: number; nz: number; wide: number };
+type Sign = { shop: Shop; wall: Solid; x: number; y: number; z: number; /** Points away from the wall. */ nx: number; nz: number; wide: number; front?: { colors: string[]; sill: number } };
 
 const TALL = 0.75, SEEN = 95, MARGIN = 0.35, COLS = 4, W = 768, H = 96, CELL = 48;
 const GROUPS: [RegExp, string][] = [
@@ -19,6 +19,41 @@ const GROUPS: [RegExp, string][] = [
   [/^(bank|dry_cleaning|laundry|copyshop|travel_agency|ticket|storage_rental|car_repair|car|tailor|optician|hairdresser|beauty|massage|tattoo|cosmetics)$/, "#31404c"],
 ];
 const colorOf = (kind: string) => GROUPS.find(([r]) => r.test(kind))?.[1] ?? "#1f5273";
+// Daylight approximations, checked 2026-12-27. Only use a chain's colors for a mapped convenience store.
+function bands(shop: Shop) {
+  if (shop.kind !== "convenience") return;
+  // https://cu.bgfretail.com/brand_info/story.do?category=brand_info&depth2=1
+  if (/^CU($|\s)/i.test(shop.name)) return ["#693b97", "#a5cf4c"];
+  // https://devhpimg.gsretail.com/gsretail/en/corporation/about-gs-retail/corporate-and-brand-identity/gs-symbol
+  if (/^GS25($|\s|[가-힣]+점$)/i.test(shop.name)) return ["#2676bc", "#32bfda"];
+  // https://designcompass.org/en/2026/07/14/7-eleven-korea-new-visual-identity/
+  if (/^(7[- ]?(eleven|11)|세븐일레븐)($|\s)/i.test(shop.name)) return ["#158367", "#ed852e", "#c93e34"];
+}
+
+// The last part of the sign's own strip holds the glass below it. No extra texture or draw call.
+const GLASS = 544;
+function storefront(pen: CanvasRenderingContext2D, colors: string[]) {
+  const rect = (x: number, y: number, w: number, h: number, color: string) => {
+    pen.fillStyle = color; pen.fillRect(GLASS + x, y, w, h);
+  };
+  rect(0, 0, 224, H, "#34444c");
+  rect(4, 4, 216, 82, "#779195");
+  for (const x of [8, 60, 112, 164]) rect(x, 10, 44, 3, "#faf4da");
+  // Rows of goods seen through the plate glass, behind a pair of sliding doors.
+  const goods = ["#d7bd84", "#ae7763", "#d3d5c7", "#799a8a", "#95b5c3"];
+  for (const x of [6, 154]) for (let row = 0; row < 3; row++) {
+    const y = 49 + 12 * row;
+    rect(x, y, 64, 10, "#51666c");
+    for (let i = 0; i < 10; i++) rect(x + 2 + i * 6, y + i % 3, 5, 9 - i % 3, goods[(x + row * 3 + i) % goods.length]);
+    rect(x, y + 9, 64, 2, "#e7dfc8");
+  }
+  rect(76, 23, 72, 69, "#526d77");
+  rect(4, 19, 216, 3, "#34444c");
+  for (const x of [36, 72, 110, 148, 184]) rect(x, 20, 4, 72, "#34444c");
+  rect(4, 39, 216, 3, colors[0]);
+  rect(4, 42, 216, 2, colors[1]);
+  for (const x of [105, 116]) rect(x, 49, 3, 17, "#d9e2df");
+}
 /** A shop on another floor has no sign on the street. */
 const onStreet = (s: Shop) => !s.level || s.level.split(";").some((v) => v.trim() === "0");
 const wallCell = (x: number, z: number) => `${Math.floor(x / 12)},${Math.floor(z / 12)}`;
@@ -37,7 +72,7 @@ const reach = (solids: Solid[], x: number, y: number, z: number, dx: number, dz:
 };
 
 /** Finds a shop's building, and a free stretch of its wall that faces the street. Signs already up are in `taken`. The way it chooses is by zhou-boxuan. */
-export function hang(world: World, roads: Roads, shop: Shop, [px, pz]: readonly [x: number, z: number], taken: Map<string, Sign[]>): Sign | null {
+export function hang(world: World, roads: Roads, shop: Shop, [px, pz]: readonly [x: number, z: number], taken: Map<string, Sign[]>, colors?: string[]): Sign | null {
   if (!onStreet(shop)) return null;
   const cell = (v: number) => Math.floor(v / 12), around = world.near(px, pz, 22), base = world.ground(px, pz);
   const free = (s: Sign) => {
@@ -51,7 +86,7 @@ export function hang(world: World, roads: Roads, shop: Shop, [px, pz]: readonly 
   };
   // Rough outlines have gaps, so a sign on one could float.
   const close = around.filter((s) => !s.rough && s.low < base + 1.5 && s.high > base + 2.9).map((solid) => ({ solid, apart: inside(solid.ring, px, pz) ? 0 : Math.min(...solid.ring.map((a, i) => { const b = solid.ring[(i + 1) % solid.ring.length], dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((px - a.x) * dx + (-pz - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(a.x + dx * t - px, a.y + dy * t + pz); })) })).filter((c) => c.apart < 15).sort((a, b) => a.apart - b.apart);
-  const wide = Math.min(6, Math.max(2.2, 0.75 + shop.name.length * 0.3)), room = wide / 2 + MARGIN, options: { s: Sign; score: number }[] = [];
+  const wide = colors ? 5.4 : Math.min(6, Math.max(2.2, 0.75 + shop.name.length * 0.3)), room = wide / 2 + MARGIN, options: { s: Sign; score: number }[] = [];
   // One address is often drawn as a front and a back building, so its neighbors' street walls count too.
   for (const { solid, apart } of close) {
     const { ring } = solid, turn = Math.sign(ring.reduce((sum, a, i) => { const b = ring[(i + 1) % ring.length]; return sum + a.x * b.y - b.x * a.y; }, 0)) || 1;
@@ -81,12 +116,21 @@ export function hang(world: World, roads: Roads, shop: Shop, [px, pz]: readonly 
       return low.some((w) => inside(w.ring, x + s.nx * 3, z + s.nz * 3) || inside(w.ring, x + s.nx * 1.5, z + s.nz * 1.5)) ? 0 : reach(walls, x + s.nx * 3, s.y, z + s.nz * 3, -s.nx, -s.nz);
     });
     if (far.some((t) => t < 1 || t > 5.5 || Math.abs(t - far[0]) > 0.12)) continue;
+    if (colors) {
+      if (s.wall.gates?.length || s.wall.open || Math.hypot(s.x - px, s.z - pz) > 15 || far.some((t) => Math.abs(t - 3) > 0.04)) continue;
+      const ground = [-wide / 2, 0, wide / 2].map((d) => world.ground(s.x + s.nz * d, s.z - s.nx * d));
+      const sill = Math.min(...ground);
+      if (s.wall.low > sill + 0.2 || Math.max(...ground) - sill > 0.45) continue;
+      s.y = Math.min(s.y, sill + 3.35);
+      s.front = { colors, sill };
+    }
     s.x += s.nx * (3 - far[0]); s.z += s.nz * (3 - far[0]);
     const k = wallCell(s.x, s.z), list = taken.get(k);
     if (list) list.push(s); else taken.set(k, [s]);
     return s;
   }
-  return null;
+  // A short or uneven wall may still have room for an ordinary sign.
+  return colors ? hang(world, roads, shop, [px, pz], taken) : null;
 }
 
 const vertex = /* glsl */ `
@@ -113,7 +157,8 @@ export function shopsOf(scene: THREE.Scene, world: World, roads: Roads, file: Sh
   const sheet = new THREE.DataTexture(new Uint8Array(COLS * W * rows * H * 4), COLS * W, rows * H), strip = Object.assign(document.createElement("canvas"), { width: W, height: H }), pen = strip.getContext("2d")!, page = new THREE.CanvasTexture(strip);
   Object.assign(sheet, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
   page.flipY = false;
-  const at = new Float32Array(slots * 90), uv = new Float32Array(slots * 60), out = new Float32Array(slots * 90), g = new THREE.BufferGeometry();
+  const seoul = file.timeZone === "Asia/Seoul", stride = seoul ? 36 : 30;
+  const at = new Float32Array(slots * stride * 3), uv = new Float32Array(slots * stride * 2), out = new Float32Array(slots * stride * 3), g = new THREE.BufferGeometry();
   for (const [name, a, n] of [["position", at, 3], ["aAt", uv, 2], ["aOut", out, 3]] as const) g.setAttribute(name, new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage));
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, uniforms: { ...uniforms, uSheet: { value: sheet } }, side: THREE.DoubleSide }));
   mesh.frustumCulled = false; mesh.renderOrder = 12;
@@ -136,17 +181,24 @@ export function shopsOf(scene: THREE.Scene, world: World, roads: Roads, file: Sh
     let removed = false;
     for (const [i, s] of shown.entries()) if (s && !wall.has(s.wall)) {
       shown[i] = null;
-      at.fill(0, i * 90, (i + 1) * 90);
+      at.fill(0, i * stride * 3, (i + 1) * stride * 3);
       removed = true;
     }
     return removed;
   };
 
-  const paint = (renderer: THREE.WebGLRenderer, { shop, wide }: Sign, k: number) => {
-    const w = (wide / TALL) * H, room = w - 40, font = (n: number) => (pen.font = `600 ${n}px "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif`), long = (t: string) => pen.measureText(t).width;
-    pen.fillStyle = colorOf(shop.kind); pen.fillRect(0, 0, W, H);
-    pen.strokeStyle = "rgba(255,255,255,.3)"; pen.lineWidth = 3; pen.strokeRect(6, 6, w - 12, H - 12);
-    let size = 52, text = shop.name;
+  const width = (s: Sign) => s.front ? GLASS - 8 : (s.wide / TALL) * H;
+  const paint = (renderer: THREE.WebGLRenderer, s: Sign, k: number) => {
+    const { shop, front } = s, w = width(s), room = w - 40, font = (n: number) => (pen.font = `600 ${n}px "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif`), long = (t: string) => pen.measureText(t).width;
+    pen.fillStyle = front?.colors[0] ?? colorOf(shop.kind); pen.fillRect(0, 0, W, H);
+    if (front) {
+      pen.fillStyle = front.colors[1]; pen.fillRect(0, 0, w, 16);
+      pen.fillStyle = front.colors[2] ?? "#f7f4ed"; pen.fillRect(0, H - 10, w, 10);
+      storefront(pen, front.colors);
+    } else {
+      pen.strokeStyle = "rgba(255,255,255,.3)"; pen.lineWidth = 3; pen.strokeRect(6, 6, w - 12, H - 12);
+    }
+    let size = front ? 42 : 52, text = shop.name;
     while (size > 28 && (font(size), long(text) > room)) size -= 2;
     font(size);
     while (text.length > 3 && long(text) > room) text = `${text.replace(/…$/, "").slice(0, -1).trimEnd()}…`;
@@ -155,13 +207,18 @@ export function shopsOf(scene: THREE.Scene, world: World, roads: Roads, file: Sh
     renderer.initTexture(sheet);
     renderer.copyTextureToTexture(page, sheet, null, new THREE.Vector2((k % COLS) * W, Math.floor(k / COLS) * H));
   };
-  const build = ({ x, y, z, nx, nz, wide }: Sign, k: number) => {
-    const u0 = (k % COLS) / COLS, v0 = Math.floor(k / COLS) / rows, u1 = u0 + ((wide / TALL) * H) / (COLS * W), v1 = v0 + 1 / rows, rx = nz, rz = -nx, h = TALL / 2, edge = [u0 + 2 / (COLS * W), v0 + 2 / (rows * H)];
+  const build = (s: Sign, k: number) => {
+    const { x, y, z, nx, nz, wide, front } = s;
+    const u0 = (k % COLS) / COLS, v0 = Math.floor(k / COLS) / rows, u1 = u0 + width(s) / (COLS * W), v1 = v0 + 1 / rows, rx = nz, rz = -nx, h = TALL / 2, edge = [u0 + 2 / (COLS * W), v0 + 2 / (rows * H)];
     // From the street, the left end is where the text starts.
     const p = (along: number, high: number, off: number) => [x + rx * along * (wide / 2) + nx * off, y + high * h, z + rz * along * (wide / 2) + nz * off];
     const sides: [number[], number[], number[]][] = [[[-1, -1], [1, -1], [0, -1, 0]], [[-1, 1], [1, 1], [0, 1, 0]], [[-1, -1], [-1, 1], [-rx, 0, -rz]], [[1, -1], [1, 1], [rx, 0, rz]]];
     const faces: [number[][], number[][], number[]][] = [[[p(-1, -1, 0.14), p(1, -1, 0.14), p(1, 1, 0.14), p(-1, 1, 0.14)], [[u0, v1], [u1, v1], [u1, v0], [u0, v0]], [nx, 0, nz]], ...sides.map(([a, b, n]): [number[][], number[][], number[]] => [[p(a[0], a[1], 0), p(b[0], b[1], 0), p(b[0], b[1], 0.14), p(a[0], a[1], 0.14)], [edge, edge, edge, edge], n])];
-    faces.forEach(([c, t, n], f) => [0, 1, 2, 0, 2, 3].forEach((q, i) => { const o = k * 30 + f * 6 + i; at.set(c[q], o * 3); uv.set(t[q], o * 2); out.set(n, o * 3); }));
+    if (front) {
+      const bottom = (front.sill - y) / h, left = u0 + GLASS / (COLS * W), right = u0 + 1 / COLS;
+      faces.push([[p(-1, bottom, 0.06), p(1, bottom, 0.06), p(1, -1, 0.06), p(-1, -1, 0.06)], [[left, v1], [right, v1], [right, v0], [left, v0]], [nx, 0, nz]]);
+    } else if (seoul) at.fill(0, (k * stride + 30) * 3, (k + 1) * stride * 3);
+    faces.forEach(([c, t, n], f) => [0, 1, 2, 0, 2, 3].forEach((q, i) => { const o = k * stride + f * 6 + i; at.set(c[q], o * 3); uv.set(t[q], o * 2); out.set(n, o * 3); }));
   };
 
   return {
@@ -183,7 +240,7 @@ export function shopsOf(scene: THREE.Scene, world: World, roads: Roads, file: Sh
       }
       const until = performance.now() + 2.5;
       while (todo.length && performance.now() < until) {
-        const shop = todo.shift()!, s = hang(world, roads, shop, spot(shop.at), taken);
+        const shop = todo.shift()!, s = hang(world, roads, shop, spot(shop.at), taken, seoul ? bands(shop) : undefined);
         if (s) { put(up, key(s.x, s.z), s); fresh = true; }
         else if (solids) waitForWall(shop);
       }
