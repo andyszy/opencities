@@ -1,0 +1,83 @@
+import { rollOf } from "../facades.ts";
+import type { Ground } from "../hills.ts";
+import { type Piece, type Roads, roadsOf } from "./roads.ts";
+import type { Paths } from "./streets.ts";
+
+/** A straight walk in meters. `wide` is how far a walker can stray to either side. */
+export type Path = { x: number; z: number; dx: number; dz: number; long: number; wide: number; seed: number; verge: number };
+const REACH = 80, BLOCK = 32, MIN = 6;
+
+/** Find stretches of sidewalk or mapped walking street clear all the way along. */
+export function footpaths(roads: Roads, paths: Paths | undefined, ground: Ground, clear: (x: number, z: number, radius: number) => boolean, country = false) {
+  const walks = paths && roadsOf(paths.walk), bikes = paths && roadsOf([...paths.cycles, ...paths.blue]);
+
+  function trace(out: Path[], p: Piece, side: number, from: number, to: number) {
+    const { dx, dz } = p, ax = p.ax - dz * side, az = p.az + dx * side;
+    const mid = (from + to) / 2, x = ax + dx * mid, z = az + dz * mid, reach = (to - from) / 2 + 12;
+    const traffic = [...roads.near(x, z, reach), ...(bikes?.near(x, z, reach) ?? [])]
+      .filter((q) => q !== p && roads.away(q, x, z) <= (to - from) / 2 + q.width / 2 + 2);
+    const room = (x: number, z: number, r: number) => {
+      for (const q of traffic) if (roads.away(q, x, z) < q.width / 2 + r) return false;
+      return clear(x, z, r);
+    };
+    // Overlapping circles one meter apart cover the band plus a walker's shoulders.
+    const max = side ? 1 : Math.min(1, p.width / 2 - 0.35);
+    const radius = Math.hypot(max + 0.35, 0.5);
+    let start = from, wide = max, last = ground(ax + dx * from, az + dz * from);
+    const finish = (end: number) => {
+      if (end - start < MIN) return;
+      const x = ax + dx * start, z = az + dz * start;
+      const verge = side ? Math.sign(side) * (Math.abs(side) - p.width / 2 + 1.5) : p.width / 2 + 1.5;
+      out.push({ x, z, dx, dz, long: end - start, wide, seed: rollOf(x, z), verge });
+    };
+    for (let t = from; t <= to; t++) {
+      const x = ax + dx * t, z = az + dz * t;
+      const y = ground(x, z);
+      const level = Math.abs(y - last) <= 0.2 && Math.abs(y - ground(x - dz, z + dx)) <= 0.2 && Math.abs(y - ground(x + dz, z - dx)) <= 0.2;
+      last = y;
+      if (level) {
+        if (room(x, z, wide === max ? radius : 0.8)) continue;
+        if (wide > 0.2 && room(x, z, 0.8)) { wide = 0.2; continue; }
+      }
+      finish(t - 1);
+      start = t + 1; wide = max;
+    }
+    finish(to);
+  }
+
+  function find(x: number, z: number, limit = Infinity) {
+    const out: Path[] = [];
+    const candidates: { p: Piece; side: number; a: number; b: number; distance: number }[] = [];
+    function nearby(net: Roads, walk: boolean) {
+      for (const p of net.near(x, z, REACH + 12)) {
+        if (p.long < MIN || (walk ? p.width < 1 : p.width >= 16)) continue;
+        // Center on the 7 or 4 m strip drawn in streets.ts. Walk paths already give their center.
+        const off = walk ? 0 : p.width / 2 + (p.width >= 9 ? 3.5 : 2);
+        const at = (x - p.ax) * p.dx + (z - p.az) * p.dz;
+        // Fixed intervals keep routes and seeds anchored even on kilometer-long straight roads.
+        const step = Math.ceil(p.long / Math.ceil(p.long / BLOCK));
+        for (let a = Math.max(0, Math.floor((at - REACH) / step) * step); a < p.long && a <= at + REACH; a += step) {
+          const b = Math.floor(Math.min(a + step, p.long)), t = Math.max(a, Math.min(b, at));
+          if (b - a < MIN || Math.hypot(p.ax + p.dx * t - x, p.az + p.dz * t - z) > REACH + off) continue;
+          for (const side of walk ? [0] : [off, -off]) {
+            const distance = Math.hypot(p.ax + p.dx * t - p.dz * side - x, p.az + p.dz * t + p.dx * side - z);
+            if (distance <= REACH) candidates.push({ p, side, a, b, distance });
+          }
+        }
+      }
+    }
+    if (!country) nearby(roads, false);
+    if (walks) nearby(walks, true);
+    if (Number.isFinite(limit)) candidates.sort((a, b) => a.distance - b.distance);
+    for (const { p, side, a, b } of candidates) {
+      if (out.length >= limit) break;
+      trace(out, p, side, a, b);
+    }
+    return out;
+  }
+  return Object.assign(find, {
+    offPath(x: number, z: number, r: number) {
+      return (!walks || walks.edge(x, z) >= r) && (!bikes || bikes.edge(x, z) >= r);
+    },
+  });
+}

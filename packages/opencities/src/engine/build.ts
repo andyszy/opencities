@@ -765,6 +765,7 @@ export async function buildCity(data: SceneData, look: Look, extras: Extras & { 
     setTime(t: Time) {
       light.set(t);
     },
+    raining: () => weather === "rain",
     setWeather(w: "rain" | "snow" | null) {
       weather = w;
     },

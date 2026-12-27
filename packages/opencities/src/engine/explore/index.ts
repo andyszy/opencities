@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { Pit } from "../pit.ts";
+import { nearPit, type Pit } from "../pit.ts";
+import type { walkers, MapData } from "./walkers.ts";
 import { CLEARANCE, type Tunnel, tunnelAt, tunnelLevel, WALL_HALF } from "../tunnel.ts";
 import { addTraveler } from "../beside.ts";
 import type { buildCity } from "../build.ts";
@@ -47,7 +48,7 @@ export type Doing = { driving: boolean; hovering: boolean; /** Well above the gr
 export type Passing = { x: number; y: number; z: number; held: string[]; way: Way; coat: PaintName; /** Which raised road they are on, counted from the lowest, and how many are there. */ deck: { level: number; of: number } | null } & Record<"yaw" | "pitch" | "turn" | "away" | "rising" | "above" | "close" | "jumps" | "from" | "speed" | "sideways" | "forward" | "pace" | "onward" | "ahead", number> & Record<"air" | "soaring" | "high" | "diving" | "pack", boolean>;
 
 /** Someone in the city, on foot or on something to ride, seen from behind. */
-export async function explorer({ tunnels = [], pits, city, renderer, solids, decks, floors, deckPaths, green, roads, reach, highest, shops: file, spot, left, street, cancelled = () => false }: Setting, folder: string, name: string, start: Start) {
+export async function explorer({ tunnels = [], pits, city, renderer, solids, decks, floors, deckPaths, green, roads, reach, highest, shops: file, spot, left, street, cancelled = () => false }: Setting, folder: string, name: string, start: Start, people?: { url: string; data: MapData }) {
   const motorDecks = deckPaths ? decks.filter((_, i) => !deckPaths[i] || deckPaths[i] === "lanes") : decks;
   let walk: number[][] | undefined;
   void file.then((f) => { walk = f?.paths?.walk; });
@@ -221,6 +222,17 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
   const met = net.crossings(net.pieces), long = new Map(net.pieces.map((p) => [p.road, p.from + p.long]));
   city.obey({ stops: streetsNow.map((_, i) => (met.has(i) && !city.country ? stopsOf(met.get(i)!, long.get(i)!) : [])), round: posts.round, who });
   let shops: ReturnType<typeof shopsOf> | null = null, lens: THREE.PerspectiveCamera | null = null;
+  let crowd: Awaited<ReturnType<typeof walkers>>;
+  const loading = people && new AbortController();
+  if (people && loading) {
+    const sunken = nearPit(pits ?? []);
+    const clear = (x: number, z: number, r: number) => !sunken(x, z) && !world.push({ x, z, y: ground(x, z) }, r, TALL);
+    void Promise.all([import("./walkers.ts"), file]).then(async ([module, f]) => {
+      if (closed() || (city.country && !f?.paths?.walk.length)) return;
+      const made = await module.walkers(people.url, loading.signal, city.scene, people.data, net, f?.paths, ground, clear, city.closeUp.small, city.country);
+      if (closed()) made?.dispose(); else crowd = made;
+    }).catch((error) => { if (!loading.signal.aborted) console.warn("Could not show pedestrians", error); });
+  }
   // Signs go up when the list arrives. Without it, the streets work as before.
   void file.then((f) => {
     if (!f || closed()) return;
@@ -523,6 +535,7 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
       if (dt > 0) swift += (Math.min(1000, Math.hypot(at.x - wasX, at.z - wasZ) / dt) - swift) * Math.min(1, dt * 4);
       streets.follow(at.x, at.z);
       posts.follow(at.x, at.z, dt);
+      crowd?.follow(at, dt, city.raining());
       shops?.follow(renderer, at.x, at.z, street ? contact : undefined);
       lens = camera;
       const coupe = driving && !car!.seat;
@@ -581,7 +594,7 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
       bubble.step(dt, head, eye);
       return aim;
     },
-    leave() { if (gone) return; finish(false); gone = true; moving++; asked++; city.obey(null); others?.dispose(); bubble.dispose(); label.dispose(); lamp.dispose(); avatar.dispose(); car?.dispose(); streets.dispose(); posts.dispose(); shops?.dispose(); },
+    leave() { if (gone) return; finish(false); gone = true; moving++; asked++; loading?.abort(); crowd?.dispose(); city.obey(null); others?.dispose(); bubble.dispose(); label.dispose(); lamp.dispose(); avatar.dispose(); car?.dispose(); streets.dispose(); posts.dispose(); shops?.dispose(); },
   };
 }
 

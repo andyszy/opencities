@@ -288,6 +288,8 @@ What we have learned so far about building cities, towns and national parks, and
 
 ## Street level
 
+- **Try ambient pedestrians** by opening `/chicago#street-life` and roaming. They are scenery, not live visitors. The viewer's optional `pedestrians` URL points to `/drive/people.bin`. Only Roam loads it. The crowd uses nearby sidewalks and mapped paths, not a list of people in each place. A rural map needs mapped walking paths. Where a route ends, walkers turn around rather than guess a safe crossing.
+- **Rebuild the figures** with `node --experimental-transform-types site/scripts/art/people.mjs PATH_TO_JETPACK_CITY` using the pack revision in `site/public/drive/people-LICENSE.txt`. Keep the MIT notices with the pack. No Jetpack City checkout is needed to build or run the site.
 - **`npm run new` writes `street.json`,** for a street-level view. Roaming around loads `street.json` for its shop signs.
 - **`about.json` fills in the building panel.** The site cuts it and the shops inside each building into 64 pieces, so opening a building downloads only one of them. Houses never show an address.
 - **We stopped filling in building facts ahead of time.** Years, architects, styles and heritage labels came from OpenStreetMap and Wikidata. They were often wrong: in London, a third of the churches' dates disagreed with the map. Each new language also needed hundreds of their names per city. Exa now finds them live. With only a place's name and its five landmarks to translate, Mumbai took 6 seconds for three languages. The rule is in "What a building's page says" in [AGENTS.md](AGENTS.md).
