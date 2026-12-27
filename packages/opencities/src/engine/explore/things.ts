@@ -4,7 +4,7 @@ import { OPEN, shapeIn, PALM, SPREADING, tallOf } from "../tree-shapes.mjs";
 import type { Roads } from "./roads.ts";
 
 /** An upright post: a trunk, a lamp, a traffic light or a street sign. */
-export type Post = { x: number; z: number; r: number; tall: number };
+export type Post = { x: number; z: number; r: number; tall: number; /** A plate at knee height reaches from this post to here. */ to?: { x: number; z: number } };
 /** A hydrant, bin, bench or planter. Before it turns, its front faces -z. */
 export type Furnishing = { kind: "hydrant" | "bin" | "bench" | "planter"; x: number; y: number; z: number; turn: number; posts: Post[] };
 /** A car in traffic. `sin` and `cos` point where it goes. */
@@ -60,11 +60,14 @@ export function thingsOf(ground: Ground, roads: Roads) {
       for (const a of namesAt) {
         const u = x - a.x, v = z - a.z;
         if (u * u + v * v < 1.44) return false;
-        if (u * u + v * v > 7.25) continue;
-        for (const b of namesAt) {
+        /** Whether this spot is between the legs, or within 1 m of the plate. */
+        const across = (b: { x: number; z: number }) => {
           const dx = b.x - a.x, dz = b.z - a.z, d = dx * dx + dz * dz, along = u * dx + v * dz;
-          if (d && d <= 6.25 && along >= 0 && along <= d && (u * dz - v * dx) ** 2 <= d) return false;
-        }
+          return d > 0 && along >= 0 && along <= d && (u * dz - v * dx) ** 2 <= d;
+        };
+        if (a.to && across(a.to)) return false;
+        // Legs that don't name each other count as one sign up to 2.5 m apart.
+        if (u * u + v * v <= 7.25) for (const b of namesAt) if ((b.x - a.x) ** 2 + (b.z - a.z) ** 2 <= 6.25 && across(b)) return false;
       }
       return true;
     },

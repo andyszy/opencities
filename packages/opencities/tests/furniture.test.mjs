@@ -227,6 +227,18 @@ test("keep the space across both faces of a low sign even outside the circles at
   assert.equal(things.revision, 0);
 });
 
+test("keep out from between the legs of a long low sign that names its other leg", () => {
+  const things = thingsOf(flat, none), leg = { z: 0, r: 0.04, tall: 1 }, far = { ...leg, x: 4 };
+  things.stand([{ ...leg, x: 0 }, far], true);
+  assert.ok(things.room(2, 0));
+  things.stand([{ ...leg, x: 0, to: { x: 4, z: 0 } }, far], true);
+  for (const z of [-0.95, 0, 0.95]) assert.ok(!things.room(2, z));
+  assert.ok(things.room(2, 1.1) && things.room(5.3, 0));
+  // A bin mapped in the gap moves out of it.
+  const plan = planFor(none, file({ bin: [["n1", 2, 0]] })), at = finish(placeItem(plan.near(2, 0, 1).next().value, worldOf([], flat, []), none, things, plan));
+  assert.ok(at && Math.abs(at.z) > 1 && Math.hypot(at.x - 2, at.z) <= 3);
+});
+
 test("a phone keeps the closest instances and leaves unchanged buffers alone", () => {
   const hydrant = Array.from({ length: 60 }, (_, i) => [`n${i + 1}`, i, 0]), data = file({ hydrant, planter: [["w1", 85, 0]] });
   const scene = new THREE.Scene(), walls = [], things = thingsOf(flat, none);
