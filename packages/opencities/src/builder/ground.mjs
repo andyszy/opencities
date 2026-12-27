@@ -10,6 +10,7 @@ import { capePhoto } from "./capetown.mjs";
 import { DUBLIN, DUBLIN_PHOTO, dublinPhoto } from "./dublin.mjs";
 import { METERS } from "./geo.mjs";
 import { FUJI, FUJI_PHOTO, fujiPhoto } from "./japan.mjs";
+import { KYOTO, KYOTO_PHOTO, kyotoPhoto } from "./kyoto.mjs";
 import { getBytes } from "./net.mjs";
 import { MILFORD, milfordPhoto, PHOTO } from "./newzealand.mjs";
 import { nrwPaths } from "./nrw.mjs";
@@ -181,6 +182,8 @@ export const PHOTOS = {
   },
   // Only around Mount Fuji.
   jp: { area: FUJI, snowy: true, read: fujiPhoto, source: FUJI_PHOTO },
+  // Only around Kyoto.
+  kyoto: { country: "jp", area: KYOTO, fine: true, read: kyotoPhoto, source: KYOTO_PHOTO },
   // Only around Khao Yai National Park, for the rainforest and its grasslands. December 1, 2024 had no clouds, and the grass was still green after the rains. Forest is dark, so the curve is brighter than Everest's.
   th: {
     area: [14.2, 101.2, 14.56, 101.6],

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { aside } from "./aside.ts";
+import { sender } from "./send.ts";
 import type { Ground } from "./hills.ts";
 import { sceneryStream, type Scenery } from "./scenery.ts";
 import { treeVariation } from "./scenery-format.mjs";
@@ -174,7 +175,9 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
   const ready = { value: 0 }, shaded = { value: 0 }, trees = { value: 0 };
   const uniforms: Uniforms = { uPhotoNear: { value: blank }, uPhotoMid: { value: blank }, uPhotoFar: { value: blank }, uPhoto: ready, uTown: { value: town }, uOpen: { value: open }, uWidth: { value: new THREE.Vector3(...(photos ?? [1, 2, 3])) }, uNearAt: { value: new THREE.Vector2(...(spots?.near ?? [0, 0])) }, uMidAt: { value: new THREE.Vector2(...(spots?.mid ?? [0, 0])) }, uSunMap: { value: blank }, uSunView: { value: new THREE.Matrix4() }, uShaded: shaded, ...(hilly && { uWideMap: { value: blank }, uWideView: { value: new THREE.Matrix4() } }) };
   const defines: Record<string, number> = { PHOTO: 1, ...(hilly && { HILLS: 1 }), ...(christmas && { FESTIVE: 1 }) };
-  const owned: { dispose: () => void }[] = [blank], cells = new Set<Cell>();
+  const cells = new Set<Cell>();
+  /** What the shadows are drawn with. It is kept, because making it again waits for everything the graphics chip still has to do. */
+  const plain = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), sending = sender(plain), owned: { dispose: () => void }[] = [blank, plain, sending];
   let loaded = false, grown = false, gone = false, planted: Int16Array | null = null;
 
   const maps = new Map<string, THREE.WebGLRenderTarget>();
@@ -187,14 +190,12 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
     camera.position.copy(light.uSun.value).multiplyScalar(back);
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
-    const plain = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     for (const g of blocks()) { const m = new THREE.Mesh(g, plain); m.frustumCulled = false; only.add(m); }
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     renderer.clear();
     aside(renderer, () => renderer.render(only, camera));
     renderer.setRenderTarget(before);
-    plain.dispose();
     uniforms[mapName].value = target.depthTexture;
     uniforms[viewName].value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     shaded.value = 1;
@@ -301,6 +302,7 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
     treesFailed: (x: number, z: number) => streaming?.treesFailed(x, z) ?? false,
     cancelTreesPrep: () => streaming?.cancelTreesPrep(),
     shade,
+    send() { if (drawer && !gone) sending.send(drawer, blocks()); },
     load(renderer: THREE.WebGLRenderer, done: () => void, rest: () => Promise<void>) {
       drawer = renderer;
       shade();
