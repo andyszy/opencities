@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
-import { paintOf, furnitureFrom, furnitureText, KINDS } from "../src/builder/furniture.mjs";
+import { paintOf, furnitureFrom, furnitureText, KINDS, mayFill } from "../src/builder/furniture.mjs";
 import { checkFurniture } from "../src/check.mjs";
 import { worldOf } from "../src/engine/explore/collide.ts";
-import { facing, furniturePlan, inWalkway, nearCrossing, placeItem } from "../src/engine/explore/furniture.ts";
+import { AROUND, facing, furniturePlan, inWalkway, nearCrossing, placeItem } from "../src/engine/explore/furniture.ts";
 import { furnitureShape } from "../src/engine/explore/furniture-shapes.ts";
 import { roadsOf } from "../src/engine/explore/roads.ts";
 import { streetFurniture } from "../src/engine/explore/street-furniture.ts";
@@ -77,6 +77,18 @@ test("only kept spots count toward twenty, and the file must keep its ids, count
     assert.ok(checkFurniture({ ...file, fill: [], spots: { ...file.spots, bench: [row] } }, place).length);
   const pillars = read(many(20, { emergency: "fire_hydrant", "fire_hydrant:type": "pillar" }));
   assert.ok(checkFurniture({ ...pillars, typed: 40 }, place).length);
+});
+
+test("a kind is only filled in where the map has enough of it for its size", () => {
+  // A reach of 6 km is 144 square kilometers.
+  assert.ok(!mayFill("bin", 295, 6000, 0, 0) && !mayFill("bin", 719, 6000, 0, 0) && mayFill("bin", 720, 6000, 0, 0));
+  assert.ok(!mayFill("planter", 57, 6000, 0, 0) && mayFill("planter", 58, 6000, 0, 0));
+  assert.ok(mayFill("hydrant", 720, 6000, 20, 11) && !mayFill("hydrant", 719, 6000, 20, 11));
+  assert.ok(!mayFill("planter", 19, 1000, 0, 0));
+  const list = many(30), wide = { ...place, reach: 1300 }, file = furnitureFrom(list, wide).file;
+  assert.deepEqual(file.fill, []);
+  assert.deepEqual(checkFurniture(file, wide), []);
+  assert.ok(checkFurniture({ ...file, fill: ["bench"] }, wide).length);
 });
 
 const flat = () => 0, none = roadsOf([]), spot = (p) => p;
@@ -323,4 +335,36 @@ test("estimates stay in the strip by the curb, out of people's way", () => {
     assert.ok(list.length);
     for (const p of list) assert.ok(roads.edge(p.x, p.z) + p.r <= (w >= 9 ? 2 : 1.2) + 1e-6 && !inWalkway(p.x, p.z, p.r, roads));
   }
+});
+
+test("reading the surroundings first, then the rest, plans the same as reading it all at once", () => {
+  const roads = roadsOf([-900, -400, 0, 60, 400, 900].flatMap((x) => crossing(x, 10))), bin = Array.from({ length: 41 }, (_, i) => [`n${i + 1}`, i * 50 - 1000, 6]);
+  const square = (x, r) => [x - r, -r, x + r, -r, x + r, r, x - r, r], map = { ...land, green: [square(0, 20), square(1800, 60), square(700, 1400)] };
+  const data = file({ bin }, ["bench"]), shops = [{ at: [2, 7] }, { at: [905, 7] }], whole = furniturePlan(data, roads, spot, map, shops, false), parts = furniturePlan(data, roads, spot, map, shops, false);
+  const all = (plan, x, r) => { finish(plan.prepare(x, 0, r)); return [...plan.near(x, 0, r)].filter((i) => plan.wanted(i)).map((i) => [i.kind, i.x, i.z, i.order, i.corner && plan.allowed(i.x, i.z)]).sort((a, b) => a[1] - b[1] || a[2] - b[2] || (a[0] < b[0] ? -1 : 1)); };
+  finish(whole.index()); finish(parts.index({ x: 0, z: 0 }));
+  assert.ok([...parts.near(0, 0, 1000)].every((i) => Math.abs(i.x) <= AROUND));
+  assert.ok(all(whole, 0, 156).length > 10);
+  assert.deepEqual(all(parts, 0, 156), all(whole, 0, 156));
+  finish(parts.index());
+  for (const x of [0, 900, -900]) assert.deepEqual(all(parts, x, 156), all(whole, x, 156));
+});
+
+test("the nearest things stand before the far ones, and someone who races off waits for the rest of the map", () => {
+  const bin = Array.from({ length: 101 }, (_, i) => [`n${i + 1}`, i * 10 - 500, 0]), things = thingsOf(flat, none);
+  let clock = 0;
+  const real = performance.now;
+  // Each look at the clock takes 0.5 ms, so a frame does only a few steps.
+  performance.now = () => (clock += 0.5);
+  try {
+    const drawn = streetFurniture(new THREE.Scene(), worldOf([], flat, []), none, things, file({ bin }), spot, {}, true, { land, id: "us/boston" }, false, []);
+    const xs = () => things.furniture.map((p) => p.x), walls = [];
+    for (let i = 0; i < 500 && !things.furniture.length; i++) drawn.follow(0, 0, walls);
+    assert.ok(xs().length && xs().every((x) => Math.abs(x) <= 40));
+    for (let i = 0; i < 2000; i++) drawn.follow(0, 0, walls);
+    assert.equal(xs().length, 31);
+    for (let i = 0; i < 2000; i++) drawn.follow(450, 0, walls);
+    assert.deepEqual([Math.min(...xs()), Math.max(...xs())], [300, 500]);
+    drawn.dispose();
+  } finally { performance.now = real; }
 });

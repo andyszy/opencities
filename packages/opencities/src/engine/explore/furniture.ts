@@ -69,6 +69,8 @@ function areas() {
   };
 }
 
+/** How far the first look reaches: what is listed, the next crossings, the 40 m around them, and 60 m to walk meanwhile. */
+export const AROUND = 156 + 64 + 40 + 60;
 /** The same crossing gets the same estimates whichever way someone comes to it. */
 function seed(x: number, z: number, salt: number) {
   let n = Math.imul(Math.round(x * 10), 73856093) ^ Math.imul(Math.round(z * 10), 19349663) ^ Math.imul(salt, 83492791);
@@ -76,9 +78,9 @@ function seed(x: number, z: number, salt: number) {
   return ((n ^ n >>> 16) >>> 0) / 4294967296;
 }
 
-/** How often a spot gets something, and how often each kind, by street. The spacing and shares follow Jetpack City. */
+/** How often a spot gets something, and how often each kind, by street. The spacing and most shares follow Jetpack City. Planters get less, because they are the rarest kind on every map so far. */
 const STREETS = {
-  shops: { chance: 0.62, hydrant: 1, bin: 2, bench: 2, planter: 3 },
+  shops: { chance: 0.62, hydrant: 1, bin: 2, bench: 2, planter: 1 },
   wide: { chance: 0.3, hydrant: 2, bin: 2, bench: 1.5, planter: 0 },
   homes: { chance: 0.12, hydrant: 3, bin: 1, bench: 1, planter: 0 },
 };
@@ -125,21 +127,42 @@ export function inWalkway(x: number, z: number, r: number, roads: Roads, paths?:
 export function furniturePlan(file: FurnitureFile, roads: Roads, spot: Spot, land: Land, shops: Shop[], country: boolean) {
   const items = grid<Item>(), doors = grid<Point>(), crossings = grid<Corner>(), park = areas(), water = areas(), shore = areas(), islands = areas();
   const coastal = !land.inland && land.land.length > 0, made = new Set<number>();
-  function* index() {
-    let n = 0;
+  /** Read what is around `from` first, so the nearest things don't wait for a whole city. A second call without it reads the rest. */
+  let first: ((x: number, z: number) => boolean) | undefined, start: Point | undefined;
+  function* index(from?: Point) {
+    const before = first, inside = from && ((x: number, z: number) => Math.abs(x - from.x) <= AROUND && Math.abs(z - from.z) <= AROUND);
+    const now = (x: number, z: number) => (inside ? inside(x, z) : !before?.(x, z));
+    // The same numbers as `spot`, without making a pair for each of 20,000 rows.
+    const [x0, z0] = spot([0, 0]), [x1, z1] = spot([1, 1]), east = (b: number) => x0 + b * (x1 - x0), south = (a: number) => z0 + a * (z1 - z0);
+    let n = 0, work = 0;
     for (const kind of kinds) for (const [, a, b, facing, back] of file.spots[kind]) {
-      const [x, z] = spot([a, b]);
-      items.add({ x, z, kind, shape: back === 0 ? "seat" : kind, turn: facing == null ? undefined : -facing * Math.PI / 180, rank: -1, order: n });
-      if (++n % 128 === 0) yield;
+      n++;
+      if (now(east(b), south(a))) {
+        const [x, z] = spot([a, b]);
+        items.add({ x, z, kind, shape: back === 0 ? "seat" : kind, turn: facing == null ? undefined : -facing * Math.PI / 180, rank: -1, order: n - 1 });
+        work += 16;
+      }
+      if (++work >= 512) { work = 0; yield; }
     }
-    if (country || !file.fill.length) return;
-    for (const shop of shops) {
-      const [x, z] = spot(shop.at);
-      doors.add({ x, z });
-      if (++n % 128 === 0) yield;
+    if (!country && file.fill.length) {
+      for (const { at: [a, b] } of shops) {
+        if (now(east(b), south(a))) { const [x, z] = spot([a, b]); doors.add({ x, z }); work += 16; }
+        if (++work >= 512) { work = 0; yield; }
+      }
+      // An area belongs to the first call when any of it can matter there.
+      const touches = (ring: number[], p: Point) => {
+        let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
+        for (let i = 0; i < ring.length; i += 2) { w = Math.min(w, ring[i]); e = Math.max(e, ring[i]); s = Math.min(s, ring[i + 1]); n = Math.max(n, ring[i + 1]); }
+        return w / 2 <= p.x + AROUND && e / 2 >= p.x - AROUND && s / 2 <= -p.z + AROUND && n / 2 >= -p.z - AROUND;
+      };
+      for (const [area, rings] of [[park, land.green], [water, land.water], [shore, coastal ? land.land : []], [islands, land.islands]] as const)
+        for (const ring of rings) {
+          if (from ? touches(ring, from) : !start || !touches(ring, start)) { yield* area.add(ring); work += ring.length * 8; }
+          work += ring.length / 2;
+          if (work >= 512) { work = 0; yield; }
+        }
     }
-    for (const [area, rings] of [[park, land.green], [water, land.water], [shore, coastal ? land.land : []], [islands, land.islands]] as const)
-      for (const ring of rings) { yield* area.add(ring); if (++n % 64 === 0) yield; }
+    first = inside; start = from;
   }
   function free(kind: Kind, x: number, z: number) {
     if (!file.fill.includes(kind)) return false;

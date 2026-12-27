@@ -51,7 +51,9 @@ export function paintOf(tags) {
   return named.length >= 20 && paint ? paint : null;
 }
 
-export const mayFill = (kind, n, typed, pillars) => n >= 20 && (kind !== "hydrant" || (typed >= 20 && pillars * 2 > typed));
+/** How many of a kind the map needs per square kilometer before we add more. Tokyo has few public bins, and its map says so. */
+const COMMON = { hydrant: 5, bin: 5, bench: 5, planter: 0.4 };
+export const mayFill = (kind, n, reach, typed, pillars) => n >= 20 && n >= COMMON[kind] * (reach / 500) ** 2 && (kind !== "hydrant" || (typed >= 20 && pillars * 2 > typed));
 
 export function furnitureFrom(elements, { center: [lat, lon], reach }) {
   const wide = METERS * Math.cos(lat * Math.PI / 180), here = (x, y) => Math.max(Math.abs(x - lat) * METERS, Math.abs(y - lon) * wide) <= reach;
@@ -76,7 +78,7 @@ export function furnitureFrom(elements, { center: [lat, lon], reach }) {
   // Some cities put nearly every hydrant below the pavement.
   if (typed >= 20 && pillars * 10 >= typed * 9) spots.hydrant = spots.hydrant.concat(untyped);
   for (const list of Object.values(spots)) list.sort(([a], [b]) => a.charCodeAt(0) - b.charCodeAt(0) || +a.slice(1) - +b.slice(1));
-  const fill = KINDS.filter((k) => mayFill(k, spots[k].length, typed, pillars));
+  const fill = KINDS.filter((k) => mayFill(k, spots[k].length, reach, typed, pillars));
   const paint = paintOf(spots.hydrant.map(([id]) => tags.get(id)));
   return { counts, file: { source: "OpenStreetMap contributors", license: "ODbL", read: new Date().toISOString().slice(0, 10), fill, typed, pillars, paint, spots } };
 }
