@@ -102,7 +102,8 @@ export function goLive({ view, place, room, avatar, name, names, car, count, rid
       try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === "ended") { over = true; close(); ended(); return; }
       if (m.t === "full") { close(); count("full"); again = setTimeout(open, tries++ ? 60_000 : 4000); return; }
-      const meet = (id: string, a: string, at: Parameters<typeof unpack>[0], n?: number) => { const spot = unpack(at); if (!people.has(id)) called.set(id, named(n)); people.set(id, a); ways.set(id, spot.way); now.view.meet(id, a, spot, car, called.get(id)); };
+      // Older clients append a costume. The same person now wears their Rocketbox clothes.
+      const meet = (id: string, a: string, at: Parameters<typeof unpack>[0], n?: number) => { const spot = unpack(at); if (!people.has(id)) called.set(id, named(n)); people.set(id, a); ways.set(id, spot.way); now.view.meet(id, a.split("+")[0], spot, car, called.get(id)); };
       if (m.t === "hello") { tries = 0; empty(); self = m.me; if (m.stay && room) stays.set(room.id, m.stay); for (const p of m.people) { meet(p.id, p.avatar, p.at, p.name); if (p.on) sit(p.id, p.on, p.seat); } tell(); }
       else if (m.t === "at") { const a = m.avatar ?? people.get(m.id); if (!a) return; const fresh = !people.has(m.id); meet(m.id, a, m.at, m.name); if (fresh) tell(); }
       else if (m.t === "gone") { if (people.delete(m.id)) { called.delete(m.id); ways.delete(m.id); sits.delete(m.id); if (asked?.id === m.id) asked = null; if (waiting === m.id) waiting = null; now.view.walker()?.part(m.id); tell(); report(); } }

@@ -4,6 +4,20 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { readCrowd } from "../../packages/opencities/src/engine/explore/crowd.ts";
 import { residents } from "../../packages/opencities/src/engine/explore/walkers.ts";
+import { PEOPLE } from "opencities-live/rules";
+
+test("each selectable visitor has a portrait and a self-contained rig for motion and rides", () => {
+  for (const id of PEOPLE) {
+    const file = (ext) => readFileSync(new URL(`../public/drive/rocketbox/${ext}`, import.meta.url));
+    const model = file(`${id}.glb`);
+    const gltf = JSON.parse(model.subarray(20, 20 + model.readUInt32LE(12)));
+    const bones = gltf.skins[0].joints.map((i) => gltf.nodes[i].name);
+    for (const joint of ["Hips", "Spine01", "Spine02", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]) assert.ok(bones.includes(joint), joint);
+    for (const action of ["idle", "walk", "run", "jump"]) assert.ok(gltf.animations.some((clip) => clip.name === action && clip.channels.length >= bones.length), action);
+    assert.ok(gltf.bufferViews[gltf.images[0].bufferView]);
+    assert.equal(file(`looks/${id}.webp`).toString("ascii", 8, 12), "WEBP");
+  }
+});
 
 test("every street activity has a seamless pose and wrist loop for each packed figure", () => {
   const bytes = gunzipSync(readFileSync(new URL("../public/drive/people.bin", import.meta.url)));

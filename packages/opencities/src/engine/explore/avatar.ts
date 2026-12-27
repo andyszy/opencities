@@ -6,8 +6,8 @@ import type { Worn } from "./kit.ts";
 import { poseOf } from "./gear/pose.ts";
 import { jetsOf } from "./jets.ts";
 
-export type Clip = "idle" | "run" | "jump";
-const CLIPS: Clip[] = ["idle", "run", "jump"];
+export type Clip = "idle" | "walk" | "run" | "jump";
+const CLIPS = ["idle", "run", "jump"] as const;
 /** Seconds into the jump clip: leaving the ground, tucked at the top, feet down, and standing again. */
 const OFF = 0.53, TOP = 0.83, DOWN = 1.1, UP = 1.85;
 type Light = ReturnType<typeof buildLight>["uniforms"];
@@ -25,8 +25,13 @@ function wear(outfit: THREE.Object3D, head: THREE.Object3D) {
 /** A person, about 1.7 meters tall. Every avatar has the same skeleton, so one set of movements fits all of them. A name such as "a+astronaut" puts person "a" in another outfit. The light on them comes from `lampOf`. `shelf` holds files that several people share. */
 export async function loadAvatar(folder: string, name: string, renderer: THREE.WebGLRenderer, lights: Light, shelf?: { get(url: string): Promise<{ scene: THREE.Object3D; animations: THREE.AnimationClip[] }> }) {
   const loader = new GLTFLoader(), read = (url: string) => shelf?.get(url) ?? loader.loadAsync(url), [person, outfit] = name.split("+");
-  const [{ scene: body }, head, ...clips] = await Promise.all([read(`${folder}/${outfit ? `outfits/${outfit}` : person}.glb`), outfit ? read(`${folder}/heads/${person}.glb`) : null, ...CLIPS.map((c) => read(`${folder}/clips/${c}.glb`))]);
+  const [{ scene: body, animations }, head] = await Promise.all([read(`${folder}/${outfit ? `outfits/${outfit}` : person}.glb`), outfit ? read(`${folder}/heads/${person}.glb`) : null]);
   if (head) wear(body, head.scene);
+  // Rocketbox carries its own recorded motion. Older external avatar folders use shared clips.
+  const clips = new Map(animations.map((clip) => [clip.name, clip]));
+  await Promise.all(CLIPS.map(async (name) => {
+    if (!clips.has(name)) clips.set(name, (await read(`${folder}/clips/${name}.glb`)).animations[0]);
+  }));
   const group = new THREE.Group(), skins: THREE.MeshLambertMaterial[] = [], owned: { dispose: () => void }[] = [];
   body.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
@@ -58,7 +63,13 @@ export async function loadAvatar(folder: string, name: string, renderer: THREE.W
   // Leaning into a turn comes after leaning forward.
   middle.rotation.order = "ZXY";
   group.add(middle, dot);
-  const mixer = new THREE.AnimationMixer(body), actions = Object.fromEntries(CLIPS.map((c, i) => [c, mixer.clipAction(clips[i].animations[0])])) as Record<Clip, THREE.AnimationAction>;
+  const mixer = new THREE.AnimationMixer(body);
+  const action = (name: Clip) => {
+    const clip = clips.get(name);
+    if (!clip) throw new Error(`Missing avatar animation: ${name}`);
+    return mixer.clipAction(clip);
+  };
+  const actions = { idle: action("idle"), walk: action(clips.has("walk") ? "walk" : "run"), run: action("run"), jump: action("jump") };
   let now: Clip = "idle", landing = 0, left = 0, open = 0, tilt = 0, hovering = false, wearing = false, worn = 0, power = 0, burn = 0, nose = 0, tip = 0, lean = 0, bend = 0, bent = 0, seat: Seat | null = null, owed = 0, up = 0, pace = 0;
   actions.idle.play();
   const change = (clip: Clip) => {
@@ -96,8 +107,9 @@ export async function loadAvatar(folder: string, name: string, renderer: THREE.W
     },
     /** `forward` leans the whole body, in radians. */
     play(clip: Clip, speed = 1, forward = 0) {
+      if (clip === "walk" && !clips.has("walk")) clip = "run";
       bend = forward;
-      pace = clip === "run" ? Math.min(1, speed / 1.8) : 0;
+      pace = clip === "run" || clip === "walk" ? Math.min(1, speed / 1.8) : 0;
       // What glides carries them, so their legs rest.
       if (wearing && jetpack.glide !== undefined) { clip = "idle"; speed = 1; bend = pace * 0.12; }
       // Someone who stands still after a jump straightens up first.

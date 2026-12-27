@@ -1,4 +1,4 @@
-Ambient pedestrians in OpenCities
+Ambient pedestrians, Rocketbox avatars and picker portraits in OpenCities
 
 The Rocketbox figures and recorded walks were adapted from Jetpack City's
 src/assets/folk. The poses, pedestrian behaviors and companions are adapted

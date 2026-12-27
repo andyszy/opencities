@@ -124,7 +124,7 @@ export function Home({ places: all, id, page, building, touring, onGo }: { place
     // Kept, because React runs this twice while developing, and the address holds it only the first time.
     const to = (sent.current ??= invitedTo(location.search));
     if (!to) return;
-    history.replaceState(history.state, "", location.pathname + (location.hash === "#street-life" ? location.hash : ""));
+    history.replaceState(history.state, "", location.pathname);
     if (to.room && to.pass) joinRoom(to.room, to.pass);
     setArrive(to); setWalk("pick");
   }, []);
@@ -248,7 +248,7 @@ export function Home({ places: all, id, page, building, touring, onGo }: { place
   useEffect(() => { if (!asked.current || load.state !== "ready" || !tour.stops) return; asked.current = false; const next = nextOf(progress.read(), tour.id, tour.stops); if (next) lead(next); }, [load.state, tour, lead]);
   /** What a map tells the page, for as long as it is the one on the screen. */
   const listen = useCallback((node: HTMLElement): Partial<Options> => ({
-    pedestrians: location.hash === "#street-life" ? "/drive/people.bin" : undefined,
+    pedestrians: "/drive/people.bin",
     onTileError: (failed) => { if (layer.current?.node === node) setLoad((l) => ({ ...l, tileError: failed })); },
     onEdge: (to) => enter(node, to),
     // A gold pin flies people there, and a checked one opens its page.

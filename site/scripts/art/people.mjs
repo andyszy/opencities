@@ -1,11 +1,12 @@
 // node --experimental-transform-types site/scripts/art/people.mjs PATH_TO_JETPACK_CITY
 // See public/drive/people-LICENSE.txt for the revision and the two MIT notices.
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import sharp from "sharp";
 import { DataUtils } from "three";
+import { avatar } from "./rocketbox.mjs";
 
 const src = resolve(process.argv[2], "src");
 const { BONES, Body, CLIPS, LIMB, write } = await import(pathToFileURL(resolve(src, "scene/poses.ts")));
@@ -34,6 +35,9 @@ for (const name of ["walk", "run", "stroll", "sip", "text", "leash", "push", "sh
   width += count + 1;
 }
 const cast = [], pictures = [], side = 256, rows = bones.length * 3;
+const players = ["m006", "f007", "m009", "f004", "m004", "f011", "m013", "f018", "f009"];
+const folder = new URL("../../public/drive/rocketbox/", import.meta.url);
+mkdirSync(folder, { recursive: true });
 for (const person of people) {
   const joints = Float32Array.from(read(Int16Array, person.joints), (v) => v / 8192);
   const body = new Body(joints), walk = read(Int16Array, person.move);
@@ -42,6 +46,11 @@ for (const person of people) {
     stand: () => body.load(walk, frames),
     walk(t) { const f = (t % 1) * frames, i = Math.floor(f); return body.load(walk, i, (i + 1) % frames, f - i); },
   };
+  const player = players.indexOf(person.id);
+  if (player >= 0) {
+    const model = await avatar(BONES, CLIPS, person, read, body, moves, file(`${person.id}.webp`));
+    writeFileSync(new URL(`${"abcdefghi"[player]}.glb`, folder), model);
+  }
   const poses = new Uint16Array(width * rows * 4), hand = new Int16Array(width * 3);
   for (const [name, { first, count }] of Object.entries(clips)) for (let i = 0; i <= count; i++) {
     CLIPS[name].make(body, (i % count) / count, moves);
@@ -57,7 +66,7 @@ for (const person of people) {
     return pack(Type.from(used.flatMap((i) => Array.from(data.subarray(i * n, i * n + n), map))));
   }
   const col = cast.length % 4, row = Math.floor(cast.length / 4);
-  pictures.push({ input: await sharp(file(`${person.id}.webp`)).resize(side, side, { fit: "fill" }).png().toBuffer(), left: col * side, top: row * side });
+  pictures.push({ input: await sharp(file(`${person.id}.webp`)).removeAlpha().resize(side, side, { fit: "fill" }).png().toBuffer(), left: col * side, top: row * side });
   cast.push({
     stride: person.stride, pose: pack(poses), hand: pack(hand), index: pack(indices.map((i) => ids.get(i))),
     position: attribute("pos", Int16Array, 3), normal: attribute("nor", Int8Array, 3),

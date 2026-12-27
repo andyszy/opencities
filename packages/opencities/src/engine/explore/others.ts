@@ -93,7 +93,7 @@ export function othersOf({ scene, light, renderer, ground, folder, car }: { scen
       body.group.rotation.set(0, h.turn, 0);
       body.wear(h.air ? "cloud" : "jetpack");
       body.hover(h.air, h.air, 0, Math.min(1, h.speed / 85), h.air ? 0.7 : 0);
-      if (h.air) body.fly(0, high); else body.play(h.speed > 0.6 ? "run" : "idle", h.speed > 30 ? 1.8 : 1.1);
+      if (h.air) body.fly(0, high); else body.play(h.speed > 30 ? "run" : h.speed > 0.6 ? "walk" : "idle", h.speed > 30 ? 1.8 : 1.1);
     }
     body.step(dt);
   };
@@ -182,7 +182,7 @@ export function othersOf({ scene, light, renderer, ground, folder, car }: { scen
           body.hover(p.hover, isGear(way) || p.hover, -turning, Math.min(1, p.speed / 85), p.hover ? 0.7 + 0.3 * Math.min(1, p.speed / 85) : 0);
           if (p.air) body.fly(p.hover ? 0 : p.rising / 25, high);
           else if (o.air) body.land();
-          else if (p.speed > 0.6) body.play("run", fast ? 1.8 : Math.max(0.5, Math.min(1.1, p.speed / 14)), fast ? 0.16 : -0.1);
+          else if (p.speed > 0.6) body.play(fast ? "run" : "walk", fast ? 1.8 : Math.max(0.5, Math.min(1.1, p.speed / 14)), fast ? 0.16 : -0.1);
           else body.play("idle");
         }
         o.air = p.air;
