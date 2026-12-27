@@ -104,21 +104,24 @@ function placed(plan, roads, start = 0, world = worldOf([], flat, []), paths) {
 test("estimates agree from both ends of the street and across a different order of roads and kinds", () => {
   const lines = [-84, -56, -28, 0, 28, 56, 84].flatMap((x) => crossing(x));
   const a = roadsOf(lines), b = roadsOf(lines.reverse()), first = placed(planFor(a), a, -240);
-  assert.ok(first.length >= 4);
+  const apart = { hydrant: 40, bin: 16, bench: 9, planter: 8 };
+  assert.ok(first.length >= 12);
   assert.deepEqual(placed(planFor(b, file({}, [...KINDS].reverse())), b, 240), first);
   for (const [kind, x, z] of first) {
     assert.ok(a.edge(x, z) >= 0.5);
-    for (const [other, u, v] of first) if (kind === other && (x !== u || z !== v)) assert.ok(Math.hypot(x - u, z - v) >= 25);
+    for (const [other, u, v] of first) if (kind === other && (x !== u || z !== v)) assert.ok(Math.hypot(x - u, z - v) >= apart[kind]);
   }
 });
 
 test("the same kind within 40 m, a walking lane, a park, water, ramps and a narrow sidewalk rule out filling in", () => {
   const roads = roadsOf(crossing(0)), bins = file({}, ["bin"]), plan = planFor(roads, bins);
-  const [[kind, x, z]] = placed(plan, roads);
-  assert.equal(kind, "bin");
+  const all = placed(plan, roads), [[, x, z]] = all;
+  assert.ok(all.length > 1 && all.every(([kind]) => kind === "bin"));
+  /** Whether the first one still stands on its stretch of curb. */
+  const here = (list) => list.some(([, u, v]) => Math.abs(u - x) <= 3 && Math.abs(v - z) <= 3);
   const mapped = (d) => placed(planFor(roads, file({ bin: [["n2", x + d, z]] }, ["bin"])), roads);
-  assert.deepEqual(mapped(39.9), []);
-  assert.equal(mapped(40.1).length, 1);
+  assert.ok(!here(mapped(39.9)) && here(mapped(40.1)));
+  for (const d of [0, 12, 39.9, 40.1]) for (const [, u, v] of mapped(d)) assert.ok(Math.hypot(u - x - d, v - z) >= 40);
   const square = [[-80, -80, 80, -80, 80, 80, -80, 80]];
   for (const patch of [{ green: square }, { water: square }, { land: [[300, 300, 400, 300, 400, 400]] }])
     assert.deepEqual(placed(planFor(roads, bins, { ...land, ...patch }), roads), []);
@@ -127,15 +130,14 @@ test("the same kind within 40 m, a walking lane, a park, water, ramps and a narr
     const net = roadsOf(crossing(0, w));
     assert.deepEqual(placed(planFor(net), net), []);
   }
-  assert.deepEqual(placed(plan, roads, 0, undefined, { net: roadsOf([[2, -100, -2 * z, 100, -2 * z]]), walks: 1 }), []);
+  assert.ok(!here(placed(plan, roads, 0, undefined, { net: roadsOf([[2, -100, -2 * z, 100, -2 * z]]), walks: 1 })));
   const wall = (gap) => {
-    const y = -z + gap + 0.28, ring = [[0, y], [30, y], [30, y + 5], [0, y + 5]].map(([x, y]) => new THREE.Vector2(x, y));
+    const y = -z + gap + 0.28, ring = [[x - 15, y], [x + 15, y], [x + 15, y + 5], [x - 15, y + 5]].map(([x, y]) => new THREE.Vector2(x, y));
     const box = new THREE.Box3().setFromPoints(ring.map((p) => new THREE.Vector3(p.x, 0, -p.y)));
     return worldOf([{ ring, box, low: 0, high: 10 }], flat, []);
   };
-  assert.deepEqual(placed(plan, roads, 0, wall(1.49)), []);
-  assert.equal(placed(plan, roads, 0, wall(1.51)).length, 1);
-  assert.deepEqual(placed(plan, roads, 0, worldOf([], flat, [[6, -80, -z * 2, 8, 80, -z * 2, 8]])), []);
+  assert.ok(!here(placed(plan, roads, 0, wall(1.49))) && here(placed(plan, roads, 0, wall(1.51))));
+  assert.ok(!here(placed(plan, roads, 0, worldOf([], flat, [[6, -80, -z * 2, 8, 80, -z * 2, 8]]))));
   const doors = placed(planFor(roads, bins, land, [{ at: [x, z] }]), roads);
   for (const [, u, v] of doors) assert.ok(Math.hypot(u - x, v - z) >= 1.5);
 });

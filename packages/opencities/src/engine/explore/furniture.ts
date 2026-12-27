@@ -76,17 +76,29 @@ function seed(x: number, z: number, salt: number) {
   return ((n ^ n >>> 16) >>> 0) / 4294967296;
 }
 
-function estimates(c: Corner, fill: Kind[], shopping: boolean) {
-  const { x, z, half, arms } = c, busy = shopping || half >= 4.5, out: Item[] = [];
+/** How often a spot gets something, and how often each kind, by street. The spacing and shares follow Jetpack City. */
+const STREETS = {
+  shops: { chance: 0.62, hydrant: 1, bin: 2, bench: 2, planter: 3 },
+  wide: { chance: 0.3, hydrant: 2, bin: 2, bench: 1.5, planter: 0 },
+  homes: { chance: 0.12, hydrant: 3, bin: 1, bench: 1, planter: 0 },
+};
+/** The least room between two estimates of one kind, in meters. */
+const APART = { hydrant: 40, bin: 16, bench: 9, planter: 8 };
+
+/** Like the lamps, these are typical. Try a spot every 5.2 m along both sides of each street, up to 25 m from the crossing. `free` leaves out kinds that the map already has nearby. */
+function estimates(c: Corner, street: keyof typeof STREETS, free: (kind: Kind, x: number, z: number) => boolean) {
+  const { x, z, half, arms } = c, share = STREETS[street], out: Item[] = [];
   if (arms.some((a) => ramp(a.width))) return out;
   arms.sort((a, b) => Math.atan2(a.dz, a.dx) - Math.atan2(b.dz, b.dx) || a.width - b.width);
-  // Like the lamps, these are typical. Give each kind at most one spot over the whole crossing.
-  for (const [i, kind] of kinds.entries()) {
-    const roll = (n: number) => seed(x, z, i * 5 + n);
-    if (!fill.includes(kind) || roll(1) >= (busy ? [0.32, 0.56, 0.46, 0.64] : [0.19, 0.12, 0.07, 0])[i]) continue;
-    const { dx, dz, width } = arms[Math.floor(roll(2) * arms.length)], side = roll(3) < 0.5 ? -1 : 1;
-    const along = half + 7 + roll(4) * 9, across = side * (width / 2 + (kind === "bench" ? 0.75 : 0.62));
-    out.push({ x: x + along * dx - across * dz, z: z + along * dz + across * dx, turn: Math.atan2(-side * dz, side * dx), kind, shape: kind, rank: roll(5), corner: c });
+  for (const [i, { dx, dz, width }] of arms.entries()) for (const side of [-1, 1]) for (let n = 0; n < 4; n++) {
+    const roll = (k: number) => seed(x, z, ((i * 2 + (side + 1) / 2) * 4 + n) * 4 + k);
+    const along = half + 7 + n * 5.2 + roll(0) * 2.4;
+    if (along > 24 || roll(1) >= share.chance) continue;
+    const at = (kind: Kind) => { const across = side * (width / 2 + (kind === "bench" ? 0.75 : 0.62)); return { x: x + along * dx - across * dz, z: z + along * dz + across * dx }; };
+    const can = kinds.filter((k) => share[k] && free(k, at(k).x, at(k).z));
+    let left = roll(2) * can.reduce((sum, k) => sum + share[k], 0);
+    const kind = can.find((k) => (left -= share[k]) < 0);
+    if (kind) out.push({ ...at(kind), turn: Math.atan2(-side * dz, side * dx), kind, shape: kind, rank: roll(3), corner: c });
   }
   return out;
 }
@@ -129,6 +141,11 @@ export function furniturePlan(file: FurnitureFile, roads: Roads, spot: Spot, lan
     for (const [area, rings] of [[park, land.green], [water, land.water], [shore, coastal ? land.land : []], [islands, land.islands]] as const)
       for (const ring of rings) { yield* area.add(ring); if (++n % 64 === 0) yield; }
   }
+  function free(kind: Kind, x: number, z: number) {
+    if (!file.fill.includes(kind)) return false;
+    for (const p of items.near(x, z, 40)) if (!p.corner && p.kind === kind) return false;
+    return true;
+  }
   /** Include the next crossing beyond sight, so it can win a spot before anyone walks there. */
   function* prepare(cx: number, cz: number, reach: number) {
     if (country || !file.fill.length) return;
@@ -149,7 +166,8 @@ export function furniturePlan(file: FurnitureFile, roads: Roads, spot: Spot, lan
       }
       for (const c of ends.values()) if (c.arms.length >= 3) {
         crossings.add(c);
-        for (const p of estimates(c, file.fill, !doors.near(c.x, c.z, 30).next().done)) items.add(p);
+        const street = !doors.near(c.x, c.z, 30).next().done ? "shops" : c.half >= 4.5 ? "wide" : "homes";
+        for (const p of estimates(c, street, free)) items.add(p);
       }
       made.add(square);
       yield;
@@ -167,14 +185,14 @@ export function furniturePlan(file: FurnitureFile, roads: Roads, spot: Spot, lan
       if (p === item) continue;
       const d = distance(p, item);
       if (!p.corner && d < (item.kind === p.kind ? 40 : 2)) return false;
-      if (p.corner && d < (item.kind === p.kind ? 25 : 2) && (p.rank < item.rank || (p.rank === item.rank && (p.x < item.x || (p.x === item.x && p.z < item.z))))) return false;
+      if (p.corner && d < (item.kind === p.kind ? APART[p.kind] : 2) && (p.rank < item.rank || (p.rank === item.rank && (p.x < item.x || (p.x === item.x && p.z < item.z))))) return false;
     }
     return true;
   }
   function moved(item: Item, x: number, z: number) {
     for (const p of items.near(x, z, item.corner ? 40 : 2)) {
       if (p === item || (!item.corner && p.corner)) continue;
-      const gap = item.corner && p.kind === item.kind ? (p.corner ? 25 : 40) : (p.kind === "bench" || item.kind === "bench" ? 1.8 : 0.85);
+      const gap = item.corner && p.kind === item.kind ? (p.corner ? APART[p.kind] : 40) : (p.kind === "bench" || item.kind === "bench" ? 1.8 : 0.85);
       const d = Math.hypot(p.x - x, p.z - z);
       // Two neighbors may both have to dodge posts. Leave each half the spare room.
       if (d < gap || (p.corner && d * 2 < gap + distance(p, item))) return false;
