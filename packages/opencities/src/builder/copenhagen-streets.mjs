@@ -67,7 +67,7 @@ export function copenhagenWays(ways) {
  * The map draws a separate track as its own way. A lane on a street is
  * measured from the road centre, on the side specified in the direction
  * of the way. All coordinates here are in whole half metres. */
-export function streetPaths(ways, p, edge) {
+export function streetPaths(ways, p, edge, sidewalks) {
   const walk = [], plazas = [], cycles = [], blue = [];
   for (const { tags: t, geometry } of ways) {
     if (!geometry?.every(Boolean) || geometry.length < 2 || (t.tunnel && t.tunnel !== "no") || (t.bridge && t.bridge !== "no") || t.indoor === "yes" || t.access === "private" || t.access === "no") continue;
@@ -76,7 +76,10 @@ export function streetPaths(ways, p, edge) {
     const strip = (to, w, points = line) => {
       for (const l of clipLine(points, edge)) {
         const path = simplify(l, 0.6);
-        if (path.length > 1) to.push([Math.round(w * 10) / 10, ...path.flat()]);
+        if (path.length < 2) continue;
+        const row = [Math.round(w * 10) / 10, ...path.flat()];
+        to.push(row);
+        if (to === walk && t.footway === "sidewalk") sidewalks?.add(row);
       }
     };
     const width = Number(t.width);

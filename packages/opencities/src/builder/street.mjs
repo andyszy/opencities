@@ -1,5 +1,5 @@
 // Everything street level needs beyond the map itself. `npm run new` runs this, so no place needs work by hand.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import timeZoneAt from "@photostructure/tz-lookup";
 import { CLOSED } from "../sources.mjs";
@@ -60,20 +60,46 @@ function bounds({ center: [lat, lon], reach }) {
   return { dLat, dLon, edges, box: `(${edges.join(",")})` };
 }
 
-async function pathsFor(place, { extract, ways }, tracks) {
+async function pathsFor(place, { extract, ways, query = overpass }, tracks) {
   const { edges, box } = bounds(place);
   const filters = ['way["highway"~"^(footway|pedestrian|path)$"]'];
   if (tracks) filters.push('way["highway"="cycleway"]', ...["cycleway", "cycleway:left", "cycleway:right", "cycleway:both"].map((k) => `way["highway"]["${k}"]`));
   const source = ways ?? (extract ? (await import("./extract.mjs")).readExtract(extract, [filters], edges.map(Number))[0]
-    : await overpass(`[out:json][timeout:180];(${filters.map((f) => f + box + ";").join("")});out body geom;`, { maxAge: RECENT }));
-  const paths = streetPaths(source, project(place.center), place.reach * 2);
+    : await query(`[out:json][timeout:180];(${filters.map((f) => f + box + ";").join("")});out body geom;`, { maxAge: RECENT }));
+  const sidewalks = new Set(), paths = streetPaths(source, project(place.center), place.reach * 2, sidewalks);
   if (!tracks) { paths.cycles = []; paths.blue = []; }
-  return paths;
+  return { paths, sidewalks };
 }
 
-function saveStreet(folder, { shops, ...about }) {
-  const text = `${JSON.stringify(about).slice(0, -1)},"shops":[\n${shops.map((s) => JSON.stringify(s)).join(",\n")}\n]}\n`;
-  if (Buffer.byteLength(text) > 6 * 1024 * 1024) throw new Error(`${folder}/street.json would exceed 6 MB; not written`);
+function saveStreet(folder, { shops, ...about }, sidewalks, say) {
+  const limit = 6 * 1024 * 1024, paths = about.paths;
+  const tail = `,"shops":[\n${shops.map((s) => JSON.stringify(s)).join(",\n")}\n]}\n`;
+  const encode = () => JSON.stringify(about).slice(0, -1) + tail;
+  let text = encode(), excess = Buffer.byteLength(text) - limit;
+  if (excess > 0) {
+    if (!sidewalks) throw new Error(`${folder}/street.json would exceed 6 MB; existing file unchanged`);
+    // Roam can infer sidewalks from roads. Within each priority, keep the most
+    // usable walking distance per byte. Coordinates are in half meters.
+    const ranked = paths.walk.map((line) => {
+      let length = 0;
+      for (let i = 3; i < line.length; i += 2) {
+        const segment = Math.hypot(line[i] - line[i - 2], line[i + 1] - line[i - 1]);
+        if (segment >= 12) length += segment;
+      }
+      const bytes = JSON.stringify(line).length + 1;
+      return { line, bytes, priority: sidewalks.has(line) ? 0 : 1, value: length / bytes };
+    }).sort((a, b) => a.priority - b.priority || a.value - b.value);
+    const skip = new Set();
+    for (const { line, bytes } of ranked) {
+      if (excess <= 0) break;
+      skip.add(line);
+      excess -= bytes;
+    }
+    paths.walk = paths.walk.filter((line) => !skip.has(line));
+    text = encode();
+    if (Buffer.byteLength(text) > limit || (!paths.walk.length && !paths.plazas.length)) throw new Error(`${folder}/street.json cannot fit walking routes within 6 MB; not written`);
+    say(`Street level: omitted ${skip.size} walking lines to fit 6 MB, starting with sidewalks. All squares kept.`);
+  }
   writeFileSync(join(folder, "street.json"), text);
 }
 
@@ -81,19 +107,19 @@ function saveStreet(folder, { shops, ...about }) {
 export async function refreshPaths(folder, say, options = {}) {
   const place = JSON.parse(readFileSync(join(folder, "place.json"), "utf8"));
   const street = JSON.parse(readFileSync(join(folder, "street.json"), "utf8"));
-  const { walk, plazas } = await pathsFor(place, options, false);
+  const { paths: { walk, plazas }, sidewalks } = await pathsFor(place, options, false);
   if (!walk.length && !plazas.length) throw new Error(`No public walking paths or squares found in ${folder}; street.json unchanged`);
   const paths = { cycles: [], blue: [], ...street.paths, walk, plazas, read: new Date().toISOString().slice(0, 10) };
-  saveStreet(folder, { ...street, paths });
-  say(`Street level: ${walk.length} walking paths and ${plazas.length} squares.`);
+  saveStreet(folder, { ...street, paths }, sidewalks, say);
+  say(`Street level: ${paths.walk.length} walking paths and ${plazas.length} squares.`);
 }
 
 /** Writes `street.json`. Running it again fills the gap if the map was busy. `extract` is a downloaded map, which saves asking at all. */
-export async function addStreet(folder, say, { extract } = {}) {
+export async function addStreet(folder, say, { extract, query = overpass } = {}) {
   const json = (f) => JSON.parse(readFileSync(join(folder, f), "utf8")), place = json("place.json"), scene = json("scene.json"), [lat, lon] = place.center, today = new Date().toISOString().slice(0, 10);
   const { dLat, dLon, edges, box } = bounds(place);
   const readExtract = extract && (await import("./extract.mjs")).readExtract;
-  const ask = async (filters, out) => extract ? readExtract(extract, [filters.flatMap((f) => ["node", "way", "relation"].map((type) => type + f))], edges.map(Number))[0].map(withCenter) : overpass(`[out:json][timeout:180];(${filters.map((f) => `nwr${f}${box};`).join("")});out ${out};`, { maxAge: RECENT });
+  const ask = async (filters, out) => extract ? readExtract(extract, [filters.flatMap((f) => ["node", "way", "relation"].map((type) => type + f))], edges.map(Number))[0].map(withCenter) : query(`[out:json][timeout:180];(${filters.map((f) => `nwr${f}${box};`).join("")});out ${out};`, { maxAge: RECENT });
   let missing = false;
   try {
     const shops = shopsFrom(await ask([`["name"]["amenity"~"^(${AMENITY})$"]`, '["name"]["shop"]'], "tags center"))
@@ -101,12 +127,22 @@ export async function addStreet(folder, say, { extract } = {}) {
       .filter((s) => !place.private?.includes(s.id) && Math.abs(s.at[0] - lat) <= dLat && Math.abs(s.at[1] - lon) <= dLon), drawn = new Set([...scene.buildings.map((b) => b[0]), ...(scene.parts ?? []).map((p) => p[9])]);
     const { raised, buried } = liftedFrom(await ask(['["building"]["layer"]', '["building"]["min_height"]', '["building"]["building:min_level"]', '["building"="bridge"]', '["building"]["bridge"]', '["building"]["location"="underground"]'], "tags"));
     const { drawsPaths } = await import("./records.mjs");
-    const paths = await pathsFor(place, { extract }, drawsPaths(place.center));
+    let paths, sidewalks;
+    try {
+      ({ paths, sidewalks } = await pathsFor(place, { extract, query }, drawsPaths(place.center)));
+    } catch (e) {
+      if (extract) throw e;
+      if (existsSync(join(folder, "street.json"))) {
+        const old = json("street.json");
+        if (old.paths) paths = { read: old.read, ...old.paths };
+      }
+      say(`Walking paths couldn't be refreshed: ${e.message}. ${paths ? "Keeping previous paths" : "No paths available"}. Retry: npm run street -- ${folder}`);
+    }
     const about = { paths, source: "OpenStreetMap contributors", license: "ODbL", read: today, timeZone: timeZoneAt(lat, lon), raised: Object.fromEntries(Object.entries(raised).filter(([id]) => drawn.has(id))), buried: buried.filter((id) => drawn.has(id)) };
-    saveStreet(folder, { ...about, shops });
+    saveStreet(folder, { ...about, shops }, sidewalks, say);
     const up = Object.keys(about.raised).length;
     say(`Street level: ${shops.length} shops and restaurants, ${shops.filter((s) => s.hours).length} with opening hours, and ${up === 1 ? "1 building that stands" : `${up} buildings that stand`} above the street.`);
-    say(`Street level: ${paths.walk.length} walking paths and ${paths.plazas.length} squares.`);
+    if (paths) say(`Street level: ${paths.walk.length} walking paths and ${paths.plazas.length} squares.`);
   } catch (e) { missing = true; say(`Street level couldn't be built: ${e.message}`); }
   if (missing) say(`Street level still works without them. To try again: npm run street -- ${folder}`);
 }
