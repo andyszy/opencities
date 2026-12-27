@@ -33,7 +33,7 @@ export declare function sanFrancisco(sign: Sign): {
         color: string;
     }))[];
 };
-export declare function newYork(sign: Sign): {
+export declare function newYork(sign: Sign, background?: string): {
     width: number;
     height: number;
     unit: number;
@@ -66,6 +66,7 @@ export declare function newYork(sign: Sign): {
         color: string;
     }))[];
 };
+export declare function newYorkHistoric(sign: Sign): ReturnType<typeof newYork>;
 export declare function losAngeles(sign: Sign): {
     width: number;
     height: number;

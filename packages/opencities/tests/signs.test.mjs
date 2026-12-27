@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import * as THREE from "three";
-import { addSigns, cornersFrom, english, signStyle } from "../src/builder/signs.mjs";
+import { addSigns, cornersFrom, english, restyle, signStyle } from "../src/builder/signs.mjs";
 import { checkSigns } from "../src/check.mjs";
 import { flatten } from "../src/engine/data.ts";
 import { groundOf } from "../src/engine/hills.ts";
@@ -94,6 +94,28 @@ test("a district's lettering stops at its boundary even if the map center is out
     const f = { ...file, style, corners: [[...inside, 0, 90, 1, 0]] };
     assert.deepEqual(checkSigns(f, place), []);
     assert.match(checkSigns({ ...f, corners: [[...center, 0, 90, 1, 0]] }, place).join(), /outside/);
+  }
+});
+
+test("New York's historic districts are brown, and the check says when one is missed", () => {
+  const place = { id: "us/new-york", name: "New York", center: [40.75, -73.98], reach: 7800 };
+  const inside = crossing({ ...place, center: [40.7335, -74.0045] }, { name: "One" }, { name: "Two" });
+  assert.equal(inside.corners[0][6], 2);
+  assert.equal(crossing({ ...place, center: [40.7549, -73.984] }, { name: "One" }, { name: "Two" }).corners[0].length, 6);
+  const f = { ...file, ...inside, style: "new-york" }, missed = { ...f, corners: [f.corners[0].slice(0, 6)] };
+  assert.deepEqual(checkSigns(f, place), []);
+  assert.match(checkSigns(missed, place).join(), /historic/);
+  assert.deepEqual(restyle(missed, place), f);
+});
+
+test("Hackney, Lewisham and the towns beside Paris get plain signs", () => {
+  for (const [id, center, plain, own] of [
+    ["gb/london", [51.507, -0.128], [[51.545, -0.055], [51.452, -0.018]], [51.513, -0.13]],
+    ["fr/paris", [48.861, 2.336], [[48.8925, 2.288]], [48.8606, 2.3376]],
+  ]) {
+    const place = { id, center, reach: 9000 };
+    for (const at of plain) assert.equal(signStyle(place, at), "generic");
+    assert.equal(signStyle(place, own), signStyle(place));
   }
 });
 
@@ -343,6 +365,22 @@ test("one street can have both a wall plate and a plain blade without sharing th
   assert.equal(scene.children[0].geometry.drawRange.count, 26 * 6);
   const labels = text.mock.calls.map((c) => c.arguments[0]);
   assert.ok(labels.includes("Market Street") && labels.includes("MARKET"));
+  signs.dispose();
+});
+
+test("one street can be green and brown without sharing a picture, and brown looks the same from behind", async (t) => {
+  const { renderer, scene, loaded, copies, pen } = drawing(t), here = worldOf(walls, flat, []);
+  const roadsNear = roadsOf([[12, -400, 0, 400, 0], [10, 0, -400, 0, 400], [10, -180, -400, -180, 400]]);
+  const mixed = { ...file, style: "new-york", corners: [[0, 0, 0, 90, 1, 0], [-90, 0, 0, 90, 1, 0, 2]] };
+  const colors = new Set(), paint = pen.fill;
+  pen.fill = function (...a) { colors.add(this.fillStyle); return paint?.apply(this, a); };
+  const signs = streetSigns(scene, here, roadsNear, thingsOf(flat, roadsNear), mixed, (p) => p, {}, true, "/viewer/");
+  signs.follow(renderer, 0, 0, walls, null);
+  loaded.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  signs.follow(renderer, 0, 0, walls, null); signs.follow(renderer, 0, 0, walls, null);
+  assert.equal(copies.length, 4);
+  assert.ok(colors.has("#006b4d") && colors.has("#6e3226"));
   signs.dispose();
 });
 

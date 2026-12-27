@@ -7,7 +7,7 @@ import { type Board, flush, PLATE_DEPTH, type PlateFits, SHOP_BAND, type shopsOf
 import { draw, fontsFor, measure, type Sign, type StyleId } from "./signs/index.js";
 import type { Post, thingsOf } from "./things.ts";
 
-type Corner = [lat: number, lon: number, a: number, bearingA: number, b: number, bearingB: number, generic?: 1];
+type Corner = [lat: number, lon: number, a: number, bearingA: number, b: number, bearingB: number, kind?: 1 | 2];
 export type SignFile = { style: StyleId; green?: true; names: [name: string, name2?: string][]; corners: Corner[] };
 type Plate = Board & { index: number; style: StyleId };
 type Mount = { plates: Plate[]; post?: Post & { y: number; side: number }; legs?: (Post & { y: number })[] };
@@ -18,6 +18,8 @@ type Shops = ReturnType<typeof shopsOf>;
 const SEEN = 110, CELL = 60, W = 384, H = 96, COLS = 4, RADIUS = 0.036;
 const onWall = (style: StyleId) => style === "london" || style === "paris";
 const sided = (style: StyleId) => style === "korea" || style === "tokyo" || style === "hong-kong" || style === "los-angeles";
+/** The builder marks a corner outside the city's own signs with 1, and one in a historic district with 2. */
+const styleOf = (file: SignFile, corner: Corner): StyleId => corner[6] === 1 ? "generic" : corner[6] === 2 ? "new-york-historic" : file.style;
 const nameOf = ({ names, green }: SignFile, i: number): Sign => ({ name: names[i][0], name2: names[i][1], green });
 const street = (file: SignFile, style: StyleId, index: number, bearing: number): Street => {
   const angle = bearing * Math.PI / 180, { width, height } = measure(style, nameOf(file, index));
@@ -149,7 +151,7 @@ function lowSign(world: World, roads: Roads, px: number, pz: number, a: Street, 
 }
 
 export function mountSigns(file: SignFile, corner: Corner, [x, z]: readonly [number, number], world: World, roads: Roads, clear: Things["clear"], free: PlateFits, paths?: Paths, keep?: Mount): Mount[] {
-  const style = corner[6] ? "generic" : file.style;
+  const style = styleOf(file, corner);
   const a = street(file, style, corner[2], corner[3]), b = street(file, style, corner[4], corner[5]);
   if (!onWall(style)) return standing(world, roads, x, z, a, b, clear, paths, keep);
   const plates: Plate[] = [], low: Mount[] = [];
@@ -189,8 +191,8 @@ export function streetSigns(scene: THREE.Scene, world: World, roads: Roads, thin
 
   type Picture = { sign: Sign; plate: Plate; slot: number; loading: boolean; ready: boolean; painted: boolean };
   const fonts = new Map<string, FontFace>(), pictures = new Map<number, Picture>();
-  // Each name can have local and plain lettering. Only pointed or slanted signs need a second picture.
-  const key = (p: Plate, side: number) => 4 * p.index + (p.style === "generic" ? 2 : 0) + Number(sided(p.style) && side < 0);
+  // Each name can have local and plain lettering. The last bit is the back of a pointed or slanted sign, or brown in New York, where both sides are alike.
+  const key = (p: Plate, side: number) => 4 * p.index + (p.style === "generic" ? 2 : 0) + Number(p.style === "new-york-historic" || (sided(p.style) && side < 0));
   const prepare = async (picture: Picture) => {
     await Promise.all(fontsFor(picture.plate.style, picture.sign).map(({ family, weight, file }) => {
       let font = fonts.get(file);

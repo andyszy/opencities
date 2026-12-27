@@ -28,7 +28,7 @@ declare const cities: {
     chicago: string[];
 };
 type LocalStyle = keyof typeof cities;
-export type StyleId = LocalStyle | 'generic';
+export type StyleId = LocalStyle | 'generic' | 'new-york-historic';
 export type Location = {
     city?: string;
     country?: string;

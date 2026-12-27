@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { area, inside, METERS, project } from "./builder/geo.mjs";
-import { latin, signStyle, twoLines } from "./builder/signs.mjs";
+import { cornerKind, latin, signStyle, twoLines } from "./builder/signs.mjs";
 import { MIN_PEOPLE } from "./builder/places.mjs";
 import { BUSY } from "./builder/roads.mjs";
 import { LANGUAGES } from "./builder/languages.mjs";
@@ -190,14 +190,15 @@ export function checkSigns({ source, license, read, style, green, names, nodes, 
   const used = new Set();
   let plain = false;
   for (const [i, c] of corners.entries()) {
-    if (!Array.isArray(c) || !(c.length === 6 || (c.length === 7 && c[6] === 1 && style !== "generic"))) {
-      bad.push(`corner ${i} needs six numbers, with a final 1 only for a plain sign on a map with local signs`); continue;
+    if (!Array.isArray(c) || !(c.length === 6 || (c.length === 7 && (c[6] === 1 || c[6] === 2) && style !== "generic"))) {
+      bad.push(`corner ${i} needs six numbers, with a final 1 only for a plain sign on a map with local signs, or 2 in a historic district`); continue;
     }
     const [x, y, a, u, b, v] = c;
     const look = c[6] === 1 ? "generic" : style;
     if (look === "generic") plain = true;
     if (!spot([x, y]) || Math.max(Math.abs(x - lat) * METERS, Math.abs(y - lon) * wide) > place.reach) bad.push(`corner ${i} is outside this map`);
     else if (signStyle(place, [x, y]) !== look) bad.push(`corner ${i} is outside the area with ${look} signs`);
+    else if (cornerKind(place, [x, y]) !== c[6]) bad.push(`corner ${i} needs a final 2 only in a historic district. Run npm run signs -- places/${place.id} --areas`);
     if (!index(a) || !index(b) || names[a]?.[0] === names[b]?.[0]) bad.push(`corner ${i} needs two different street names`);
     else for (const j of [a, b]) {
       used.add(j);

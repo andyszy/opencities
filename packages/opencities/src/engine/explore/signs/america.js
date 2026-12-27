@@ -35,7 +35,7 @@ export function sanFrancisco(sign) {
     put(d, run, w / 2, top + (92 + cap) / 2, black, 'center');
     return d;
 }
-export function newYork(sign) {
+export function newYork(sign, background = '#006b4d') {
     const { name, suffix } = abbreviate('new-york', sign.name);
     const decomposed = name.normalize('NFD');
     const cap = /\p{M}/u.test(decomposed) ? 46 : 54;
@@ -45,10 +45,14 @@ export function newYork(sign) {
     const w = Math.max(207, span + 38);
     const d = drawing(w, 80, .23);
     panel(d, '#e9ebe8', 2);
-    rect(d, 0, 6, w, 68, 0, '#006b4d');
+    rect(d, 0, 6, w, 68, 0, background);
     put(d, main, (w - span) / 2, decomposed.includes('\u0327') ? 63 : 67);
     put(d, small, (w + span) / 2, 40, '#fff', 'right');
     return d;
+}
+// Reddish brown in historic districts: https://forgotten-ny.com/2014/04/the-perversity-of-street-sign-replacement/
+export function newYorkHistoric(sign) {
+    return newYork(sign, '#6e3226');
 }
 export function losAngeles(sign) {
     const { name, suffix } = abbreviate('los-angeles', sign.name);

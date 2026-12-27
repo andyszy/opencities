@@ -4,6 +4,7 @@ import { measure, styleFor } from "../engine/explore/signs/index.js";
 import { METERS } from "./geo.mjs";
 import { overpass, RECENT } from "./net.mjs";
 import { ROADS } from "./roads.mjs";
+import { isElsewhere, isHistoric } from "./sign-areas.mjs";
 
 const streets = [...Object.keys(ROADS).filter((k) => !k.startsWith("motorway") && k !== "access"), "service", "road"];
 const raised = (v) => v && v !== "no";
@@ -15,7 +16,7 @@ export function signStyle({ center, id, name, kind }, at) {
   if (kind === "park") return;
   const country = id?.split("/")[0];
   const own = districts[id] ? styleFor({ city: districts[id], country }) : styleFor({ lat: center[0], lon: center[1], city: name, country });
-  if (!own || (at && styleFor({ lat: at[0], lon: at[1], country }) !== own)) return "generic";
+  if (!own || (at && isElsewhere(id, at)) || (at && styleFor({ lat: at[0], lon: at[1], country }) !== own)) return "generic";
   return own;
 }
 
@@ -45,6 +46,13 @@ function plainNames(t, name, country) {
   }
   return [local];
 }
+
+/** What a corner's seventh number says: 1 for a plain sign on a map with local signs, 2 for a brown one in a historic district. */
+export function cornerKind(place, at) {
+  const style = signStyle(place), look = signStyle(place, at);
+  return look !== style ? 1 : look !== "generic" && isHistoric(place.id, at) ? 2 : undefined;
+}
+const needsGreen = (style, corners, country) => country === "us" && corners.some((c) => style === "generic" || c[6] === 1);
 
 /** The map sometimes puts both lines in `name`, with either one first. */
 function lettering(style, t, country) {
@@ -201,11 +209,31 @@ export function cornersFrom(ways, place) {
     // The lowest node id identifies a crossing even where two maps overlap.
     nodes.push(g[0].id);
     const corner = [a, b, ...g[0].pair.flatMap((name) => [index(name, look), bearing(g.flatMap((p) => p.roads.get(name)))])];
-    if (look !== style) corner.push(1);
+    const kind = cornerKind(place, [a, b]);
+    if (kind) corner.push(kind);
     corners.push(corner);
   }
-  const green = country === "us" && corners.some((c) => style === "generic" || c[6] === 1);
-  return { names, nodes, corners, ...(green && { green }) };
+  return { names, nodes, corners, ...(needsGreen(style, corners, country) && { green: true }) };
+}
+
+function save(folder, { names, nodes, corners, ...header }) {
+  const rows = corners.map(([a, b, ...rest]) => `[${a.toFixed(6)},${b.toFixed(6)},${rest.join(",")}]`);
+  const data = `${JSON.stringify(header).slice(0, -1)},\n"names":[\n${names.map((n) => JSON.stringify(n)).join(",\n")}\n],\n"nodes":[\n${nodes.join(",\n")}\n],\n"corners":[\n${rows.join(",\n")}\n]}\n`;
+  writeFileSync(join(folder, "signs.json"), data);
+  return Buffer.byteLength(data);
+}
+
+/** Applies the areas in `sign-areas.mjs` again without asking the map. The names stay as they were read. */
+export function restyle({ green, ...file }, place) {
+  const corners = file.corners.map((c) => { const kind = cornerKind(place, [c[0], c[1]]); return [...c.slice(0, 6), ...(kind ? [kind] : [])]; });
+  const { names, nodes, ...header } = file;
+  return { ...header, ...(needsGreen(file.style, corners, place.id?.split("/")[0]) && { green: true }), names, nodes, corners };
+}
+export function restyleSigns(folder, say) {
+  const read = (f) => JSON.parse(readFileSync(join(folder, f), "utf8")), place = read("place.json"), file = restyle(read("signs.json"), place);
+  save(folder, file);
+  const count = (kind) => file.corners.filter((c) => c[6] === kind).length;
+  say(`${place.name}: ${count(1)} corners with plain signs and ${count(2)} in historic districts, of ${file.corners.length}.`);
 }
 
 export async function addSigns(folder, say, building = false) {
@@ -222,8 +250,6 @@ export async function addSigns(folder, say, building = false) {
   }
   const { names, nodes, corners, green } = cornersFrom(ways, place);
   const header = { source: "OpenStreetMap contributors", license: "ODbL", read: new Date().toISOString().slice(0, 10), style, green };
-  const rows = corners.map(([a, b, ...rest]) => `[${a.toFixed(6)},${b.toFixed(6)},${rest.join(",")}]`);
-  const data = `${JSON.stringify(header).slice(0, -1)},\n"names":[\n${names.map((n) => JSON.stringify(n)).join(",\n")}\n],\n"nodes":[\n${nodes.join(",\n")}\n],\n"corners":[\n${rows.join(",\n")}\n]}\n`;
-  writeFileSync(join(folder, "signs.json"), data);
-  say(`${place.name}: ${names.length} street names at ${corners.length} corners (${Buffer.byteLength(data)} bytes).`);
+  const size = save(folder, { ...header, names, nodes, corners });
+  say(`${place.name}: ${names.length} street names at ${corners.length} corners (${size} bytes).`);
 }
