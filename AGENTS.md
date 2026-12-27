@@ -318,7 +318,7 @@ npm run new -- "Kyoto, Japan" --reach 3000
 - The free map service is sometimes busy. Wait a few minutes and run the same command again. Finished downloads are kept, so it continues where it stopped.
 - **For a big city, download the map first.** The free service isn't meant for that much data. Get a `.osm.pbf` file of the area from [BBBike](https://download.bbbike.org/osm/bbbike/) or [Geofabrik](https://download.geofabrik.de/), keep it in `.cache/`, and add `--extract .cache/NewYork.osm.pbf`.
 - Then set `style` in `place.json` to one from `packages/opencities/src/engine/styles.ts`, or add a new style there.
-- Street signs follow the city or district at each corner. Elsewhere they are plain. To give a city its own signs, add its design and the area where it is used to `sheetmetalsigns`. See "Street level" in `BUILDING.md`.
+- Street signs follow the city or district at each corner. Elsewhere they are plain. To give a city its own signs, add its design and the area where it is used in `packages/opencities/src/engine/explore/signs/`. See "Street level" in `BUILDING.md`.
 - **Keep what is only about your place in its own files,** so your pull request doesn't collide with others:
   - Its own heights, ground or trees go in `packages/opencities/src/builder/cities/<country>-<place>.mjs`. Copy one that is close to what you need. It is found by itself, and its `box` must hold your place and touch no other city's box.
   - Credits that need more than `sources` in `place.json` go in `SOURCES.md` in the place's folder.

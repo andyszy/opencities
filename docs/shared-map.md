@@ -69,6 +69,10 @@ Every stage follows these, starting with the first two cities.
 
 **Facts about streets** (`road-facts.json`) aren't in the tiles yet either. They list a place's streets in the same order as its map, and `site/scripts/tiles.mjs` goes through that same list before it cuts a street at a tile's edge. So it can look each one up there, and write what it finds beside the piece.
 
+**Street signs** (`signs.json`) aren't in the tiles yet either. The file keeps the OpenStreetMap node of each corner, so two overlapping places can later agree on which corners are the same.
+
+**Street furniture** (`furniture.json`) isn't in the tiles yet either. The file keeps the OpenStreetMap id of each piece, so two overlapping places can later agree on which pieces are the same.
+
 ## Will it hold 500 cities?
 
 The tiles will. What has to change on the way is where files are kept, and the generated ones have moved already.
