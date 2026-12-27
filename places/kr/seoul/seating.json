@@ -1,0 +1,12 @@
+{
+  "by": "andyszy",
+  "source": "https://www.koreatimes.co.kr/amp/lifestyle/people-events/20260729/seoul-invites-sweltering-city-dwellers-to-dip-their-feet-in-cheonggye-stream",
+  "checked": "2026-12-27",
+  "notes": "Visitors sit along Cheonggyecheon between Cheonggye Falls and Gwangtong Bridge. The groups, poses and exact positions are illustrative, on dry ground beside the OpenStreetMap water outline rather than on unmodeled steps.",
+  "seats": [
+    { "at": [37.56903827, 126.97978006], "facing": 28, "pose": "kneesUp" },
+    { "at": [37.56903827, 126.9797914], "facing": 336, "pose": "crossLegged" },
+    { "at": [37.56921793, 126.97889599], "facing": 162, "pose": "crossLegged" },
+    { "at": [37.56921793, 126.97890732], "facing": 205, "pose": "kneesUp" }
+  ]
+}
