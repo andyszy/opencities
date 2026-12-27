@@ -1,0 +1,284 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import * as THREE from "three";
+import { paintOf, furnitureFrom, furnitureText, KINDS } from "../src/builder/furniture.mjs";
+import { checkFurniture } from "../src/check.mjs";
+import { worldOf } from "../src/engine/explore/collide.ts";
+import { facing, furniturePlan, nearCrossing, placeItem } from "../src/engine/explore/furniture.ts";
+import { furnitureShape } from "../src/engine/explore/furniture-shapes.ts";
+import { roadsOf } from "../src/engine/explore/roads.ts";
+import { streetFurniture } from "../src/engine/explore/street-furniture.ts";
+import { thingsOf } from "../src/engine/explore/things.ts";
+
+const place = { kind: "city", center: [0, 0], reach: 1000 };
+const node = (id, tags = {}) => ({ type: "node", id, lat: 0, lon: 0, tags: { amenity: "bench", ...tags } });
+const read = (list) => furnitureFrom(list, place).file;
+const many = (n, tags) => Array.from({ length: n }, (_, i) => node(i + 1, tags));
+
+test("keep outdoor public furniture at street level, including a covered seat", () => {
+  const skip = [
+    ...["yes", "area", "room"].map((indoor) => ({ indoor })),
+    ...["indoor", "underground", "roof", "rooftop", "bridge"].map((location) => ({ location })),
+    ...["private", "no", "customers", "residents", "permit"].map((access) => ({ access })),
+    { tunnel: "yes" }, { layer: "-1" }, { level: "1;2" }, { level: "1", covered: "yes" },
+    { disused: "yes" }, { abandoned: "yes" }, { removed: "yes" }, { demolished: "yes" }, { "disused:amenity": "bench" },
+  ];
+  const file = read([...skip.map((tags, i) => node(i + 10, tags)), node(2, { level: "1; 0", layer: "0", covered: "yes" }),
+    { ...node(3), lat: 0.01 }, node(4, { tunnel: "no", indoor: "no" }), node(5, { amenity: "waste_basket" }),
+    node(6, { amenity: undefined, man_made: "planter" }), node(7, { amenity: undefined, barrier: "planter" })]);
+  assert.deepEqual(file.spots.bench.map(([id]) => id), ["n2", "n4"]);
+  assert.deepEqual(file.spots.bin, [["n5", 0, 0]]);
+  assert.deepEqual(file.spots.planter, [["n6", 0, 0], ["n7", 0, 0]]);
+});
+
+test("a pillar is visible even in Paris. Filling in and assuming an untyped hydrant stands up take different shares", () => {
+  function hydrants(pillars, others) {
+    const tags = (type) => ({ emergency: "fire_hydrant", "fire_hydrant:type": type });
+    const list = many(pillars, tags("pillar"));
+    for (let i = 0; i < others; i++) list.push(node(list.length + 1, tags(["underground", "wall", "pipe", "pond", "other"][i % 5])));
+    for (let i = 0; i < 30; i++) list.push(node(list.length + 1, tags()));
+    const file = read(list);
+    assert.deepEqual(checkFurniture(file, place), []);
+    return [file.spots.hydrant.length, file.fill];
+  }
+  assert.deepEqual(hydrants(60, 5226), [60, []]);
+  assert.deepEqual(hydrants(20, 20), [20, []]);
+  assert.deepEqual(hydrants(20, 19), [20, ["hydrant"]]);
+  assert.deepEqual(hydrants(18, 2), [48, ["hydrant"]]);
+  assert.deepEqual(hydrants(19, 0), [19, []]);
+  assert.deepEqual(hydrants(0, 0), [0, []]);
+});
+
+test("a seat faces across the middle segment of a way unless the map gives its direction", () => {
+  const geometry = [{ lat: 0, lon: 0 }, { lat: 0.001, lon: 0 }, { lat: 0.001, lon: 0.005 }];
+  const way = { type: "way", id: 2, geometry, tags: { amenity: "bench", backrest: "yes" } };
+  const list = [way, { ...way, id: 3, geometry: [...geometry, geometry[0]] },
+    { type: "relation", id: 1, tags: { barrier: "planter" }, members: [{ geometry }, { type: "node", lat: -0.001, lon: 0.001 }] },
+    { type: "relation", id: 2, tags: { man_made: "planter" }, bounds: { minlat: 0, maxlat: 0.002, minlon: 0, maxlon: 0.008 } },
+    node(12, { direction: "NW", backrest: "no" }), node(4, { direction: "359", backrest: "sometimes" }),
+    node(1, { direction: "360" }), node(2, { direction: "90 east" }), { ...way, id: 5, tags: { ...way.tags, direction: "N" } }];
+  const text = furnitureText(read(list)), file = JSON.parse(text);
+  assert.equal(text, furnitureText(read(list.reverse())));
+  assert.match(text, /^\["w2",0\.001000,0\.002000,180,1\],$/m);
+  assert.deepEqual(file.spots.bench, [["n1", 0, 0, null, null], ["n2", 0, 0, null, null], ["n4", 0, 0, 359, null],
+    ["n12", 0, 0, 315, 0], ["w2", 0.001, 0.002, 180, 1], ["w3", 0.0005, 0.0025, null, 1], ["w5", 0.001, 0.002, 0, 1]]);
+  assert.deepEqual(file.spots.planter, [["r1", 0, 0.0025], ["r2", 0.001, 0.004]]);
+  assert.deepEqual(checkFurniture(file, place), []);
+});
+
+test("only kept spots count toward twenty, and the file must keep its ids, counts and valid rows", () => {
+  const file = read(many(20));
+  assert.deepEqual(file.fill, ["bench"]);
+  assert.deepEqual(read([...many(19), node(20, { indoor: "yes" })]).fill, []);
+  for (const bad of [{ source: "guess" }, { read: "today" }, { license: "" }, { typed: 4, pillars: 5 }, { fill: ["chair"] },
+    { paint: "plaid" }, { fill: ["bin"] }, { fill: ["bench", "bench"] }, { spots: { ...file.spots, chair: [] } },
+    { spots: { ...file.spots, bin: [["n1", 0, 0]] } }]) assert.ok(checkFurniture({ ...file, ...bad }, place).length);
+  for (const row of [["b1", 0, 0, null, null], ["n0", 0, 0, null, 1], ["w1", 0, 3, null, 0], ["r3", 0, 0, 360, 1], ["n7", 0, 0, -1, 1], ["n2", 0, 0, 90, "yes"]])
+    assert.ok(checkFurniture({ ...file, fill: [], spots: { ...file.spots, bench: [row] } }, place).length);
+  const pillars = read(many(20, { emergency: "fire_hydrant", "fire_hydrant:type": "pillar" }));
+  assert.ok(checkFurniture({ ...pillars, typed: 40 }, place).length);
+});
+
+const flat = () => 0, none = roadsOf([]), spot = (p) => p;
+const land = { reach: 1000, green: [], water: [], islands: [], land: [] };
+const crossing = (x, w = 10) => [[w, x * 2 - 60, 0, x * 2, 0, x * 2 + 60, 0], [w, x * 2, -60, x * 2, 0, x * 2, 60]];
+const file = (spots, fill = []) => ({ fill, spots: { hydrant: [], bench: [], bin: [], planter: [], ...spots } });
+function finish(steps) {
+  for (;;) { const s = steps.next(); if (s.done) return s.value; }
+}
+function planFor(roads, data = file({}, KINDS), map = land, shops = [], country = false) {
+  const plan = furniturePlan(data, roads, spot, map, shops, country);
+  finish(plan.index());
+  return plan;
+}
+function placed(plan, roads, start = 0, world = worldOf([], flat, []), paths) {
+  finish(plan.prepare(start, 0, 110)); finish(plan.prepare(0, 0, 110));
+  const things = thingsOf(world.ground, roads), out = [];
+  for (const item of plan.near(0, 0, 110)) if (item.corner && plan.wanted(item)) {
+    const p = finish(placeItem(item, world, roads, things, plan, paths));
+    if (p) out.push([item.kind, p.x, p.z]);
+  }
+  return out.sort();
+}
+
+test("estimates agree from both ends of the street and across a different order of roads and kinds", () => {
+  const lines = [-84, -56, -28, 0, 28, 56, 84].flatMap((x) => crossing(x));
+  const a = roadsOf(lines), b = roadsOf(lines.reverse()), first = placed(planFor(a), a, -240);
+  assert.ok(first.length >= 4);
+  assert.deepEqual(placed(planFor(b, file({}, [...KINDS].reverse())), b, 240), first);
+  for (const [kind, x, z] of first) {
+    assert.ok(a.edge(x, z) >= 0.5);
+    for (const [other, u, v] of first) if (kind === other && (x !== u || z !== v)) assert.ok(Math.hypot(x - u, z - v) >= 25);
+  }
+});
+
+test("the same kind within 40 m, a walking lane, a park, water, ramps and a narrow sidewalk rule out filling in", () => {
+  const roads = roadsOf(crossing(0)), bins = file({}, ["bin"]), plan = planFor(roads, bins);
+  const [[kind, x, z]] = placed(plan, roads);
+  assert.equal(kind, "bin");
+  const mapped = (d) => placed(planFor(roads, file({ bin: [["n2", x + d, z]] }, ["bin"])), roads);
+  assert.deepEqual(mapped(39.9), []);
+  assert.equal(mapped(40.1).length, 1);
+  const square = [[-80, -80, 80, -80, 80, 80, -80, 80]];
+  for (const patch of [{ green: square }, { water: square }, { land: [[300, 300, 400, 300, 400, 400]] }])
+    assert.deepEqual(placed(planFor(roads, bins, { ...land, ...patch }), roads), []);
+  assert.deepEqual(placed(planFor(roads, bins, land, [], true), roads), []);
+  for (const w of [7, 16]) {
+    const net = roadsOf(crossing(0, w));
+    assert.deepEqual(placed(planFor(net), net), []);
+  }
+  assert.deepEqual(placed(plan, roads, 0, undefined, roadsOf([[2, -100, -2 * z, 100, -2 * z]])), []);
+  const wall = (gap) => {
+    const y = -z + gap + 0.28, ring = [[0, y], [30, y], [30, y + 5], [0, y + 5]].map(([x, y]) => new THREE.Vector2(x, y));
+    const box = new THREE.Box3().setFromPoints(ring.map((p) => new THREE.Vector3(p.x, 0, -p.y)));
+    return worldOf([{ ring, box, low: 0, high: 10 }], flat, []);
+  };
+  assert.deepEqual(placed(plan, roads, 0, wall(1.49)), []);
+  assert.equal(placed(plan, roads, 0, wall(1.51)).length, 1);
+  assert.deepEqual(placed(plan, roads, 0, worldOf([], flat, [[6, -80, -z * 2, 8, 80, -z * 2, 8]])), []);
+  const doors = placed(planFor(roads, bins, land, [{ at: [x, z] }]), roads);
+  for (const [, u, v] of doors) assert.ok(Math.hypot(u - x, v - z) >= 1.5);
+});
+
+test("leave the stripes and stop line clear beyond the edge of the wider street", () => {
+  const c = { x: 0, z: 0, half: 6.5, arms: [{ dx: 1, dz: 0, width: 6 }] };
+  assert.ok(nearCrossing(c, 9, 3.6));
+  assert.ok(nearCrossing(c, 12, 3.6));
+  assert.ok(!nearCrossing(c, 12.5, 3.6));
+});
+
+test("a mapped bin stays in a park, slides out of a road or away from a trunk, and never moves over 3 m", () => {
+  const roads = roadsOf([[6, -100, 0, 100, 0]]), things = thingsOf(flat, roads), world = worldOf([], flat, []);
+  const park = { ...land, green: [[-200, -200, 200, -200, 200, 200, -200, 200]] };
+  const plan = planFor(roads, file({ bin: [["n1", 0, 70], ["n2", 10, 2], ["n3", 20, 0]] }, ["bin"]), park);
+  const at = (x, z) => finish(placeItem(plan.near(x, z, 1).next().value, world, roads, things, plan));
+  assert.equal(at(0, 70).z, 70);
+  const curb = at(10, 2);
+  assert.ok(roads.edge(curb.x, curb.z) >= 0.28 && Math.hypot(curb.x - 10, curb.z - 2) <= 3);
+  assert.equal(at(20, 0), null);
+  things.plant(new Int16Array([0, -140, 100]));
+  const p = at(0, 70), moved = Math.hypot(p.x, p.z - 70);
+  assert.ok(moved >= 1.2 && moved <= 3);
+});
+
+test("a mapped bench faces the closest path or street, tilts with a gentle hill and stays out of a steep one", () => {
+  const roads = roadsOf([[6, -300, 200, 300, 200]]), path = roadsOf([[2, 20, -80, 20, 80]]);
+  assert.equal(finish(facing(0, 0, roads)), 0);
+  assert.equal(finish(facing(0, 0, roads, path)), -Math.PI / 2);
+  const data = file({ bench: [["w1", 0, 0, null, null], ["w2", 10, 0, 90, 0]] }), plan = planFor(roads, data);
+  const [bench, seat] = plan.near(0, 0, 20), things = thingsOf(flat, roads);
+  const on = (slope) => finish(placeItem(bench, worldOf([], (x) => slope * x, []), roads, things, plan));
+  const p = on(0.1);
+  assert.deepEqual([p.x, p.z], [0, 0]);
+  assert.ok(Math.abs(Math.tan(p.tilt) - 0.1) < 1e-6);
+  assert.equal(on(0.16), null);
+  assert.equal(p.posts.length, 3);
+  const s = finish(placeItem(seat, worldOf([], flat, []), roads, things, plan));
+  assert.equal(s.turn, -Math.PI / 2);
+  assert.ok(s.posts.every((p) => p.tall < 0.5));
+  things.furnish(s.posts);
+  assert.ok(things.push({ x: 10, y: 0, z: 0.84 }, 0.1, 1.8));
+  assert.ok(!things.push({ x: 10, y: 0.5, z: 0 }, 0.35, 1.8));
+  assert.ok(things.clear(10, 0));
+});
+
+test("a late sign moves only its neighbor, then gives the spot back. Lamps, walls and leaving work too", () => {
+  const things = thingsOf(flat, none), scene = new THREE.Scene(), walls = [], world = worldOf(walls, flat, []);
+  const data = file({ bin: [["n1", 0, 0], ["n2", 40, 0]] });
+  const drawn = streetFurniture(scene, world, none, things, data, spot, {}, false, { land, id: "us/boston" }, false, []);
+  const follow = (x = 0, contact = walls) => { for (let i = 0; i < 40; i++) drawn.follow(x, 0, contact); };
+  follow();
+  const near = scene.children.find((m) => m.geometry.attributes.position.count > 500), far = scene.children.find((m) => m !== near);
+  const version = far.instanceMatrix.version, at = () => Math.hypot(near.instanceMatrix.array[12], near.instanceMatrix.array[14]);
+  assert.equal(near.count, 1); assert.equal(far.count, 1);
+  const sign = { x: 0, z: 0, r: 0.04, tall: 3 };
+  things.stand([sign], true); follow();
+  assert.equal(things.revision, 0); assert.ok(things.clear(0, 0));
+  assert.ok(at() >= 1.2 && at() <= 3);
+  assert.equal(far.instanceMatrix.version, version);
+  things.stand([], true); follow(); assert.equal(at(), 0);
+  things.stand([sign]); follow(); assert.ok(at() >= 1.2);
+  const stamp = near.instanceMatrix.version;
+  things.stand([{ ...sign }, { ...sign, x: 70 }]); follow();
+  assert.equal(near.instanceMatrix.version, stamp);
+  things.stand([]); follow(); assert.equal(at(), 0);
+  const ring = [[-5, -5], [5, -5], [5, 5], [-5, 5]].map(([x, y]) => new THREE.Vector2(x, y));
+  const next = [{ ring, box: new THREE.Box3(new THREE.Vector3(-5, 0, -5), new THREE.Vector3(5, 8, 5)), low: 0, high: 8 }];
+  world.setSolids(next, (s) => s.high); follow(0, next); assert.equal(near.count, 0);
+  world.setSolids([], (s) => s.high); follow(); assert.equal(near.count, 1);
+  follow(-27); assert.equal(near.count, 1);
+  follow(-30); assert.equal(near.count, 0); assert.equal(far.count, 2);
+  follow(-150); assert.equal(far.count, 0);
+  follow(); assert.ok(things.push({ x: 0, y: 0, z: 0 }, 0.35, 1.8));
+  drawn.dispose();
+  assert.equal(scene.children.length, 0);
+  assert.ok(!things.push({ x: 0, y: 0, z: 0 }, 0.35, 1.8));
+});
+
+test("keep the space across both faces of a low sign even outside the circles at its legs", () => {
+  const things = thingsOf(flat, none);
+  things.stand([-1, 1].map((x) => ({ x, z: 0, r: 0.04, tall: 1 })), true);
+  for (const z of [-0.95, 0.95]) {
+    assert.ok(things.clear(0, z)); assert.ok(!things.room(0, z));
+  }
+  assert.ok(things.room(0, 1.1));
+  assert.equal(things.revision, 0);
+});
+
+test("a phone keeps the closest instances and leaves unchanged buffers alone", () => {
+  const hydrant = Array.from({ length: 60 }, (_, i) => [`n${i + 1}`, i, 0]), data = file({ hydrant, planter: [["w1", 85, 0]] });
+  const scene = new THREE.Scene(), walls = [], things = thingsOf(flat, none);
+  const drawn = streetFurniture(scene, worldOf(walls, flat, []), none, things, data, spot, {}, true, { land, id: "us/boston" }, false, []);
+  for (let i = 0; i < 60; i++) drawn.follow(0, 0, walls);
+  const visible = scene.children.filter((m) => m.count);
+  assert.equal(visible.length, 2);
+  assert.ok(visible.reduce((n, m) => n + m.count, 0) < hydrant.length);
+  assert.ok(things.push({ x: 1, y: 0, z: 0 }, 0.3, 1.8));
+  assert.ok(!things.push({ x: 59, y: 0, z: 0 }, 0.3, 1.8));
+  const versions = () => visible.map((m) => [m.instanceMatrix.version, m.instanceColor.version]);
+  const first = versions();
+  drawn.follow(0, 0, walls);
+  assert.deepEqual(versions(), first);
+  drawn.dispose();
+});
+
+test("the back is behind the seat and the hydrant outlet faces -z, at both levels of detail", () => {
+  for (const kind of [...KINDS, "seat"]) for (const plain of [false, true]) {
+    const g = finish(furnitureShape(kind, plain)), p = g.attributes.position;
+    assert.ok(p.count / 3 <= (plain ? 180 : 800), kind);
+    g.computeBoundingBox();
+    if (kind === "bench") {
+      const back = Array.from({ length: p.count }, (_, i) => i).filter((i) => p.getY(i) > 0.74);
+      assert.ok(back.length && back.every((i) => p.getZ(i) > 0.15));
+    }
+    if (kind === "seat") assert.ok(g.boundingBox.max.y < 0.5);
+    if (kind === "hydrant") assert.ok(g.boundingBox.min.z < -0.19 && g.boundingBox.max.z < 0.16);
+    if (kind === "planter") assert.ok(g.boundingBox.max.y > 0.9);
+    g.dispose();
+  }
+});
+
+test("hydrants take the color most of them have on the map", () => {
+  const some = (n, colour) => Array.from({ length: n }, () => ({ colour }));
+  assert.equal(paintOf([...some(15, "White"), ...some(6, "white;red"), ...some(9, "yellow"), ...some(50)]), "white");
+  assert.equal(paintOf(some(19, "white")), null);
+  assert.equal(paintOf([...some(12, "white"), ...some(12, "yellow")]), null);
+  assert.equal(paintOf([...some(3, "white"), ...some(40, "#ff0000")]), null);
+  assert.equal(paintOf([]), null);
+});
+
+test("of two things on the same spot the first stays and the other makes room, but benches stay back to back", () => {
+  const roads = roadsOf(crossing(0)), world = worldOf([], flat, []), things = thingsOf(world.ground, roads);
+  const pair = (z, kind = "bench") => {
+    const plan = planFor(roads, file({ bench: [["n1", 30, 30, 0, 1], ...(kind === "bench" ? [["n2", 30, z, 180, 1]] : [])], ...(kind === "bin" && { bin: [["n3", 30, z]] }) }));
+    return [...plan.near(30, 30, 3)].sort((a, b) => a.order - b.order).map((item) => finish(placeItem(item, world, roads, things, plan)));
+  };
+  const back = pair(30.7);
+  assert.deepEqual(back.map((p) => p.z), [30, 30.7]);
+  for (const kind of ["bench", "bin"]) {
+    // Bins come before benches in the file.
+    const [first, other] = pair(30.3, kind), z = kind === "bin" ? 30.3 : 30;
+    assert.deepEqual([first.x, first.z], [30, z]);
+    assert.ok(Math.hypot(other.x - 30, other.z - z) >= 1.8 && Math.hypot(other.x - 30, other.z - 60.3 + z) <= 3.01);
+  }
+});

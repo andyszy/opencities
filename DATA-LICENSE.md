@@ -15,6 +15,34 @@ This summary is not the license. Please read the full text.
 
 The names and crossings in `signs.json` come from OpenStreetMap under the ODbL. The viewer draws them with [sheetmetalsigns](packages/opencities/src/engine/explore/signs/LICENSE) (MIT, © 2026 andyszy, revision `07c3897`). Its fonts are Archivo Narrow, Barlow Condensed, Gothic A1, Libre Baskerville, Overpass and Tinos, all under the SIL Open Font License 1.1. The [font list](packages/opencities/src/engine/explore/signs/FONTS.md) links to their sources and license texts and describes the subsets.
 
+## Street furniture
+
+The spots in `furniture.json` come from OpenStreetMap under the ODbL. The viewer estimates extra spots near crossings. The shapes, colors and spacing are adapted from [Jetpack City](https://github.com/dannomayernotabot/jetpack-city/tree/6c0b6cc), revision `6c0b6cc`.
+
+## Jetpack City (github.com/dannomayernotabot/jetpack-city)
+
+MIT License
+
+Copyright (c) 2026 dannomayernotabot
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ## Not included: the music
 
 The background music on opencities.dev is not in this repository and is not covered by the MIT License or the ODbL. It was made with ElevenLabs Music through Higgsfield for the site only. Please don't copy or reuse it.

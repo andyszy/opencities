@@ -15,7 +15,8 @@ export const CAR = { wide: 0.95, long: 2.2, tall: 1.4 };
 /** The things in the street that stop people and cars, besides buildings. */
 export function thingsOf(ground: Ground, roads: Roads) {
   const trees = new Map<number, Post[]>(), posts = new Map<number, Post[]>(), signs = new Map<number, Post[]>(), onRoad = new Map<Post, boolean>();
-  let cars: Block[] = [], revision = 0;
+  const furniture = new Map<number, Post[]>();
+  let cars: Block[] = [], lamps: Post[] = [], namesAt: Post[] = [], revision = 0, signRevision = 0, planting = 0;
   /** One number for each square. Text took twice as long, and Warsaw has 178,000 trees to sort when someone starts to walk. */
   const square = (i: number, j: number) => i * 65536 + j, key = (x: number, z: number) => square(Math.floor(x / CELL), Math.floor(z / CELL));
   const put = (into: Map<number, Post[]>, p: Post) => { const k = key(p.x, p.z), l = into.get(k); if (l) l.push(p); else into.set(k, [p]); };
@@ -24,7 +25,7 @@ export function thingsOf(ground: Ground, roads: Roads) {
   return {
     /** The place's trees, three numbers each: east and north in half meters, and height in tenths of a meter with the shape of the crown. The numbers match how trees are drawn. */
     plant(list: Int16Array | null, streamed = false) {
-      revision++;
+      revision++; planting++;
       trees.clear();
       onRoad.clear();
       if (!list) return;
@@ -39,11 +40,30 @@ export function thingsOf(ground: Ground, roads: Roads) {
     /** Street signs change more often than lamps and lights. Neither replaces the other. */
     stand(list: Post[], names = false) {
       const into = names ? signs : posts;
-      if (!names) revision++;
+      if (names) { namesAt = list; signRevision++; } else { lamps = list; revision++; }
       into.clear();
       for (const p of list) put(into, p);
     },
     get revision() { return revision; },
+    get signRevision() { return signRevision; },
+    get planting() { return planting; },
+    get lamps() { return lamps; },
+    get signs() { return namesAt; },
+    furnish(list: Post[]) { furniture.clear(); for (const p of list) put(furniture, p); },
+    /** Signs get first choice of a corner. Leave room across the face of a low sign too. */
+    room(x: number, z: number) {
+      if (!this.clear(x, z)) return false;
+      for (const a of namesAt) {
+        const u = x - a.x, v = z - a.z;
+        if (u * u + v * v < 1.44) return false;
+        if (u * u + v * v > 7.25) continue;
+        for (const b of namesAt) {
+          const dx = b.x - a.x, dz = b.z - a.z, d = dx * dx + dz * dz, along = u * dx + v * dz;
+          if (d && d <= 6.25 && along >= 0 && along <= d && (u * dz - v * dx) ** 2 <= d) return false;
+        }
+      }
+      return true;
+    },
     /** Leave room for the real lamp and signal positions, and for tree trunks. */
     clear(x: number, z: number) {
       for (let i = Math.floor((x - 1.2) / CELL); i <= Math.floor((x + 1.2) / CELL); i++) for (let j = Math.floor((z - 1.2) / CELL); j <= Math.floor((z + 1.2) / CELL); j++) for (const from of [trees, posts]) {
@@ -56,7 +76,7 @@ export function thingsOf(ground: Ground, roads: Roads) {
     /** Moves a round body out of anything it is in. Returns whether it touched something. */
     push(p: Spot, radius: number, tall: number) {
       let touched = false;
-      for (let i = Math.floor((p.x - 2) / CELL); i <= Math.floor((p.x + 2) / CELL); i++) for (let j = Math.floor((p.z - 2) / CELL); j <= Math.floor((p.z + 2) / CELL); j++) for (const from of [trees, posts, signs]) for (const t of from.get(square(i, j)) ?? []) {
+      for (let i = Math.floor((p.x - 2) / CELL); i <= Math.floor((p.x + 2) / CELL); i++) for (let j = Math.floor((p.z - 2) / CELL); j <= Math.floor((p.z + 2) / CELL); j++) for (const from of [trees, posts, signs, furniture]) for (const t of from.get(square(i, j)) ?? []) {
         const dx = p.x - t.x, dz = p.z - t.z, far = Math.hypot(dx, dz), room = radius + t.r;
         if (far >= room) continue;
         const base = ground(t.x, t.z);

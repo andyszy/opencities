@@ -1,0 +1,239 @@
+import type { SceneData } from "../build.ts";
+import type { World } from "./collide.ts";
+import type { Roads } from "./roads.ts";
+import type { Shop } from "./shops.ts";
+import type { Post, thingsOf } from "./things.ts";
+
+const kinds = ["hydrant", "bin", "bench", "planter"] as const;
+type Kind = typeof kinds[number];
+export type Shape = Kind | "seat";
+type Row = [id: string, lat: number, lon: number, direction?: number | null, back?: number | null];
+export type FurnitureFile = { fill: Kind[]; paint: string | null; spots: Record<Kind, Row[]> };
+type Point = { x: number; z: number };
+type Arm = { dx: number; dz: number; width: number };
+type Corner = Point & { arms: Arm[]; half: number };
+export type Item = Point & { kind: Kind; shape: Shape; turn?: number; rank: number; /** Its place in the file, for things on the map. */ order?: number; corner?: Corner };
+export type Placed = Point & { y: number; turn: number; tilt: number; posts: Post[] };
+type Land = Pick<SceneData, "green" | "water" | "land" | "inland" | "islands" | "reach">;
+type Spot = (at: [number, number]) => readonly [number, number];
+const radius = { hydrant: 0.2, bin: 0.28, bench: 0.32, planter: 0.4 };
+const height = { hydrant: 0.775, bin: 0.93, bench: 0.845, seat: 0.467, planter: 1.02 };
+const cell = (x: number) => Math.floor(x / 48);
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+const ramp = (w: number) => w === 7 || w >= 16;
+
+function grid<T extends Point>() {
+  const cells = new Map<number, T[]>();
+  return {
+    add(p: T) {
+      const k = cell(p.x) * 65536 + cell(p.z), list = cells.get(k);
+      if (list) list.push(p); else cells.set(k, [p]);
+    },
+    *near(x: number, z: number, r: number) {
+      for (let i = cell(x - r); i <= cell(x + r); i++) for (let j = cell(z - r); j <= cell(z + r); j++)
+        for (const p of cells.get(i * 65536 + j) ?? []) if (Math.hypot(p.x - x, p.z - z) <= r) yield p;
+    },
+  };
+}
+
+/** Index the edges by row. A single shore can run the length of the map. */
+function areas() {
+  const rows = new Map<number, Map<number[], number[]>>();
+  return {
+    *add(ring: number[]) {
+      for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+        const a = cell(-ring[i + 1] / 2), b = cell(-ring[j + 1] / 2);
+        for (let k = Math.min(a, b); k <= Math.max(a, b); k++) {
+          let row = rows.get(k);
+          if (!row) rows.set(k, row = new Map());
+          const list = row.get(ring);
+          if (list) list.push(i, j); else row.set(ring, [i, j]);
+        }
+        if (i % 512 === 510) yield;
+      }
+    },
+    has(x: number, z: number) {
+      const u = x * 2, v = -z * 2;
+      for (const [ring, edges] of rows.get(cell(z)) ?? []) {
+        let inside = false;
+        for (let k = 0; k < edges.length; k += 2) {
+          const i = edges[k], j = edges[k + 1], a = ring[i + 1], b = ring[j + 1];
+          if (a > v !== b > v && u < ring[i] + (ring[j] - ring[i]) * (v - a) / (b - a)) inside = !inside;
+        }
+        if (inside) return true;
+      }
+      return false;
+    },
+  };
+}
+
+/** The same crossing gets the same estimates whichever way someone comes to it. */
+function seed(x: number, z: number, salt: number) {
+  let n = Math.imul(Math.round(x * 10), 73856093) ^ Math.imul(Math.round(z * 10), 19349663) ^ Math.imul(salt, 83492791);
+  n = Math.imul(n ^ n >>> 16, 0x45d9f3b);
+  return ((n ^ n >>> 16) >>> 0) / 4294967296;
+}
+
+function estimates(c: Corner, fill: Kind[], shopping: boolean) {
+  const { x, z, half, arms } = c, busy = shopping || half >= 4.5, out: Item[] = [];
+  if (arms.some((a) => ramp(a.width))) return out;
+  arms.sort((a, b) => Math.atan2(a.dz, a.dx) - Math.atan2(b.dz, b.dx) || a.width - b.width);
+  // Like the lamps, these are typical. Give each kind at most one spot over the whole crossing.
+  for (const [i, kind] of kinds.entries()) {
+    const roll = (n: number) => seed(x, z, i * 5 + n);
+    if (!fill.includes(kind) || roll(1) >= (busy ? [0.32, 0.56, 0.46, 0.64] : [0.19, 0.12, 0.07, 0])[i]) continue;
+    const { dx, dz, width } = arms[Math.floor(roll(2) * arms.length)], side = roll(3) < 0.5 ? -1 : 1;
+    const along = half + 7 + roll(4) * 9, across = side * (width / 2 + (kind === "bench" ? 0.75 : 0.62));
+    out.push({ x: x + along * dx - across * dz, z: z + along * dz + across * dx, turn: Math.atan2(-side * dz, side * dx), kind, shape: kind, rank: roll(5), corner: c });
+  }
+  return out;
+}
+
+/** Crosswalks run from 1 to 4 m beyond the widest street, with a stop line at 5.6 m. */
+export function nearCrossing(c: Corner, x: number, z: number) {
+  const u = x - c.x, v = z - c.z;
+  return c.arms.some(({ dx, dz, width }) => Math.abs(u * dx + v * dz) < c.half + 5.6 && Math.abs(u * dz - v * dx) < width / 2 + 2);
+}
+
+/** Reserve spots before drawing any. A higher priority neighbor wins even while it is out of sight. */
+export function furniturePlan(file: FurnitureFile, roads: Roads, spot: Spot, land: Land, shops: Shop[], country: boolean) {
+  const items = grid<Item>(), doors = grid<Point>(), crossings = grid<Corner>(), park = areas(), water = areas(), shore = areas(), islands = areas();
+  const coastal = !land.inland && land.land.length > 0, made = new Set<number>();
+  function* index() {
+    let n = 0;
+    for (const kind of kinds) for (const [, a, b, facing, back] of file.spots[kind]) {
+      const [x, z] = spot([a, b]);
+      items.add({ x, z, kind, shape: back === 0 ? "seat" : kind, turn: facing == null ? undefined : -facing * Math.PI / 180, rank: -1, order: n });
+      if (++n % 128 === 0) yield;
+    }
+    if (country || !file.fill.length) return;
+    for (const shop of shops) {
+      const [x, z] = spot(shop.at);
+      doors.add({ x, z });
+      if (++n % 128 === 0) yield;
+    }
+    for (const [area, rings] of [[park, land.green], [water, land.water], [shore, coastal ? land.land : []], [islands, land.islands]] as const)
+      for (const ring of rings) { yield* area.add(ring); if (++n % 64 === 0) yield; }
+  }
+  /** Include the next crossing beyond sight, so it can win a spot before anyone walks there. */
+  function* prepare(cx: number, cz: number, reach: number) {
+    if (country || !file.fill.length) return;
+    const r = reach + 64;
+    for (let i = cell(cx - r); i <= cell(cx + r); i++) for (let j = cell(cz - r); j <= cell(cz + r); j++) {
+      const square = i * 65536 + j;
+      if (made.has(square)) continue;
+      // Count shared ends as streets.ts does. Two arms alone can just be a bend.
+      const ends = new Map<number, Corner>();
+      for (const p of roads.near(i * 48 + 24, j * 48 + 24, 24)) for (const side of [1, -1]) {
+        const x = side === 1 ? p.ax : Math.round((p.ax + p.dx * p.long) * 2) / 2, z = side === 1 ? p.az : Math.round((p.az + p.dz * p.long) * 2) / 2;
+        if (cell(x) !== i || cell(z) !== j) continue;
+        const key = x * 131072 + z * 2;
+        let c = ends.get(key);
+        if (!c) ends.set(key, c = { x, z, half: 0, arms: [] });
+        c.half = Math.max(c.half, p.width / 2);
+        c.arms.push({ dx: p.dx * side || 0, dz: p.dz * side || 0, width: p.width });
+      }
+      for (const c of ends.values()) if (c.arms.length >= 3) {
+        crossings.add(c);
+        for (const p of estimates(c, file.fill, !doors.near(c.x, c.z, 30).next().done)) items.add(p);
+      }
+      made.add(square);
+      yield;
+    }
+  }
+  function allowed(x: number, z: number) {
+    if (Math.max(Math.abs(x), Math.abs(z)) > land.reach || park.has(x, z) || ((water.has(x, z) || (coastal && !shore.has(x, z))) && !islands.has(x, z))) return false;
+    if (!doors.near(x, z, 1.5).next().done) return false;
+    for (const c of crossings.near(x, z, 18)) if (nearCrossing(c, x, z)) return false;
+    return true;
+  }
+  function wanted(item: Item) {
+    if (!item.corner) return true;
+    for (const p of items.near(item.x, item.z, 40)) {
+      if (p === item) continue;
+      const d = distance(p, item);
+      if (!p.corner && d < (item.kind === p.kind ? 40 : 2)) return false;
+      if (p.corner && d < (item.kind === p.kind ? 25 : 2) && (p.rank < item.rank || (p.rank === item.rank && (p.x < item.x || (p.x === item.x && p.z < item.z))))) return false;
+    }
+    return true;
+  }
+  function moved(item: Item, x: number, z: number) {
+    for (const p of items.near(x, z, item.corner ? 40 : 2)) {
+      if (p === item || (!item.corner && p.corner)) continue;
+      const gap = item.corner && p.kind === item.kind ? (p.corner ? 25 : 40) : (p.kind === "bench" || item.kind === "bench" ? 1.8 : 0.85);
+      const d = Math.hypot(p.x - x, p.z - z);
+      // Two neighbors may both have to dodge posts. Leave each half the spare room.
+      if (d < gap || (p.corner && d * 2 < gap + distance(p, item))) return false;
+    }
+    return true;
+  }
+  return { index, prepare, near: items.near, wanted, allowed, moved };
+}
+
+/** The front is -z before rotation. In a square the nearest street may be several blocks away. */
+export function* facing(x: number, z: number, roads: Roads, paths?: Roads) {
+  let best = Infinity, turn = 0, n = 0;
+  for (let r = 24; ; r *= 4) {
+    for (const net of [roads, paths]) if (net) for (const p of r > 384 ? net.pieces : net.near(x, z, r)) {
+      const along = Math.max(0, Math.min(p.long, (x - p.ax) * p.dx + (z - p.az) * p.dz));
+      const dx = x - p.ax - along * p.dx, dz = z - p.az - along * p.dz, d = Math.hypot(dx, dz);
+      if (d < best || (d === best && Math.atan2(dx, dz) < turn)) { best = d; turn = Math.atan2(dx, dz); }
+      if (++n % 256 === 0) yield;
+    }
+    if (best <= r || r > 384) return turn;
+  }
+}
+
+/** Stand-ins for the shape: a bench is three circles in a row. */
+const feet = (kind: Kind, x: number, z: number, turn: number) => (kind === "bench" ? [-0.6, 0, 0.6] : [0]).map((s) => ({ x: x + s * Math.cos(turn), z: z - s * Math.sin(turn) }));
+
+function* turnOf(item: Item, roads: Roads, paths?: Roads) {
+  return item.turn ??= item.kind === "bench" || item.kind === "hydrant" ? yield* facing(item.x, item.z, roads, paths) : 0;
+}
+
+/** Some things are drawn on top of each other on the map. The first one in the file keeps its spot. */
+function* taken(item: Item, turn: number, roads: Roads, plan: ReturnType<typeof furniturePlan>, paths?: Roads) {
+  if (item.order === undefined) return false;
+  const mine = feet(item.kind, item.x, item.z, turn);
+  for (const p of plan.near(item.x, item.z, 2)) {
+    if (p.order === undefined || p.order >= item.order) continue;
+    const room = radius[item.kind] + radius[p.kind], theirs = feet(p.kind, p.x, p.z, yield* turnOf(p, roads, paths));
+    if (mine.some((a) => theirs.some((b) => distance(a, b) < room - 0.04))) return true;
+  }
+  return false;
+}
+
+/** Try the recorded spot first, then the nearest free ground up to three meters away. */
+export function* placeItem(item: Item, world: World, roads: Roads, things: ReturnType<typeof thingsOf>, plan: ReturnType<typeof furniturePlan>, paths?: Roads): Generator<void, Placed | null> {
+  const { kind, corner, shape } = item, bench = kind === "bench", r = radius[kind], tall = height[shape];
+  const turn = yield* turnOf(item, roads, paths), blocked = yield* taken(item, turn, roads, plan, paths), dx = Math.cos(turn), dz = -Math.sin(turn);
+  const pieces = roads.near(item.x, item.z, 16), lanes = paths?.near(item.x, item.z, 14);
+  const fits = (x: number, z: number) => {
+    const y = world.ground(x, z);
+    if (world.bridge(x, Infinity, z) >= y || !things.room(x, z)) return false;
+    let edge = Infinity;
+    for (const p of pieces) {
+      const off = roads.away(p, x, z) - p.width / 2;
+      if (corner && ramp(p.width) && off < 4) return false;
+      edge = Math.min(edge, off);
+    }
+    if (edge < r || (corner && (edge > 1.4 || !plan.allowed(x, z)))) return false;
+    if (lanes && paths) for (const p of lanes) if (paths.away(p, x, z) - p.width / 2 < Math.max(0.3, r)) return false;
+    return !world.push({ x, y, z }, r + (corner ? 1.5 : 0), 2);
+  };
+  for (let step = 0; step <= 6; step++) for (let i = 0; i < (step ? corner ? 2 : 12 : 1); i++) {
+    if (step && i % 4 === 0) yield;
+    // A guessed spot can slide along its own curb, never across the sidewalk.
+    const a = i * Math.PI / (corner ? 1 : 6) - turn, x = item.x + step * 0.5 * Math.cos(a), z = item.z + step * 0.5 * Math.sin(a);
+    if (!step && blocked) continue;
+    if (corner && Math.hypot(x - corner.x, z - corner.z) > 25) continue;
+    if (!fits(x, z) || (bench && (!fits(x - dx * 0.72, z - dz * 0.72) || !fits(x + dx * 0.72, z + dz * 0.72)))) continue;
+    if (step && !plan.moved(item, x, z)) continue;
+    const y = world.ground(x, z), end = bench ? 0.875 : r, left = world.ground(x - end * dx, z - end * dz), right = world.ground(x + end * dx, z + end * dz);
+    const rise = right - left, slope = Math.abs(world.ground(x - r * dz, z + r * dx) - world.ground(x + r * dz, z - r * dx));
+    if (Math.abs(rise) > (bench ? 0.25 : 0.1) || slope > 0.1 || Math.abs((left + right) / 2 - y) > 0.05) return null;
+    const posts = feet(kind, x, z, turn).map((p) => ({ ...p, r, tall }));
+    return { x, y, z, turn, tilt: bench ? Math.atan(rise / 1.75) : 0, posts };
+  }
+  return null;
+}

@@ -66,6 +66,7 @@ OpenCities takes no side on which country a place belongs to. The same rule hold
 | `npm run landmark -- places/us/boston model.glb` | Put your own 3D model on the map, with full detail up close. See "Add a 3D model of a landmark" |
 | `npm run street -- places/us/boston` | Read a place's shops and introductions again. `npm run new` already does this |
 | `npm run signs -- places/us/san-francisco` | Read the street names at corners again, where the viewer knows the local signs. `npm run new` already does this |
+| `npm run furniture -- places/us/boston` | Read a city's fire hydrants, litter bins, benches and planters again. `npm run new` already does this |
 | `npm run about -- places/us/boston` | Read what the building panel says again: addresses, opening hours, websites and official records. `npm run new` already does this |
 | `npm run sights -- places/us/yosemite` | Read the pages of a park's peaks, waterfalls and other named spots again. `npm run new` already does this for parks |
 | `npm run tree-shapes -- places/us/new-york` | Give each tree the shape of its species, such as a palm or a column, from the city's own list or OpenStreetMap, and change nothing else. `npm run new` already does this. Run it again after `npm run measure` |
@@ -97,6 +98,7 @@ OpenCities takes no side on which country a place belongs to. The same rule hold
 | `places/<country>/<place>/models/<name>.json` | **Contributed 3D models** |
 | `places/<country>/<place>/street.json` | Shops and raised buildings for street level. Made by a command, so never edit it by hand |
 | `places/<country>/<place>/signs.json` | Street names and the directions of the streets at each corner. Made by `npm run signs`, so never edit it by hand |
+| `places/<country>/<place>/furniture.json` | Street furniture from OpenStreetMap and which kinds the viewer may fill in near crossings. Made by `npm run furniture`, so never edit it by hand |
 | `places/<country>/<place>/about.json` | What the building panel says besides `facts.json`: addresses, opening hours, websites and official records from OpenStreetMap and Wikidata. Made by a command. See "What a building's page says" |
 | `places/<country>/<place>/sights.json` | The pages of a park's named peaks and waterfalls, by OpenStreetMap node such as `n6256710614`. Made by a command. To correct one, fix it on OpenStreetMap or Wikidata and run the command again |
 | `places/<country>/<place>/rails.json` | Tracks, platforms and trains with their timetable. Made by a script, so far only for Warsaw. See "Tracks and trains" |
@@ -328,7 +330,7 @@ npm run new -- "Kyoto, Japan" --reach 3000
 - **Every place must be ready to join one shared map,** as planned in [docs/shared-map.md](docs/shared-map.md). `npm run new` does all of it, and `npm run check` says if something is missing. You don't need to run `npm run tiles`. If you change the code or add a new kind of data, first read "Keep every place ready for the shared map" in `BUILDING.md`.
 - Improve two or three landmarks before opening the pull request. A simple shape is enough, and a landmark that still has its plain block never holds up a merge.
 - **Every new place must stay within the speed limits** in "Speed" in `BUILDING.md`. With the site running, `npm run speed -- us/portland` measures it. Put the table it prints in the pull request.
-- A place's map, photos and trees can be at most 10 MB, counted after compression. `npm run check` measures it. `street.json`, `signs.json`, `about.json` and `sights.json` load later or are tiny on the site, so they don't count, but each can be at most 6 MB before compression.
+- A place's map, photos and trees can be at most 10 MB, counted after compression. `npm run check` measures it. `street.json`, `signs.json`, `furniture.json`, `about.json` and `sights.json` load later or are tiny on the site, so they don't count, but each can be at most 6 MB before compression.
 
 ## List its five landmarks
 

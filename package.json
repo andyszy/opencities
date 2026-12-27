@@ -15,6 +15,7 @@
     "languages": "node packages/opencities/bin/opencities.mjs languages",
     "street": "node packages/opencities/bin/opencities.mjs street",
     "signs": "node packages/opencities/bin/opencities.mjs signs",
+    "furniture": "node packages/opencities/bin/opencities.mjs furniture",
     "landmark": "node packages/opencities/bin/opencities.mjs landmark",
     "border": "node packages/opencities/bin/opencities.mjs border",
     "elevation": "node packages/opencities/bin/opencities.mjs elevation",

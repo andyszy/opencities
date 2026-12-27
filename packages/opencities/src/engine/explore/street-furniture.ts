@@ -1,0 +1,136 @@
+import * as THREE from "three";
+import type { SceneData } from "../build.ts";
+import { rollOf } from "../facades.ts";
+import type { Solid } from "../pick.ts";
+import type { World } from "./collide.ts";
+import { type FurnitureFile, furniturePlan, type Item, type Placed, placeItem, type Shape } from "./furniture.ts";
+import { furnitureShape } from "./furniture-shapes.ts";
+import { postMaterial } from "./posts.ts";
+import type { Roads } from "./roads.ts";
+import type { Shop } from "./shops.ts";
+import type { Post, thingsOf } from "./things.ts";
+
+export type Furniture = { read: () => Promise<FurnitureFile>; id: string; land: SceneData };
+type Batch = { mesh: THREE.InstancedMesh; items: Item[]; plain: boolean };
+type Standing = { batch: Batch; slot: number; at: Placed };
+const stone = ["#998f80", "#a3664a", "#55595b", "#454f49"];
+/** The most common color on the map. Red where too few hydrants say. */
+const paints: Record<string, string> = { white: "#d5d6d1", yellow: "#c69b39", black: "#34383a", red: "#ac4134", silver: "#9fa4a3", green: "#3f6b4a", orange: "#c26a32", blue: "#3b6391", brown: "#6b4a36" };
+
+/** The lists come back in a different order when the lamps are drawn again. Only a changed spot matters. */
+function changed(before: Post[], after: Post[], visit: (p: Post) => void) {
+  const key = (p: Post) => `${p.x},${p.z}`, old = new Map(before.map((p) => [key(p), p]));
+  for (const p of after) if (!old.delete(key(p))) visit(p);
+  for (const p of old.values()) visit(p);
+}
+
+export function streetFurniture(scene: THREE.Scene, world: World, roads: Roads, things: ReturnType<typeof thingsOf>, file: FurnitureFile, spot: (at: [number, number]) => readonly [number, number], uniforms: Record<string, THREE.IUniform>, small: boolean, source: Furniture, country: boolean, shops: Shop[], paths?: Roads) {
+  const plan = furniturePlan(file, roads, spot, source.land, shops, country), index = prepare();
+  const most = small ? 40 : 96, far = small ? 74 : 110, close = small ? 18 : 26;
+  const batches = new Map<string, Batch>(), material = postMaterial(uniforms), seat = new THREE.Object3D(), tint = new THREE.Color(), coats = [paints[file.paint ?? "red"] ?? paints.red];
+  const nearby = new Set<Item>(), todo = new Set<Item>(), standing = new Map<Item, Standing>();
+  let indexed = false, dirty = false, lastX = Infinity, lastZ = 0, lastWalls: Solid[] | undefined;
+  let revision = -1, signs = -1, planting = -1, lamps: Post[] = [], names: Post[] = [];
+  let search: { item: Item; steps: ReturnType<typeof placeItem> } | undefined;
+  function* prepare() {
+    yield* plan.index();
+    for (const shape of ["hydrant", "bin", "bench", "seat", "planter"] as const) {
+      if (!file.spots[shape === "seat" ? "bench" : shape].length && (shape === "seat" || !file.fill.includes(shape))) continue;
+      for (const plain of [true, false]) {
+        const g = yield* furnitureShape(shape, plain);
+        g.setAttribute("aFirst", new THREE.InstancedBufferAttribute(new Float32Array(most), 1));
+        const mesh = new THREE.InstancedMesh(g, material, most);
+        mesh.frustumCulled = false; mesh.renderOrder = 10; mesh.count = 0;
+        scene.add(mesh); batches.set(shape + Number(plain), { mesh, items: [], plain });
+        yield;
+      }
+    }
+  }
+  function put(item: Item, { batch: { mesh }, slot, at }: Standing) {
+    seat.position.set(at.x, at.y, at.z); seat.rotation.set(0, at.turn, at.tilt); seat.updateMatrix();
+    mesh.setMatrixAt(slot, seat.matrix); mesh.instanceMatrix.needsUpdate = true;
+    if (item.kind === "hydrant" || item.kind === "planter") {
+      const colors = item.kind === "hydrant" ? coats : stone;
+      mesh.setColorAt(slot, tint.setStyle(colors[Math.floor(rollOf(item.x, item.z) * colors.length)], THREE.LinearSRGBColorSpace));
+      mesh.instanceColor!.needsUpdate = true;
+    }
+  }
+  /** Fill a vacated slot with the last thing in its row. Nothing else has to move. */
+  function remove(item: Item) {
+    const old = standing.get(item);
+    if (!old) return;
+    const { batch: { items, mesh }, slot } = old, last = items.pop()!;
+    if (last !== item) {
+      const moved = standing.get(last)!;
+      items[slot] = last; moved.slot = slot; put(last, moved);
+    }
+    mesh.count--; standing.delete(item); dirty = true;
+  }
+  function show(item: Item, at: Placed, plain: boolean) {
+    const old = standing.get(item);
+    if (old && old.batch.plain === plain && old.at.x === at.x && old.at.z === at.z && old.at.y === at.y && old.at.tilt === at.tilt) return;
+    remove(item);
+    const row = batches.get(item.shape + Number(plain))!, next = { batch: row, slot: row.mesh.count++, at };
+    row.items.push(item); standing.set(item, next); put(item, next); dirty = true;
+  }
+  const queue = (item: Item) => { if (search?.item === item) search = undefined; todo.add(item); };
+  const check = (p: Post) => { for (const item of plan.near(p.x, p.z, 7)) if (nearby.has(item)) queue(item); };
+  return {
+    follow(x: number, z: number, walls: Solid[]) {
+      // Allow for the last step, especially joining a shape the first time.
+      const until = performance.now() + (indexed ? 1.4 : 0.8);
+      while (!indexed) {
+        indexed = Boolean(index.next().done);
+        if (performance.now() >= until) return;
+      }
+      if (Math.hypot(x - lastX, z - lastZ) >= 3) {
+        for (const _ of plan.prepare(x, z, far + 4)) if (performance.now() >= until) return;
+        lastX = x; lastZ = z;
+        const near = [...plan.near(x, z, far + 4)], counts = new Map<Shape, number>(), wanted = new Set<Item>();
+        const away = (p: Item) => Math.hypot(p.x - x, p.z - z);
+        for (const item of near.sort((a, b) => away(a) - away(b) || a.rank - b.rank || a.x - b.x || a.z - b.z)) {
+          const d = away(item), n = counts.get(item.shape) ?? 0;
+          if (n >= most || (d > far && !nearby.has(item))) continue;
+          counts.set(item.shape, n + 1); wanted.add(item);
+          if (!nearby.has(item)) queue(item);
+          const old = standing.get(item);
+          if (old && (old.batch.plain ? d < close - 2 : d > close + 2)) show(item, old.at, !old.batch.plain);
+        }
+        for (const p of nearby) if (!wanted.has(p)) { remove(p); todo.delete(p); }
+        nearby.clear(); for (const p of wanted) nearby.add(p);
+      }
+      if (walls !== lastWalls || planting !== things.planting) {
+        lastWalls = walls; planting = things.planting;
+        for (const p of nearby) queue(p);
+      } else {
+        if (signs !== things.signRevision) changed(names, things.signs, check);
+        if (revision !== things.revision) changed(lamps, things.lamps, check);
+      }
+      signs = things.signRevision; revision = things.revision; names = things.signs; lamps = things.lamps;
+      if (!todo.size && !dirty) return;
+      placing: for (const item of todo) {
+        if (performance.now() >= until) break;
+        if (!plan.wanted(item)) { todo.delete(item); continue; }
+        if (search?.item !== item) search = { item, steps: placeItem(item, world, roads, things, plan, paths) };
+        let step = search.steps.next();
+        while (!step.done) {
+          if (performance.now() >= until) break placing;
+          step = search.steps.next();
+        }
+        const at = step.value;
+        search = undefined; todo.delete(item);
+        if (at) show(item, at, standing.get(item)?.batch.plain ?? Math.hypot(item.x - x, item.z - z) > close);
+        else remove(item);
+      }
+      if (dirty) {
+        const posts: Post[] = [];
+        for (const { at } of standing.values()) posts.push(...at.posts);
+        things.furnish(posts); dirty = false;
+      }
+    },
+    dispose() {
+      for (const { mesh } of batches.values()) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.dispose(); }
+      material.dispose(); things.furnish([]);
+    },
+  };
+}

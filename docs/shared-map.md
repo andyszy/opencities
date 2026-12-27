@@ -131,7 +131,7 @@ Where a city exists, it replaces the light map inside its real border.
 
 For now, the site also keeps its own copy of every map file, in case something goes wrong. Step 6 below ends that.
 
-**How it works:** when `MAPS_URL` is set, `site/scripts/maps.mjs` sends each place's large files (squares, photos, trees, `street.json`, `signs.json` and `scene.json`) to R2 as the site is built. They go in a folder named after what is in them, so only places that changed are sent. The place's `place.json` then says where they are, in `files`. The small files that the site's own pages read stay on the site. Forks and local copies need none of this.
+**How it works:** when `MAPS_URL` is set, `site/scripts/maps.mjs` sends each place's large files (squares, photos, trees, `street.json`, `signs.json`, `furniture.json` and `scene.json`) to R2 as the site is built. They go in a folder named after what is in them, so only places that changed are sent. The place's `place.json` then says where they are, in `files`. The small files that the site's own pages read stay on the site. Forks and local copies need none of this.
 
 **How it was set up,** and how to do the same for a copy of your own:
 

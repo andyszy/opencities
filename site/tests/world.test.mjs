@@ -135,6 +135,8 @@ test("a place with something the tiles can't hold yet is refused", async () => {
   const file = join(work, "places/streets/place.json");
   writeFileSync(file, JSON.stringify({ ...json(file), signs: true }));
   await assert.rejects(make(["streets"], "streets"), /streets has signs/);
+  writeFileSync(file, JSON.stringify({ ...json(file), signs: false, furniture: true }));
+  await assert.rejects(make(["streets"], "streets"), /streets has furniture/);
 });
 
 test("the simple tiles are asked for before the full ones inside them", () => {
