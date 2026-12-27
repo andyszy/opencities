@@ -140,15 +140,29 @@ export const buildingFragment = /* glsl */ `
   uniform sampler2D uSurfaces;
   uniform bool uSurfacesReady;
   // Project onto the face in meters, not window bays. The second axis runs up the roof slope.
-  float surface(vec3 n, bool roof, float tall, vec3 paint, vec3 dx, vec3 dy) {
+  vec2 surface(vec3 n, bool roof, float tall, vec3 paint, vec3 dx, vec3 dy, vec3 eye, float sun) {
     bool tiles = roof && abs(n.y) < 0.99;
     bool brick = !roof && tall < 40.0 && paint.r > uFront.w * paint.b && paint.r < 0.7;
     bool concrete = roof || tall > 40.0 || paint.r < 1.1 * paint.b;
     vec2 size = tiles ? vec2(2.0) : brick ? vec2(1.2, 0.825) : concrete ? vec2(3.0, 2.1) : vec2(2.0);
     vec3 across = roof && !tiles ? vec3(1.0, 0.0, 0.0) : normalize(vec3(n.z, 0.0, -n.x));
     mat2x3 axes = mat2x3(across / size.x, cross(n, across) / size.y);
-    vec4 grain = textureGrad(uSurfaces, vPos * axes, dx * axes, dy * axes);
-    return (tiles ? grain.a : brick ? grain.r : concrete ? grain.b : grain.g) - 128.0 / 255.0;
+    vec2 uv = vPos * axes, du = dx * axes, dv = dy * axes;
+    vec4 sampleHere = textureGrad(uSurfaces, uv, du, dv);
+    float grain = (tiles ? sampleHere.a : brick ? sampleHere.r : concrete ? sampleHere.b : sampleHere.g) - 128.0 / 255.0;
+    float light = 0.0;
+    if (vDist < 85.0 && sun > 0.0 && uNight < 1.0) {
+      // Estimate relief along the sun with one nearby sample at the same mip level.
+      vec4 sampleSun = textureGrad(uSurfaces, uv + 0.025 * (uSun * axes), du, dv);
+      float toward = (tiles ? sampleSun.a : brick ? sampleSun.r : concrete ? sampleSun.b : sampleSun.g) - 128.0 / 255.0;
+      float depth = tiles ? 0.65 : brick ? 0.55 : concrete ? 0.28 : 0.18;
+      float slope = clamp((grain - toward) * depth, -0.16, 0.16);
+      // Tile catches a tighter highlight than rough masonry. Dark joints stay matte.
+      float shine = tiles ? 0.09 : brick ? 0.012 : concrete ? 0.025 : 0.04;
+      float glint = pow(max(dot(reflect(-eye, n), uSun), 0.0), tiles ? 16.0 : 4.0);
+      light = (slope + shine * glint * (1.0 + 2.0 * grain)) * sun * (1.0 - uNight) * (1.0 - smoothstep(25.0, 85.0, vDist));
+    }
+    return vec2(grain, light);
   }
   #endif
   #ifdef PAINT
@@ -189,10 +203,12 @@ export const buildingFragment = /* glsl */ `
     #ifdef SURFACES
     // Kind 3 includes contributed sections in the same mesh as ordinary buildings.
     vec3 dx = dFdx(vPos), dy = dFdy(vPos);
-    float grain = 1.0;
+    float grain = 1.0, relief = 0.0;
     if (uSurfacesReady && vDist < 220.0 && kind < 2.5 && facade < 3.5 && (roof || facade < 0.5 || facade > 1.5)) {
       float strength = 1.0 - smoothstep(45.0, 220.0, vDist);
-      grain += strength * surface(n, roof, tall, paint, dx, dy);
+      vec2 material = surface(n, roof, tall, paint, dx, dy, eye, sun);
+      grain += strength * material.x;
+      relief = material.y;
     }
     if (!roof) paint *= grain;
     #endif
@@ -215,6 +231,7 @@ export const buildingFragment = /* glsl */ `
           paint *= 1.03 - 0.2 * band(at.x / 0.9, 0.0, 0.12, px.x / 0.9);
           #ifdef SURFACES
           grain = 1.0;
+          relief = 0.0;
           #endif
         }
         else {
@@ -229,7 +246,12 @@ export const buildingFragment = /* glsl */ `
       }
       #endif
       // The underside of the eaves.
-      if (dot(n, eye) < 0.0) paint *= 0.55;
+      if (dot(n, eye) < 0.0) {
+        paint *= 0.55;
+        #ifdef SURFACES
+        relief = 0.0;
+        #endif
+      }
       #ifdef SURFACES
       else paint *= grain;
       #endif
@@ -284,7 +306,8 @@ export const buildingFragment = /* glsl */ `
           lamp += (i == 0 ? 1.0 - fract(lod) : fract(lod)) * mix(busy * 0.45, one, 1.0 / (1.0 + 0.3 * (step0 + float(i))));
         }
       }
-      // Windows sit back from the wall, so its edge shades them.
+      // Keep the simple edge shadow where the inset is too small to resolve.
+      vec3 unshaded = glass;
       if (facade < 0.5 || facade > 1.5) glass *= 1.0 - near * 0.45 * max(smoothstep(hole.w - 0.13, hole.w, within.y) * step(hole.w, 0.95), 1.0 - smoothstep(hole.x, hole.x + 0.09, within.x));
       // A sill or slab line catches the light under each row.
       if (facade < 0.5 || (facade > 1.5 && facade < 2.5)) {
@@ -293,10 +316,30 @@ export const buildingFragment = /* glsl */ `
         // Narrow trim disappears before it can shimmer. Keep the original floor line in the distance.
         if (separate && vDist < 180.0) {
           float detail = local * body * (1.0 - smoothstep(0.025, 0.12, max(px.x, px.y))) * (1.0 - smoothstep(90.0, 180.0, vDist));
+          if (detail > 0.0 && pane > 0.0 && uNight < 1.0) {
+            // Trace through the opening to the glass, stopping short of the next bay at grazing angles.
+            vec3 across = vec3(n.z, 0.0, -n.x);
+            vec2 view = vec2(dot(eye, across), eye.y);
+            vec2 shift = 0.05 * view / max(0.32, dot(n, eye));
+            vec2 back = within - shift;
+            vec2 edge = min(back - hole.xz, hole.yw - back);
+            vec2 width = max(px * 0.5, vec2(0.001));
+            vec2 reveal = (1.0 - smoothstep(-width, width, edge)) * smoothstep(vec2(0.0), width, abs(shift));
+            float jamb = 0.43 + 0.38 * sun * max(0.0, sign(view.x) * dot(across, uSun));
+            float ledgeLight = view.y > 0.0 ? 0.72 + 0.35 * sun : 0.34;
+            vec3 inset = unshaded * (0.68 + 0.32 * smoothstep(0.0, 0.065, min(edge.x, edge.y)));
+            inset = mix(inset, paint * jamb, reveal.x);
+            inset = mix(inset, paint * ledgeLight, reveal.y);
+            glass = mix(glass, inset, detail * (1.0 - uNight));
+          }
           float rim = 0.022 + 0.014 * pick;
           float surround = band(at.x, hole.x - rim, hole.y + rim, px.x) * band(at.y, hole.z - rim, hole.w + rim, px.y);
           paint *= 1.0 + detail * uFront.z * surround;
-          sill *= mix(1.0, 1.8 * band(at.x, hole.x - 0.06, hole.y + 0.06, px.x), detail);
+          float ledge = band(at.x, hole.x - 0.06, hole.y + 0.06, px.x);
+          sill *= mix(1.0, 1.8 * ledge, detail);
+          #ifdef SURFACES
+          if (uSurfacesReady && uNight < 1.0) paint *= 1.0 - 0.14 * detail * ledge * (1.0 - uNight) * band(at.y, hole.z - 0.13, hole.z - 0.09, px.y);
+          #endif
         }
         #endif
         paint *= 1.0 + 0.12 * sill - 0.10 * band(at.y, 0.0, 0.06, px.y);
@@ -325,6 +368,9 @@ export const buildingFragment = /* glsl */ `
     vec3 ambient = uShade * mix(vec3(0.50, 0.54, 0.62), vec3(0.64, 0.68, 0.75), 0.5 + 0.5 * n.y);
     vec3 light = ambient + uBeam * sun * 0.62;
     vec3 lit = mix(paint * light, glass * (0.72 * uShade + 0.34 * light), pane);
+    #ifdef SURFACES
+    lit += uBeam * relief * (1.0 - pane) * (1.0 - uHelp) * (roof ? 1.0 - uSnow : 1.0);
+    #endif
     // Ceiling lights are brighter than the floor beneath them.
     lamp *= 0.72 + 0.4 * smoothstep(0.0, 1.0, fract(max(vWall.y, 0.0) / 3.5));
     float warm = hash(vec3(seed, 2.9, 5.1));
