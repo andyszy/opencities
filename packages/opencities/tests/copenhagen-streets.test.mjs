@@ -21,6 +21,14 @@ test("walking streets and paved squares are separate from car traffic", () => {
   assert.ok(streetNear(roads, [], 10, 1, { left: false, facing: 0 }, walk).z > 10);
 });
 
+test("street walkers get public ground-level footways, not crossings or station corridors", () => {
+  const excluded = [{ footway: "crossing" }, { crossing: "marked" }, { access: "customers" }, { foot: "no" },
+    { indoor: "yes" }, { bridge: "yes" }, { tunnel: "yes" }, { layer: "-1" }, { level: "1" }, { bicycle: "designated" }];
+  const { walk } = paths(way("footway", { name: "Lane" }), way("footway", { footway: "sidewalk", width: "3.5" }),
+    ...excluded.map((tags) => way("footway", tags)));
+  assert.deepEqual(walk, [[2, 0, 0, 60, 0], [3.5, 0, 0, 60, 0]]);
+});
+
 test("mapped tracks appear once, and unmarked crossings stay asphalt", () => {
   const { cycles, blue } = paths(way("cycleway"), way("path", { bicycle: "designated", width: "3" }),
     way("cycleway", { cycleway: "crossing" }), way("cycleway", { cycleway: "crossing", "crossing:markings": "no" }),

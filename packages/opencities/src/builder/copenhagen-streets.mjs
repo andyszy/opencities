@@ -80,11 +80,17 @@ export function streetPaths(ways, p, edge) {
       }
     };
     const width = Number(t.width);
-    if (t.highway === "pedestrian") {
+    const trail = t.highway === "path" && t.bicycle !== "designated";
+    if (t.highway === "pedestrian" || t.highway === "footway" || trail) {
+      if ([t.access, t.foot].some((v) => v && !["yes", "permissive", "designated"].includes(v)) ||
+          (t.level && t.level !== "0") || (t.layer && t.layer !== "0") || t.location === "underground" ||
+          t.footway === "crossing" || t.footway === "access_aisle" || (t.crossing && t.crossing !== "no") ||
+          t.bicycle === "designated" || (t.conveying && t.conveying !== "no") ||
+          (trail && (t.horse === "designated" || t.sac_scale && t.sac_scale !== "hiking" || t["mtb:scale"]))) continue;
       if (t.area === "yes") {
         const polygon = tidy(line), ring = polygon && clip(polygon, edge);
         if (ring && ring.length >= 3 && Math.abs(area(ring)) > 2) plazas.push(ring.flat());
-      } else strip(walk, width > 0 && width <= 30 ? width : t.name ? 7 : 4);
+      } else strip(walk, width > 0 && width <= 30 ? width : trail ? 1.6 : t.highway === "footway" ? 2 : t.name ? 7 : 4);
     } else if (t.highway === "cycleway" || (t.highway === "path" && t.bicycle === "designated")) {
       if (t.area === "yes" || t.bicycle === "no") continue;
       const crossing = t.crossing !== "no" && t["crossing:markings"] !== "no" && (t.cycleway === "crossing" || Boolean(t.crossing));

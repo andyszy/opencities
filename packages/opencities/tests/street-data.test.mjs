@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { liftedFrom, shopsFrom } from "../src/builder/street.mjs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { liftedFrom, refreshPaths, shopsFrom } from "../src/builder/street.mjs";
+
+test("a paths-only update preserves the shop survey and bike tracks and refuses an empty replacement", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "street-"));
+  t.after(() => rmSync(folder, { recursive: true }));
+  const file = join(folder, "street.json"), survey = { read: "2025-01-01", shops: [{ name: "Cafe" }], raised: { w1: 4 }, buried: ["w2"] };
+  const cycles = [[2, 0, 0, 0, 30]];
+  writeFileSync(join(folder, "place.json"), JSON.stringify({ center: [0, 0], reach: 100 }));
+  writeFileSync(file, JSON.stringify({ ...survey, paths: { cycles, walk: [], plazas: [], blue: [] } }));
+  const geometry = [{ lat: 0, lon: 0 }, { lat: 0, lon: 0.01 }];
+  const ways = [{}, { foot: "no" }, { sac_scale: "alpine_hiking" }, { bicycle: "designated" }].map((tags) => ({ geometry, tags: { highway: "path", ...tags } }));
+  await refreshPaths(folder, () => {}, { ways });
+  const text = readFileSync(file, "utf8"), { paths, ...kept } = JSON.parse(text);
+  assert.deepEqual(kept, survey);
+  assert.deepEqual(paths.cycles, cycles);
+  assert.deepEqual(paths.walk, [[1.6, 0, 0, 200, 0]]);
+  await assert.rejects(refreshPaths(folder, () => {}, { ways: [] }), /unchanged/);
+  assert.equal(readFileSync(file, "utf8"), text);
+});
 
 test("only buildings that really stand above the street are raised", () => {
   const b = (id, tags) => ({ type: "way", id, tags: { building: "yes", ...tags } });

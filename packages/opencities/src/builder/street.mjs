@@ -5,6 +5,8 @@ import timeZoneAt from "@photostructure/tz-lookup";
 import { CLOSED } from "../sources.mjs";
 import { overpass, RECENT } from "./net.mjs";
 import { number } from "./sections.mjs";
+import { project } from "./geo.mjs";
+import { streetPaths } from "./copenhagen-streets.mjs";
 
 const AMENITY = "restaurant|cafe|fast_food|bar|pub|ice_cream|food_court|pharmacy|bank|cinema|theatre|nightclub", ISSHOP = new RegExp(`^(${AMENITY})$`);
 /** Some places list a page this project can't link to. */
@@ -53,10 +55,43 @@ const withCenter = (e) => {
   return line.length ? { ...e, center: { lat: mid("lat"), lon: mid("lon") } } : e;
 };
 
+function bounds({ center: [lat, lon], reach }) {
+  const dLat = reach / 111320, dLon = dLat / Math.cos((lat * Math.PI) / 180), edges = [lat - dLat, lon - dLon, lat + dLat, lon + dLon].map((n) => n.toFixed(5));
+  return { dLat, dLon, edges, box: `(${edges.join(",")})` };
+}
+
+async function pathsFor(place, { extract, ways }, tracks) {
+  const { edges, box } = bounds(place);
+  const filters = ['way["highway"~"^(footway|pedestrian|path)$"]'];
+  if (tracks) filters.push('way["highway"="cycleway"]', ...["cycleway", "cycleway:left", "cycleway:right", "cycleway:both"].map((k) => `way["highway"]["${k}"]`));
+  const source = ways ?? (extract ? (await import("./extract.mjs")).readExtract(extract, [filters], edges.map(Number))[0]
+    : await overpass(`[out:json][timeout:180];(${filters.map((f) => f + box + ";").join("")});out body geom;`, { maxAge: RECENT }));
+  const paths = streetPaths(source, project(place.center), place.reach * 2);
+  if (!tracks) { paths.cycles = []; paths.blue = []; }
+  return paths;
+}
+
+function saveStreet(folder, { shops, ...about }) {
+  const text = `${JSON.stringify(about).slice(0, -1)},"shops":[\n${shops.map((s) => JSON.stringify(s)).join(",\n")}\n]}\n`;
+  if (Buffer.byteLength(text) > 6 * 1024 * 1024) throw new Error(`${folder}/street.json would exceed 6 MB; not written`);
+  writeFileSync(join(folder, "street.json"), text);
+}
+
+/** Refresh only the pedestrian layer, keeping the original shop survey and cycle tracks. */
+export async function refreshPaths(folder, say, options = {}) {
+  const place = JSON.parse(readFileSync(join(folder, "place.json"), "utf8"));
+  const street = JSON.parse(readFileSync(join(folder, "street.json"), "utf8"));
+  const { walk, plazas } = await pathsFor(place, options, false);
+  if (!walk.length && !plazas.length) throw new Error(`No public walking paths or squares found in ${folder}; street.json unchanged`);
+  const paths = { cycles: [], blue: [], ...street.paths, walk, plazas, read: new Date().toISOString().slice(0, 10) };
+  saveStreet(folder, { ...street, paths });
+  say(`Street level: ${walk.length} walking paths and ${plazas.length} squares.`);
+}
+
 /** Writes `street.json`. Running it again fills the gap if the map was busy. `extract` is a downloaded map, which saves asking at all. */
 export async function addStreet(folder, say, { extract } = {}) {
   const json = (f) => JSON.parse(readFileSync(join(folder, f), "utf8")), place = json("place.json"), scene = json("scene.json"), [lat, lon] = place.center, today = new Date().toISOString().slice(0, 10);
-  const dLat = scene.reach / 111320, dLon = dLat / Math.cos((lat * Math.PI) / 180), edges = [lat - dLat, lon - dLon, lat + dLat, lon + dLon].map((n) => n.toFixed(5)), box = `(${edges.join(",")})`;
+  const { dLat, dLon, edges, box } = bounds(place);
   const readExtract = extract && (await import("./extract.mjs")).readExtract;
   const ask = async (filters, out) => extract ? readExtract(extract, [filters.flatMap((f) => ["node", "way", "relation"].map((type) => type + f))], edges.map(Number))[0].map(withCenter) : overpass(`[out:json][timeout:180];(${filters.map((f) => `nwr${f}${box};`).join("")});out ${out};`, { maxAge: RECENT });
   let missing = false;
@@ -65,18 +100,13 @@ export async function addStreet(folder, say, { extract } = {}) {
       // A mall can touch the edge of the map while its middle lies outside.
       .filter((s) => !place.private?.includes(s.id) && Math.abs(s.at[0] - lat) <= dLat && Math.abs(s.at[1] - lon) <= dLon), drawn = new Set([...scene.buildings.map((b) => b[0]), ...(scene.parts ?? []).map((p) => p[9])]);
     const { raised, buried } = liftedFrom(await ask(['["building"]["layer"]', '["building"]["min_height"]', '["building"]["building:min_level"]', '["building"="bridge"]', '["building"]["bridge"]', '["building"]["location"="underground"]'], "tags"));
-    let paths;
     const { drawsPaths } = await import("./records.mjs");
-    if (drawsPaths(place.center)) {
-      const { project } = await import("./geo.mjs"), { streetPaths } = await import("./copenhagen-streets.mjs");
-      const filters = ['way["highway"~"^(cycleway|pedestrian)$"]', 'way["highway"="path"]["bicycle"="designated"]', ...["cycleway", "cycleway:left", "cycleway:right", "cycleway:both"].map((k) => `way["highway"]["${k}"]`)];
-      const ways = extract ? readExtract(extract, [filters], edges.map(Number))[0] : await overpass(`[out:json][timeout:180];(${filters.map((f) => f + box + ";").join("")});out body geom;`, { maxAge: RECENT });
-      paths = streetPaths(ways, project(place.center), scene.reach * 2);
-    }
+    const paths = await pathsFor(place, { extract }, drawsPaths(place.center));
     const about = { paths, source: "OpenStreetMap contributors", license: "ODbL", read: today, timeZone: timeZoneAt(lat, lon), raised: Object.fromEntries(Object.entries(raised).filter(([id]) => drawn.has(id))), buried: buried.filter((id) => drawn.has(id)) };
-    writeFileSync(join(folder, "street.json"), `${JSON.stringify(about).slice(0, -1)},"shops":[\n${shops.map((s) => JSON.stringify(s)).join(",\n")}\n]}\n`);
+    saveStreet(folder, { ...about, shops });
     const up = Object.keys(about.raised).length;
     say(`Street level: ${shops.length} shops and restaurants, ${shops.filter((s) => s.hours).length} with opening hours, and ${up === 1 ? "1 building that stands" : `${up} buildings that stand`} above the street.`);
-  } catch (e) { missing = true; say(`Shops for street level couldn't be read: ${e.message}`); }
+    say(`Street level: ${paths.walk.length} walking paths and ${paths.plazas.length} squares.`);
+  } catch (e) { missing = true; say(`Street level couldn't be built: ${e.message}`); }
   if (missing) say(`Street level still works without them. To try again: npm run street -- ${folder}`);
 }
