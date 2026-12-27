@@ -302,6 +302,21 @@ What we have learned so far about building cities, towns and national parks, and
 - **Ratings aren't saved.** Google's terms don't allow its ratings on another map.
 - **Buildings above a street:** a `layer` tag isn't enough to raise one, because people also give it to ordinary buildings over a tunnel. The United States Capitol has one. The map must give the underside's height, call it a bridge, or show a station with a street beneath it. The height is a typical 5 m when the map doesn't say.
 
+### What the map says about a street
+
+`road-facts.json` holds what OpenStreetMap says about each street in `scene.json`: its name, which way traffic goes, lanes, the speed limit, and the sidewalk and bike lane on each side. Raised roads have the same facts. `npm run new` and `npm run roads` write it, and `npm run road-facts` reads it again without touching the map.
+
+- **Nothing loads it by itself.** `await city.roadFacts()` downloads it the first time something asks. A place without the file gives `null`, and so does one whose roads have changed since.
+- **The cars don't read this file.** They follow `oneWay` in `scene.json`, which is there when a place opens and lists only the main roads. `npm run roads` writes both from the same answer of the map, and in London they never disagree. This file also knows the small streets, and streets such as Charing Cross Road, where only buses may come the other way.
+- **The facts belong to the streets by their order in `scene.json`,** so the file stays small: 180 KB for all of London after compression, where writing every street down again takes three times as much. `fits` is a short code for that list of roads. When it differs, nobody uses the file, and `npm run check` says which command to run.
+- **Use the `roads` and `decks` that come with the facts.** `city.streets()` joins streets for the cars and puts them in another order, so its numbers mean something else. To find the street under someone's feet, give `facts.roads` to `roadsOf` in `explore/roads.ts`. Its `road` is then the number that `facts.road()` wants.
+- **Left, right, along and against** follow the street's own line, from its first point to its last.
+- **What the map doesn't say stays out,** and so does what it says twice in different ways. In London, a direction is known for a third of the streets, lanes for another third, and a name for nearly all. Most streets without a direction are two-way, but the map doesn't say so. A street whose direction changes with the time of day says `"varies"`. The map has a tag for every exception, such as `maxspeed:lanes` for another limit in one lane. So a value counts only when each extra tag about it is on the short list of harmless ones in `builder/road-facts.mjs`.
+- **A direction is the way that traffic goes.** It doesn't say who may drive there: a street for buses only has one too. Buses may also come the other way on a one-way street, as in much of Paris. So all its lanes go in one direction only where nothing says otherwise.
+- **How a street is found again:** the scene has no map ids, so each line is looked up by where it lies, every 2 m. A fact is kept only when every street that the map has along the line agrees, also a short one in the middle. One that only leaves from it, such as a slip road, doesn't count. We drew three cities again while remembering which street each line came from. Of 79,897 lines, none had a wrong fact, and 1 in 700 had too few.
+- **A sidewalk or bike lane counts only when the map says which side.** `sidewalk=separate` alone can mean one side or both.
+- **A speed without a unit is in km/h,** except where signs show miles. There it may be a mistake, so it is left out.
+
 ## Time of day
 
 - **All light comes from one set of values.** `engine/light.ts` holds the colors and sun position for each time, and every shader reads them. Don't write a sun direction or light color into a shader.

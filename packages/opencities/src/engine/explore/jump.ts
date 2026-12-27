@@ -27,3 +27,6 @@ export const launch = (up: number, n: number, ceiling = CEILING) => {
 export const DIVE = 100;
 /** The speed up or down after diving for a moment. Someone who already falls faster just keeps falling. */
 export const diveOf = (rising: number, dt: number, ceiling = CEILING) => { const most = (DIVE * ceiling) / CEILING; return rising > -most ? rising + (-most - rising) * Math.min(1, dt * 3) : rising - FALL * dt; };
+
+/** The height after a moment in the air. Going up, someone who meets a hillside or a roof goes up it, not into it. Coming down is left to the landing. */
+export const liftOf = (y: number, rising: number, floor: number, dt: number) => (rising > 0 ? Math.max(floor, y + rising * dt) : y + rising * dt);

@@ -51,7 +51,7 @@ if (process.argv[3] === "home") {
     await p.mouse.click(900, 480); await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/picked.png` });
   })(),
   (async () => { const p = await open(phone, "/", { deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: "dark" }); await loaded(p); await p.screenshot({ path: `${out}/phone.png` }); await p.getByRole("button", { name: "Contribute to the map" }).click(); await p.screenshot({ path: `${out}/phone-contribute.png` }); console.log("phone overflow", await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)); })(),
-  (async () => { const p = await open(big, "/"); await loaded(p); await p.getByRole("button", { name: /Explore other/ }).click(); await p.waitForTimeout(3000); await p.screenshot({ path: `${out}/explore.png` }); })(),
+  (async () => { const p = await open(big, "/"); await loaded(p); await p.getByRole("button", { name: /Explore \d+ destinations/ }).click(); await p.waitForTimeout(3000); await p.screenshot({ path: `${out}/explore.png` }); })(),
   (async () => { const p = await open(big, "/about"); await p.screenshot({ path: `${out}/about.png` }); })(),
 ]);
 console.log(problems.length ? problems.join("\n") : "no errors in the console");

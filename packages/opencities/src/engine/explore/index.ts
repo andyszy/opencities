@@ -16,7 +16,8 @@ import { loadRide, type Ride } from "./rides/index.ts";
 import { pavedOn, worldOf } from "./collide.ts";
 import { roofsNear } from "./roofs.ts";
 import { driveOf } from "./drive.ts";
-import { ceilingOf, diveOf, FALL, hoverOf, launch } from "./jump.ts";
+import { ceilingOf, diveOf, FALL, hoverOf, launch, liftOf } from "./jump.ts";
+import { clearSight } from "./sight.ts";
 import { postsOf } from "./posts.ts";
 import { FLYING, heldFor, ON_FOOT, rushOf, gearOf } from "./rush.ts";
 import { roadsOf } from "./roads.ts";
@@ -504,7 +505,7 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
         floor = driving ? drive.floor(at, turn) : world.floor(at.x, at.y, at.z);
         // Small drops, such as a slope, are walked down instead of fallen.
         if (!air && at.y > floor + 0.5) { air = true; from = at.y; jumps = 0; speed = 1; }
-        if (air) { if (diving) rising = diveOf(rising, dt, ceilingOf(highest, from)); else if (!hovering) rising -= FALL * dt; at.y += rising * dt; if (rising <= 0 && at.y <= floor) { at.y = floor; air = false; if (driving) car!.land(-rising); else if (!going) avatar.land(); if (pack) { pack = false; say(); } } } else at.y = floor;
+        if (air) { if (diving) rising = diveOf(rising, dt, ceilingOf(highest, from)); else if (!hovering) rising -= FALL * dt; at.y = liftOf(at.y, rising, floor, dt); if (rising <= 0 && at.y <= floor) { at.y = floor; air = false; if (driving) car!.land(-rising); else if (!going) avatar.land(); if (pack) { pack = false; say(); } } } else at.y = floor;
         if (!air) rising = 0;
         // Under a hill, the roof of the tunnel stops them.
         const bore = tunnels.length ? tunnelLevel(tunnels, at.x, before, at.z, 0) : null;
@@ -559,7 +560,7 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
       ray.set(aim, back);
       const wall = pick(ray, world.between(at.x, at.z, at.x + back.x * (far + 0.5), at.z + back.z * (far + 0.5))), hit = new THREE.Vector3();
       let room = far;
-      if (wall) { const d = distanceTo(ray, wall); if (d < room + 0.4) room = Math.max(0.8, d - 0.4); }
+      if (wall) { const d = distanceTo(ray, wall); if (d < room + 0.4) room = Math.max(0.15, d - 0.4); }
       // The camera stops at the inside of a tunnel wall unless the ray goes out a portal.
       const tunnel = tunnels.length ? tunnelAt(tunnels, aim.x, aim.y, aim.z, 0) : null;
       if (tunnel) {
@@ -581,10 +582,13 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
       if (car) car.group.visible = driving && away > (drive.cycling ? 1.5 : 3);
       eye.copy(aim).addScaledVector(back, away);
       const level = tunnels.length ? tunnelLevel(tunnels, eye.x, at.y, eye.z) : null;
-      eye.y = level === null ? Math.max(eye.y, ground(eye.x, eye.z) + 0.3) : Math.max(level + 0.3, Math.min(eye.y, level + CLEARANCE - 0.3));
+      // Out of tunnels, hills and roofs stay out of the way.
+      let near = Math.max(0.3, (away - 5) * 0.5);
+      if (level === null) near = clearSight(aim, eye, (x, z) => world.floor(x, aim.y, z), near);
+      else eye.y = Math.max(level + 0.3, Math.min(eye.y, level + CLEARANCE - 0.3));
       camera.position.copy(eye);
       // High up nothing is close, and distant buildings would flicker.
-      camera.near = Math.max(0.3, (away - 5) * 0.5);
+      camera.near = near;
       camera.updateProjectionMatrix();
       camera.lookAt(hit.copy(aim));
       camera.updateMatrixWorld();

@@ -19,6 +19,10 @@
     "ru": {
       "name": "Канчанабури",
       "region": "Канчанабури"
+    },
+    "th": {
+      "name": "กาญจนบุรี",
+      "region": "จังหวัดกาญจนบุรี"
     }
   },
   "kind": "city",
@@ -63,11 +67,11 @@
     "rise": 0.24
   },
   "landmarks": [
-    {"id":"w965057705","name":"Bridge over the River Kwai","wikidata":"Q2282230","names":{"zh":"桂河鐵路橋","es":"Puente sobre el río Kwai","fr":"Pont sur la rivière Kwaï","ja":"クウェー川鉄橋","de":"Brücke über den Kwai","ko":"콰이강 다리","he":"גשר נהר קוואי"}},
-    {"id":"r7375853","name":"Kanchanaburi War Cemetery","wikidata":"Q2020595","shape":[{"ends":[[14.0307,99.5257],[14.0318,99.5257]],"width":100,"low":40,"high":45}],"names":{"he":"בית הקברות הצבאי קנצ'נבורי"}},
-    {"id":"w1177267459","name":"Wat Tham Suea","also":["w1177267460"],"wikidata":"Q59784535","names":{"zh":"虎窟寺","de":"Wat Tham Suea"}},
+    {"id":"w965057705","name":"Bridge over the River Kwai","wikidata":"Q2282230","names":{"zh":"桂河鐵路橋","es":"Puente sobre el río Kwai","fr":"Pont sur la rivière Kwaï","ja":"クウェー川鉄橋","de":"Brücke über den Kwai","ko":"콰이강 다리","he":"גשר נהר קוואי","th":"สะพานข้ามแม่น้ำแคว"}},
+    {"id":"r7375853","name":"Kanchanaburi War Cemetery","wikidata":"Q2020595","shape":[{"ends":[[14.0307,99.5257],[14.0318,99.5257]],"width":100,"low":40,"high":45}],"names":{"he":"בית הקברות הצבאי קנצ'נבורי","th":"สุสานทหารสัมพันธมิตรดอนรัก"}},
+    {"id":"w1177267459","name":"Wat Tham Suea","also":["w1177267460"],"wikidata":"Q59784535","names":{"zh":"虎窟寺","de":"Wat Tham Suea","th":"วัดถ้ำเสือ"}},
     {"id":"w1098560827","name":"Song Kwae Maeklong Skywalk"},
-    {"id":"n4948041721","name":"JEATH War Museum","wikidata":"Q677379","shape":[{"ends":[[14.0162,99.5306],[14.0164,99.5306]],"width":25,"low":37,"high":46}],"names":{"zh":"JEATH戰爭博物館","ja":"JEATH戦争博物館","de":"JEATH-Museum"}}
+    {"id":"n4948041721","name":"JEATH War Museum","wikidata":"Q677379","shape":[{"ends":[[14.0162,99.5306],[14.0164,99.5306]],"width":25,"low":37,"high":46}],"names":{"zh":"JEATH戰爭博物館","ja":"JEATH戦争博物館","de":"JEATH-Museum","th":"พิพิธภัณฑ์อักษะเชลยศึก"}}
   ],
   "sources": [
     {

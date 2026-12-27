@@ -1,4 +1,5 @@
 // Sights of Doi Inthanon National Park, in Thailand, as light 3D models: the King's and Queen's pagodas, the waterfalls Wachirathan and Mae Ya, and the shrine at the country's highest point.
+// The two pagodas are modern, and the shrine was rebuilt in 1986, so all three are plain shapes in plain colors, without tiles' patterns, scenes or figures. Keep them so.
 // Outlines, stairs and streams are from OpenStreetMap. Shapes and colors are estimated from openly licensed photos on Wikimedia Commons, named in each file.
 // Run after "npm run new", because the stairs and waterfalls rest on the map's ground: node site/scripts/art/doi-inthanon.mjs GITHUB_USERNAME
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -48,14 +49,6 @@ const bush = (m, r, [e, n], up, size) => { const c = pick(LEAF, r), low = m.circ
 
 /** A tower with equal sides, from [height, radius, color] rings: each color runs up to the next ring. */
 const tower = (m, c, n, turn, rings) => { const ring = (r) => Array.from({ length: n }, (_, i) => { const a = turn + ((i + 0.5) * 2 * PI) / n; return [c[0] + r * cos(a), c[1] + r * sin(a)]; }); for (let i = 0; i + 1 < rings.length; i++) if (rings[i + 1][0] > rings[i][0]) m.solid(ring(rings[i][1]), rings[i][0], ring(rings[i + 1][1]), rings[i + 1][0], rings[i][2]); };
-/** An upright slab that faces out from the middle: a frame drawn as [sideways, up] corners, with a panel in it. */
-function slab(m, c, angle, far, deep, shape, frame, panel, inset = 0.76) {
-  const x = cos(angle), y = sin(angle), at = (r, u, z) => [c[0] + x * r - y * u, c[1] + y * r + x * u, z], n = shape.length, low = Math.min(...shape.map((p) => p[1])), mid = low + (Math.max(...shape.map((p) => p[1])) - low) * 0.42;
-  m.face(shape.map(([u, z]) => at(far + deep, u, z)), frame);
-  for (let i = 0; i < n; i++) { const [a, b] = [shape[i], shape[(i + 1) % n]]; m.face([at(far, ...a), at(far, ...b), at(far + deep, ...b), at(far + deep, ...a)], frame); }
-  m.face(shape.map(([u, z]) => at(far, u, z)).reverse(), frame);
-  if (panel) m.face(shape.map(([u, z]) => at(far + deep + 0.06, u * inset, mid + (z - mid) * inset)), panel);
-}
 /** A ball with eight sides. */
 const ball = (m, c, up, r, color) => { const R = [[-1, 0.3], [-0.6, 0.8], [0, 1], [0.6, 0.8], [1, 0.3]]; for (let i = 0; i < 4; i++) m.solid(m.circle(c, r * R[i][1], 8), up + r * R[i][0], m.circle(c, r * R[i + 1][1], 8), up + r * R[i + 1][0], color); };
 /** Stairs between two spots, with a wall and a ball on both sides. `zero` is the height of the model's spot. */
@@ -69,60 +62,39 @@ function stairs(m, AT, from, to, half, top, zero) {
     for (const t of [0, 0.5, 1]) { const c = at(t, s * (half + w)), post = m.circle(c, 0.75, 4); m.solid(post, up(t) - 1, post, up(t) + 1.9, "#c9c4bb"); ball(m, c, up(t) + 2.6, 0.75, "#aaa8a4"); }
   }
 }
-/** The silver umbrella on top: thin tiers that get smaller. */
-const umbrella = (m, c, from, to, r) => { const n = 6; for (let i = 0; i < n; i++) { const y = from + ((to - from) * 0.8 * i) / n, k = r * (1 - i / (n + 0.6)); m.solid(m.circle(c, k, 8), y, m.circle(c, k * 0.55, 8), y + (to - from) * 0.09, "#c9ccd0"); } m.solid(m.circle(c, 0.16, 4), from, m.circle(c, 0.04, 4), to, "#d6d8da"); };
 
-// The King's pagoda, Naphamethanidon: eight sides, brown tiles, three garlands and a golden lotus bud. It is 60 m high from the ground.
+// The King's pagoda, Naphamethanidon: eight plain sides in brown on two terraces, with a golden top. It is 60 m high from the ground.
 {
-  const AT = [18.552101, 98.479828], m = model(AT), zero = ground(AT), c = [0, 0], N = 8, T = 0.2, BROWN = "#8a6250", DARK = "#66483b", LIGHT = "#9c725d", EARTH = "#b0643f";
-  tower(m, c, N, T, [[-9, 25, DARK], [3.6, 24.6, LIGHT], [4.2, 25, LIGHT], [4.3, 25, DARK]]); tower(m, c, N, T, [[4.2, 18.6, DARK], [7.6, 18.2, LIGHT], [8.2, 18.6, LIGHT], [8.3, 18.6, DARK]]);
-  tower(m, c, N, T, [[8.2, 10.4, BROWN], [12.6, 10.2, DARK], [13.4, 13, DARK], [14.6, 13.2, LIGHT], [15.4, 11.4, BROWN], [20.2, 9.1, LIGHT], [20.9, 9.9, DARK], [21.9, 9.2, BROWN], [26, 7.5, LIGHT], [26.7, 8.2, DARK], [27.6, 7.5, BROWN], [31, 6.1, LIGHT], [31.7, 6.7, DARK], [32.5, 6, BROWN], [36, 4.7, DARK], [37, 5.5, LIGHT], [39.4, 5.1, BROWN], [40.6, 3.6, BROWN]]);
-  tower(m, c, N, T, [[40, 2.2, "#c99a2a"], [41.2, 2.9, "#d9aa32"], [43.5, 2.7, "#e0b23a"], [48, 1.7, "#d9aa32"], [54.4, 0.45, "#d9aa32"]]); umbrella(m, c, 53.8, 60, 1.25);
-  // Lotus petals around the foot of the gold.
-  for (let i = 0; i < N; i++) slab(m, c, T + (i * 2 * PI) / N, 3.9, 0.9, [[-1.6, 37.2], [1.6, 37.2], [1.7, 39.6], [0, 42], [-1.7, 39.6]], BROWN);
-  const arch = (w, low, high) => [[-w, low], [w, low], [w, high - w * 0.75], [w * 0.62, high - w * 0.2], [0, high], [-w * 0.62, high - w * 0.2], [-w, high - w * 0.75]];
-  // Terracotta scenes in arched frames stand around both walls. The stairs come up in the north.
-  for (let i = 0; i < 16; i++) { const a = T + ((i + 0.5) * PI) / 8, north = Math.abs(((a - PI / 2 + 3 * PI) % (2 * PI)) - PI); if (north > 0.3) slab(m, c, a, 22.9, 2, arch(3.3, -2.5, 6.6), DARK, EARTH); }
-  for (let i = 0; i < 8; i++) { const a = T + ((i + 0.5) * PI) / 4, north = Math.abs(((a - PI / 2 + 3 * PI) % (2 * PI)) - PI); if (north > 0.3) slab(m, c, a, 16.6, 1.8, arch(2.7, 4.3, 10.4), DARK, EARTH); }
-  for (let i = 0; i < 4; i++) slab(m, c, T + (i * PI) / 2 , 9.6, 3.2, [[-2.8, 8.2], [2.8, 8.2], [2.8, 13], [0, 16.6], [-2.8, 13]], LIGHT, "#c39a45", 0.6);
+  const AT = [18.552101, 98.479828], m = model(AT), zero = ground(AT), c = [0, 0], N = 8, T = 0.2, BROWN = "#8a6250", LIGHT = "#9c725d";
+  tower(m, c, N, T, [[-9, 25, LIGHT], [4.2, 25, LIGHT]]); tower(m, c, N, T, [[4.1, 18.6, LIGHT], [8.2, 18.6, LIGHT]]);
+  tower(m, c, N, T, [[8.1, 11.4, BROWN], [15, 11.4, BROWN], [40, 3.6, BROWN]]); tower(m, c, N, T, [[39.9, 2.8, "#d9aa32"], [44, 2.8, "#d9aa32"], [60, 0.05, "#d9aa32"]]);
   stairs(m, AT, m.spot([18.552619, 98.479667]), [-8, 22.6], 1.9, 8.2, zero);
-  m.save("w192575495", "King's Pagoda", `Drawn in code by site/scripts/art/doi-inthanon.mjs. The outline and the stairs are from OpenStreetMap. The page in the height's source gives eight sides, three garlands and 60 m from the ground. The parts between, the terraces and the colors are estimated from "Chang Khoeng, Mae Chaem District, Chiang Mai 50270, Thailand - panoramio (1).jpg" and "Doi Inthanon NP3.JPG" on Wikimedia Commons.`, ["w334614090"]);
+  m.save("w192575495", "King's Pagoda", `Drawn in code by site/scripts/art/doi-inthanon.mjs. The outline and the stairs are from OpenStreetMap. The page in the height's source gives eight sides and 60 m from the ground. The parts between and the colors are estimated from "Doi Inthanon NP3.JPG" on Wikimedia Commons. It is a modern building, so it is only a plain shape, without its tiles, garlands and scenes.`, ["w334614090"]);
 }
 
-// The Queen's pagoda, Naphaphonphumisiri: twelve sides, violet tiles and four garlands. It is 55 m high from the lower terrace.
+// The Queen's pagoda, Naphaphonphumisiri: twelve plain sides in violet on two terraces, with a golden top. It is 55 m high from the lower terrace.
 {
-  const AT = [18.553389, 98.479365], m = model(AT), zero = ground(AT), c = [0, 0], N = 12, T = 0.1, VIOLET = "#9d97b0", DARK = "#5d5870", LIGHT = "#b4afc2", WALL = "#a8a2b4", EARTH = "#b8663d";
-  tower(m, c, N, T, [[-9, 20, WALL], [3.3, 19.7, LIGHT], [4, 20.2, LIGHT], [4.1, 20.2, "#d5d0ca"]]); tower(m, c, N, T, [[4, 15, WALL], [6.6, 14.8, LIGHT], [7.2, 15.2, LIGHT], [7.3, 15.2, "#d5d0ca"]]);
-  tower(m, c, N, T, [[7.2, 9.9, WALL], [11.4, 9.7, DARK], [12, 12.6, DARK], [13.2, 12.8, VIOLET], [14.4, 11, VIOLET], [19, 8.1, DARK], [19.8, 9, DARK], [20.6, 7.9, VIOLET], [22.6, 7.3, DARK], [23.3, 8.1, DARK], [24, 7.1, VIOLET], [26, 6.5, DARK], [26.7, 7.2, DARK], [27.3, 6.3, VIOLET], [29.2, 5.8, DARK], [29.9, 6.4, DARK], [30.5, 5.5, VIOLET], [39.6, 3.4, DARK], [40.4, 3.8, DARK], [41.2, 3, DARK], [41.6, 2.2, DARK]]);
-  tower(m, c, N, T, [[41.2, 1.9, "#d3a52f"], [42.4, 2.6, "#dfb03a"], [44, 2.5, "#e4b840"], [47, 1.4, "#dfb03a"], [50.4, 0.4, "#dfb03a"]]); umbrella(m, c, 49.9, 55, 1.15);
-  const gable = (w, low, high) => [[-w * 0.55, low], [w * 0.55, low], [w, low + (high - low) * 0.42], [0, high], [-w, low + (high - low) * 0.42]];
-  // Terracotta scenes in pointed frames. The stairs come up from the square in the southeast.
-  const STAIR = Math.atan2(-31, 14), far = (a) => Math.abs(((a - STAIR + 5 * PI) % (2 * PI)) - PI);
-  for (let i = 0; i < 12; i++) { const a = T + (i * PI) / 6; if (far(a) > 0.3) slab(m, c, a, 18.2, 1.9, gable(3.7, -2, 6.2), LIGHT, EARTH, 0.74); }
-  for (let i = 0; i < 12; i++) { const a = T + ((i + 0.5) * PI) / 6; if (far(a) > 0.3) slab(m, c, a, 13.4, 1.6, gable(2.8, 4, 9), LIGHT, EARTH, 0.74); }
-  for (let i = 0; i < 4; i++) slab(m, c, STAIR + (i * PI) / 2, 9.2, 3.4, [[-2.7, 7.2], [2.7, 7.2], [2.7, 11.6], [0, 15], [-2.7, 11.6]], VIOLET, "#c9a24a", 0.6);
+  const AT = [18.553389, 98.479365], m = model(AT), zero = ground(AT), c = [0, 0], N = 12, T = 0.1, VIOLET = "#9d97b0", LIGHT = "#b4afc2";
+  tower(m, c, N, T, [[-9, 20.2, LIGHT], [4, 20.2, LIGHT]]); tower(m, c, N, T, [[3.9, 15.2, LIGHT], [7.2, 15.2, LIGHT]]);
+  tower(m, c, N, T, [[7.1, 10.8, VIOLET], [14, 10.8, VIOLET], [20, 8.2, VIOLET], [41.4, 2.6, VIOLET]]); tower(m, c, N, T, [[41.3, 2.5, "#dfb03a"], [44, 2.5, "#dfb03a"], [55, 0.05, "#dfb03a"]]);
   stairs(m, AT, m.spot([18.552799, 98.479638]), [8.6, -17.9], 3.2, 7.2, zero);
-  m.save("w24253060", "Queen's Pagoda", `Drawn in code by site/scripts/art/doi-inthanon.mjs. The outline and the stairs are from OpenStreetMap. The page in the height's source gives twelve sides, four garlands and 55 m from the lower terrace. The parts between, the terraces and the colors are estimated from "DoiIthanonChedi.jpg" and "Chedi Doi Inthanon Chiang Mai Thailand.jpg" on Wikimedia Commons.`, ["w334614091"]);
+  m.save("w24253060", "Queen's Pagoda", `Drawn in code by site/scripts/art/doi-inthanon.mjs. The outline and the stairs are from OpenStreetMap. The page in the height's source gives twelve sides and 55 m from the lower terrace. The parts between and the colors are estimated from "DoiIthanonChedi.jpg" on Wikimedia Commons. It is a modern building, so it is only a plain shape, without its tiles, garlands and scenes.`, ["w334614091"]);
 }
 
-// The summit: a small shrine with the ashes of King Inthawichayanon, two mossy elephants, a white platform and a stone fence among tall trees.
+// The summit: a small shrine with the ashes of King Inthawichayanon, a white platform and a stone fence among tall trees.
 {
-  const AT = [18.5886208, 98.4873114], m = model(AT), r = chance(5), GRAY = "#8b887e", MOSS = "#7a7d5e", TILE = "#dfe3e2";
+  const AT = [18.5886208, 98.4873114], m = model(AT), r = chance(5), GRAY = "#8b887e", TILE = "#dfe3e2";
   // It faces the clearing in the southeast.
   const F = (-20 * PI) / 180, at = (f, s) => [f * cos(F) - s * sin(F), f * sin(F) + s * cos(F)], box = (f0, s0, f1, s1) => [at(f0, s0), at(f1, s0), at(f1, s1), at(f0, s1)], put = (q, a, b, color, top) => m.solid(q, a, q, b, color, top);
   put(box(-3, -4.6, 5.6, 4.6), -1.5, 0.45, "#c9cdcc", TILE); put(box(-3, -3.6, 3.2, 3.6), 0.4, 0.95, "#c9cdcc", TILE);
-  const sq = (w) => box(-w, -w, w, w);
-  for (const [a, w, b, v, color] of [[0.9, 1.25, 1.35, 1.25, MOSS], [1.35, 1.05, 1.8, 0.95, GRAY], [1.8, 0.75, 3.6, 0.72, GRAY], [3.6, 0.98, 3.8, 0.98, MOSS], [3.8, 0.85, 4.3, 0.66, GRAY], [4.3, 0.72, 4.45, 0.72, MOSS], [4.45, 0.6, 5.4, 0.3, GRAY], [5.4, 0.24, 6.5, 0.04, GRAY]]) m.solid(sq(w), a, sq(v), b, color);
-  put(box(0.7, -0.45, 0.82, 0.45), 1.9, 3.3, "#d08a2e"); put(box(0.82, -0.25, 0.95, 0.25), 1.9, 2.9, "#b8433a");
-  for (const s of [-1, 1]) { const S = s * 2.7; for (const f of [0.5, 1.6]) for (const o of [-0.35, 0.35]) put(box(f - 0.2, S + o - 0.2, f + 0.2, S + o + 0.2), 0.9, 1.7, MOSS); m.solid(box(0.1, S - 0.65, 2, S + 0.65), 1.6, box(0.3, S - 0.45, 1.8, S + 0.45), 2.7, MOSS); m.solid(box(1.8, S - 0.42, 2.6, S + 0.42), 1.9, box(1.9, S - 0.3, 2.5, S + 0.3), 2.9, MOSS); put(box(2.5, S - 0.14, 2.75, S + 0.14), 0.9, 2.3, MOSS); put(box(2.0, S - 0.7, 2.2, S + 0.7), 2, 2.65, "#6d7053"); }
-  for (let i = 0; i < 7; i++) { const q = m.circle(at(2.7, (i - 3) * 0.42), 0.13, 5); m.solid(q, 0.95, q, 1.5 + r() * 0.25, pick(["#efece4", "#8a6a48", "#c9b48a"], r)); }
-  for (const s of [-0.7, 0, 0.7]) { const q = m.circle(at(4.4, s), 0.28, 8); m.solid(q, 0.45, q, 0.85, "#4b4640"); }
+  // The shrine: a base, a block and a point. Its statues aren't drawn.
+  const sq = (w) => box(-w, -w, w, w); put(sq(1.25), 0.9, 1.35, GRAY); put(sq(0.8), 1.3, 4.3, GRAY); m.solid(sq(0.8), 4.2, sq(0.04), 6.5, GRAY);
   // The stone fence, open at the front.
   const posts = [[6.6, 2], [6.6, 5.6], [2, 5.6], [-3.6, 5.6], [-3.6, 0], [-3.6, -5.6], [2, -5.6], [6.6, -5.6], [6.6, -2]].map(([f, s]) => at(f, s));
   posts.forEach((p, i) => { const q = m.circle(p, 0.28, 4), t = m.circle(p, 0.05, 4); m.solid(q, -1, q, 1.3, GRAY); m.solid(m.circle(p, 0.36, 4), 1.3, t, 1.75, GRAY); if (i) for (const [a, b] of [[0.95, 1.1], [0.25, 0.4]]) { const l = m.along(posts[i - 1], p, 0.1); m.solid(l, a, l, b, GRAY); } });
   // Tall mossy trees behind and beside it. The front stays open, so the shrine shows.
   for (let i = 0; i < 26; i++) { const a = F + PI + (i / 25 - 0.5) * 4.1 + (r() - 0.5) * 0.12, d = 8.5 + r() * 9, p = [d * cos(a), d * sin(a)], high = 10 + r() * 6, t = 0.3 + r() * 0.25; m.solid(m.circle(p, t * 1.4, 6), -2, m.circle(p, t, 6), high * 0.7, pick(["#5b4a35", "#6b5a3e", "#57502f"], r)); for (let k = 0; k < 3; k++) bush(m, r, [p[0] + (r() - 0.5) * 3, p[1] + (r() - 0.5) * 3], high * (0.62 + 0.16 * k), 2.3 + r() * 1.2); }
-  m.save("n2685095263", "Doi Inthanon Summit Shrine", `Drawn in code by site/scripts/art/doi-inthanon.mjs. The spot is from OpenStreetMap. The shrine of about 5.5 m, the elephants, the platform, the fence and the colors are estimated from the 2019 photos "Stupa of Inthawichayanon on Doi Inthanon ... IMG 05.jpg" and "IMG 01.jpg" on Wikimedia Commons. Its direction and the place of each tree are made up.`);
+  m.save("n2685095263", "Doi Inthanon Summit Shrine", `Drawn in code by site/scripts/art/doi-inthanon.mjs. The spot is from OpenStreetMap. The shrine of about 5.5 m, the platform, the fence and the colors are estimated from the 2019 photos "Stupa of Inthawichayanon on Doi Inthanon ... IMG 05.jpg" and "IMG 01.jpg" on Wikimedia Commons. It was rebuilt in 1986, so it is only a plain shape, without its statues. Its direction and the place of each tree are made up.`);
 }
 
 /** Rock and falling water as a sheet of quads. `columns` hold [east, north, up] corners from the pool to the top, and go from south to north. */

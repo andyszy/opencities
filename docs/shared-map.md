@@ -67,6 +67,8 @@ Every stage follows these, starting with the first two cities.
 
 **Not on the test page yet:** traffic, street lamps, weather, walking, driving, flying, tapping, search, credits, city names and music. They stay the same for visitors, and moving them over is the second half of stage 1. Positions count from where the view opens, so a trip of hundreds of kilometers also needs that point to move along (rule 2).
 
+**Facts about streets** (`road-facts.json`) aren't in the tiles yet either. They list a place's streets in the same order as its map, and `site/scripts/tiles.mjs` goes through that same list before it cuts a street at a tile's edge. So it can look each one up there, and write what it finds beside the piece.
+
 ## Will it hold 500 cities?
 
 The tiles will. What has to change on the way is where files are kept, and the generated ones have moved already.
@@ -131,7 +133,7 @@ Where a city exists, it replaces the light map inside its real border.
 
 For now, the site also keeps its own copy of every map file, in case something goes wrong. Step 6 below ends that.
 
-**How it works:** when `MAPS_URL` is set, `site/scripts/maps.mjs` sends each place's large files (squares, photos, trees, `street.json` and `scene.json`) to R2 as the site is built. They go in a folder named after what is in them, so only places that changed are sent. The place's `place.json` then says where they are, in `files`. The small files that the site's own pages read stay on the site. Forks and local copies need none of this.
+**How it works:** when `MAPS_URL` is set, `site/scripts/maps.mjs` sends each place's large files (squares, photos, trees, `street.json`, `road-facts.json` and `scene.json`) to R2 as the site is built. They go in a folder named after what is in them, so only places that changed are sent. The place's `place.json` then says where they are, in `files`. The small files that the site's own pages read stay on the site. Forks and local copies need none of this.
 
 **How it was set up,** and how to do the same for a copy of your own:
 

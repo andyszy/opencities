@@ -141,12 +141,6 @@
     {
       "name": "maldoteth",
       "license": "MIT",
-      "url": "https://github.com/maldoteth/world-walk/blob/main/tools/england/eastbourne_bandstand.py",
-      "used": "Shape of Eastbourne Bandstand"
-    },
-    {
-      "name": "maldoteth",
-      "license": "MIT",
       "url": "https://github.com/maldoteth/world-walk/blob/main/tools/england/eastbourne_wish_tower.py",
       "used": "Shape of Wish Tower"
     },
