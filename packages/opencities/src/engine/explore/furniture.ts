@@ -14,6 +14,8 @@ type Arm = { dx: number; dz: number; width: number };
 type Corner = Point & { arms: Arm[]; half: number };
 export type Item = Point & { kind: Kind; shape: Shape; turn?: number; rank: number; /** Its place in the file, for things on the map. */ order?: number; corner?: Corner };
 export type Placed = Point & { y: number; turn: number; tilt: number; posts: Post[] };
+/** Lanes for walking and cycling. The first `walks` of them are for walking. */
+export type Lanes = { net: Roads; walks: number };
 type Land = Pick<SceneData, "green" | "water" | "land" | "inland" | "islands" | "reach">;
 type Spot = (at: [number, number]) => readonly [number, number];
 const radius = { hydrant: 0.2, bin: 0.28, bench: 0.32, planter: 0.4 };
@@ -93,6 +95,18 @@ function estimates(c: Corner, fill: Kind[], shopping: boolean) {
 export function nearCrossing(c: Corner, x: number, z: number) {
   const u = x - c.x, v = z - c.z;
   return c.arms.some(({ dx, dz, width }) => Math.abs(u * dx + v * dz) < c.half + 5.6 && Math.abs(u * dz - v * dx) < width / 2 + 2);
+}
+
+/** People walk along the middle of the drawn sidewalk, 3.5 m from the curb of a main street and 2 m from others, and along the middle of a mapped walking street. Says whether something this wide is in their way. */
+export function inWalkway(x: number, z: number, r: number, roads: Roads, paths?: Lanes) {
+  for (const [net, walk] of [[roads, false], [paths?.net, true]] as const) for (const p of net?.near(x, z, 14) ?? []) {
+    if (p.long < 6 || (walk ? p.road >= paths!.walks || p.width < 1 : p.width >= 16)) continue;
+    const u = x - p.ax, v = z - p.az, along = u * p.dx + v * p.dz;
+    if (along < -1 || along > p.long + 1) continue;
+    const off = Math.abs(u * p.dz - v * p.dx), main = p.width >= 9;
+    if (walk ? off < r + Math.hypot(Math.min(1.35, p.width / 2), 0.5) : Math.abs(off - p.width / 2 - (main ? 3.5 : 2)) < r + (main ? 1.44 : 0.8)) return true;
+  }
+  return false;
 }
 
 /** Reserve spots before drawing any. A higher priority neighbor wins even while it is out of sight. */
@@ -203,37 +217,45 @@ function* taken(item: Item, turn: number, roads: Roads, plan: ReturnType<typeof 
   return false;
 }
 
-/** Try the recorded spot first, then the nearest free ground up to three meters away. */
-export function* placeItem(item: Item, world: World, roads: Roads, things: ReturnType<typeof thingsOf>, plan: ReturnType<typeof furniturePlan>, paths?: Roads): Generator<void, Placed | null> {
+/** Try the recorded spot first, then the nearest free ground up to three meters away. Something on the map that only stands in people's way moves up to 1.5 m, or stays. An estimate never stands in their way. */
+export function* placeItem(item: Item, world: World, roads: Roads, things: ReturnType<typeof thingsOf>, plan: ReturnType<typeof furniturePlan>, paths?: Lanes): Generator<void, Placed | null> {
   const { kind, corner, shape } = item, bench = kind === "bench", r = radius[kind], tall = height[shape];
-  const turn = yield* turnOf(item, roads, paths), blocked = yield* taken(item, turn, roads, plan, paths), dx = Math.cos(turn), dz = -Math.sin(turn);
-  const pieces = roads.near(item.x, item.z, 16), lanes = paths?.near(item.x, item.z, 14);
+  const turn = yield* turnOf(item, roads, paths?.net), blocked = yield* taken(item, turn, roads, plan, paths?.net), dx = Math.cos(turn), dz = -Math.sin(turn);
+  const pieces = roads.near(item.x, item.z, 16), lanes = paths?.net.near(item.x, item.z, 14);
   const fits = (x: number, z: number) => {
     const y = world.ground(x, z);
     if (world.bridge(x, Infinity, z) >= y || !things.room(x, z)) return false;
-    let edge = Infinity;
+    let edge = Infinity, most = 0;
     for (const p of pieces) {
       const off = roads.away(p, x, z) - p.width / 2;
       if (corner && ramp(p.width) && off < 4) return false;
-      edge = Math.min(edge, off);
+      if (off < edge) { edge = off; most = p.width >= 9 ? 2 : 1.2; }
     }
-    if (edge < r || (corner && (edge > 1.4 || !plan.allowed(x, z)))) return false;
-    if (lanes && paths) for (const p of lanes) if (paths.away(p, x, z) - p.width / 2 < Math.max(0.3, r)) return false;
+    if (edge < r || (corner && (edge + r > most || !plan.allowed(x, z)))) return false;
+    if (lanes && paths) for (const p of lanes) if (paths.net.away(p, x, z) - p.width / 2 < Math.max(0.3, r)) return false;
     return !world.push({ x, y, z }, r + (corner ? 1.5 : 0), 2);
   };
-  for (let step = 0; step <= 6; step++) for (let i = 0; i < (step ? corner ? 2 : 12 : 1); i++) {
-    if (step && i % 4 === 0) yield;
-    // A guessed spot can slide along its own curb, never across the sidewalk.
-    const a = i * Math.PI / (corner ? 1 : 6) - turn, x = item.x + step * 0.5 * Math.cos(a), z = item.z + step * 0.5 * Math.sin(a);
-    if (!step && blocked) continue;
-    if (corner && Math.hypot(x - corner.x, z - corner.z) > 25) continue;
-    if (!fits(x, z) || (bench && (!fits(x - dx * 0.72, z - dz * 0.72) || !fits(x + dx * 0.72, z + dz * 0.72)))) continue;
-    if (step && !plan.moved(item, x, z)) continue;
+  const settle = (x: number, z: number): Placed | null => {
+    if (!fits(x, z) || (bench && (!fits(x - dx * 0.72, z - dz * 0.72) || !fits(x + dx * 0.72, z + dz * 0.72)))) return null;
     const y = world.ground(x, z), end = bench ? 0.875 : r, left = world.ground(x - end * dx, z - end * dz), right = world.ground(x + end * dx, z + end * dz);
     const rise = right - left, slope = Math.abs(world.ground(x - r * dz, z + r * dx) - world.ground(x + r * dz, z - r * dx));
     if (Math.abs(rise) > (bench ? 0.25 : 0.1) || slope > 0.1 || Math.abs((left + right) / 2 - y) > 0.05) return null;
-    const posts = feet(kind, x, z, turn).map((p) => ({ ...p, r, tall }));
-    return { x, y, z, turn, tilt: bench ? Math.atan(rise / 1.75) : 0, posts };
+    return { x, y, z, turn, tilt: bench ? Math.atan(rise / 1.75) : 0, posts: feet(kind, x, z, turn).map((p) => ({ ...p, r, tall })) };
+  };
+  let spare: Placed | null = null, far = 6;
+  for (let step = 0; step <= far; step++) for (let i = 0; i < (step ? corner ? 2 : 12 : 1); i++) {
+    if (step && i % 4 === 0) yield;
+    if (!step && blocked) continue;
+    // A guessed spot can slide along its own curb, never across the sidewalk.
+    const a = i * Math.PI / (corner ? 1 : 6) - turn, x = item.x + step * 0.5 * Math.cos(a), z = item.z + step * 0.5 * Math.sin(a);
+    if (corner && Math.hypot(x - corner.x, z - corner.z) > 25) continue;
+    if (step && !plan.moved(item, x, z)) continue;
+    const at = settle(x, z);
+    if (!at) continue;
+    if (!at.posts.some((p) => inWalkway(p.x, p.z, r, roads, paths))) return at;
+    if (corner) continue;
+    spare ??= at;
+    if (!step) far = 3;
   }
-  return null;
+  return spare;
 }

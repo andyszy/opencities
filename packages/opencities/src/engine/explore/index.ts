@@ -240,7 +240,7 @@ export async function explorer({ signs, furniture, tunnels = [], pits, city, ren
   }).catch((e) => { if (!closed()) console.warn("Street signs:", e); });
   let items: ReturnType<typeof streetFurniture> | undefined;
   if (furniture) void Promise.all([import("./street-furniture.ts"), furniture.read(), paths, file]).then(([{ streetFurniture }, f, paths, street]) => {
-    if (!closed()) items = streetFurniture(city.scene, walls, net, things, f, spot, surface, city.closeUp.small, furniture, city.country, street?.shops ?? [], paths?.net);
+    if (!closed()) items = streetFurniture(city.scene, walls, net, things, f, spot, surface, city.closeUp.small, furniture, city.country, street?.shops ?? [], paths);
   }).catch((e) => { if (!closed()) console.warn("Street furniture:", e); });
   const caster = new THREE.Raycaster();
   const poseCar = (dt: number, floor: number, hovering: boolean, boost: boolean, wheel: number, pedaling = false) => {

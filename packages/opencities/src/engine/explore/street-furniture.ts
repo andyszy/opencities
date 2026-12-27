@@ -3,7 +3,7 @@ import type { SceneData } from "../build.ts";
 import { rollOf } from "../facades.ts";
 import type { Solid } from "../pick.ts";
 import type { World } from "./collide.ts";
-import { type FurnitureFile, furniturePlan, type Item, type Placed, placeItem, type Shape } from "./furniture.ts";
+import { type FurnitureFile, furniturePlan, type Item, type Lanes, type Placed, placeItem, type Shape } from "./furniture.ts";
 import { furnitureShape } from "./furniture-shapes.ts";
 import { postMaterial } from "./posts.ts";
 import type { Roads } from "./roads.ts";
@@ -24,11 +24,12 @@ function changed(before: Post[], after: Post[], visit: (p: Post) => void) {
   for (const p of old.values()) visit(p);
 }
 
-export function streetFurniture(scene: THREE.Scene, world: World, roads: Roads, things: ReturnType<typeof thingsOf>, file: FurnitureFile, spot: (at: [number, number]) => readonly [number, number], uniforms: Record<string, THREE.IUniform>, small: boolean, source: Furniture, country: boolean, shops: Shop[], paths?: Roads) {
+export function streetFurniture(scene: THREE.Scene, world: World, roads: Roads, things: ReturnType<typeof thingsOf>, file: FurnitureFile, spot: (at: [number, number]) => readonly [number, number], uniforms: Record<string, THREE.IUniform>, small: boolean, source: Furniture, country: boolean, shops: Shop[], paths?: Lanes) {
   const plan = furniturePlan(file, roads, spot, source.land, shops, country), index = prepare();
-  const most = small ? 40 : 96, far = small ? 74 : 110, close = small ? 18 : 26;
+  const most = small ? 40 : 96, far = small ? 74 : 110, listed = 156, close = small ? 18 : 26;
   const batches = new Map<string, Batch>(), material = postMaterial(uniforms), seat = new THREE.Object3D(), tint = new THREE.Color(), coats = [paints[file.paint ?? "red"] ?? paints.red];
-  const nearby = new Set<Item>(), todo = new Set<Item>(), standing = new Map<Item, Standing>();
+  /** Things are listed for collisions farther away than they are drawn. */
+  const nearby = new Set<Item>(), seen = new Set<Item>(), placed = new Map<Item, Placed>(), todo = new Set<Item>(), standing = new Map<Item, Standing>();
   let indexed = false, dirty = false, lastX = Infinity, lastZ = 0, lastWalls: Solid[] | undefined;
   let revision = -1, signs = -1, planting = -1, lamps: Post[] = [], names: Post[] = [];
   let search: { item: Item; steps: ReturnType<typeof placeItem> } | undefined;
@@ -64,14 +65,14 @@ export function streetFurniture(scene: THREE.Scene, world: World, roads: Roads, 
       const moved = standing.get(last)!;
       items[slot] = last; moved.slot = slot; put(last, moved);
     }
-    mesh.count--; standing.delete(item); dirty = true;
+    mesh.count--; standing.delete(item);
   }
   function show(item: Item, at: Placed, plain: boolean) {
     const old = standing.get(item);
     if (old && old.batch.plain === plain && old.at.x === at.x && old.at.z === at.z && old.at.y === at.y && old.at.tilt === at.tilt) return;
     remove(item);
     const row = batches.get(item.shape + Number(plain))!, next = { batch: row, slot: row.mesh.count++, at };
-    row.items.push(item); standing.set(item, next); put(item, next); dirty = true;
+    row.items.push(item); standing.set(item, next); put(item, next);
   }
   const queue = (item: Item) => { if (search?.item === item) search = undefined; todo.add(item); };
   const check = (p: Post) => { for (const item of plan.near(p.x, p.z, 7)) if (nearby.has(item)) queue(item); };
@@ -84,19 +85,23 @@ export function streetFurniture(scene: THREE.Scene, world: World, roads: Roads, 
         if (performance.now() >= until) return;
       }
       if (Math.hypot(x - lastX, z - lastZ) >= 3) {
-        for (const _ of plan.prepare(x, z, far + 4)) if (performance.now() >= until) return;
+        for (const _ of plan.prepare(x, z, listed)) if (performance.now() >= until) return;
         lastX = x; lastZ = z;
-        const near = [...plan.near(x, z, far + 4)], counts = new Map<Shape, number>(), wanted = new Set<Item>();
-        const away = (p: Item) => Math.hypot(p.x - x, p.z - z);
-        for (const item of near.sort((a, b) => away(a) - away(b) || a.rank - b.rank || a.x - b.x || a.z - b.z)) {
+        const counts = new Map<Shape, number>(), wanted = new Set<Item>(), away = (p: Item) => Math.hypot(p.x - x, p.z - z);
+        seen.clear();
+        for (const item of [...plan.near(x, z, listed)].sort((a, b) => away(a) - away(b) || a.rank - b.rank || a.x - b.x || a.z - b.z)) {
           const d = away(item), n = counts.get(item.shape) ?? 0;
-          if (n >= most || (d > far && !nearby.has(item))) continue;
-          counts.set(item.shape, n + 1); wanted.add(item);
+          wanted.add(item);
           if (!nearby.has(item)) queue(item);
-          const old = standing.get(item);
-          if (old && (old.batch.plain ? d < close - 2 : d > close + 2)) show(item, old.at, !old.batch.plain);
+          if (d <= far && n < most) { counts.set(item.shape, n + 1); seen.add(item); }
         }
-        for (const p of nearby) if (!wanted.has(p)) { remove(p); todo.delete(p); }
+        for (const p of nearby) if (!wanted.has(p)) { todo.delete(p); dirty = placed.delete(p) || dirty; }
+        // Make room in the rows before anything new takes a place in them.
+        for (const p of [...standing.keys()]) if (!seen.has(p)) remove(p);
+        for (const p of seen) {
+          const old = standing.get(p), at = placed.get(p);
+          if (at) show(p, at, old ? away(p) > close + (old.batch.plain ? -2 : 2) : away(p) > close);
+        }
         nearby.clear(); for (const p of wanted) nearby.add(p);
       }
       if (walls !== lastWalls || planting !== things.planting) {
@@ -119,13 +124,13 @@ export function streetFurniture(scene: THREE.Scene, world: World, roads: Roads, 
         }
         const at = step.value;
         search = undefined; todo.delete(item);
-        if (at) show(item, at, standing.get(item)?.batch.plain ?? Math.hypot(item.x - x, item.z - z) > close);
+        if (at) placed.set(item, at); else placed.delete(item);
+        dirty = true;
+        if (at && seen.has(item)) show(item, at, standing.get(item)?.batch.plain ?? Math.hypot(item.x - x, item.z - z) > close);
         else remove(item);
       }
       if (dirty) {
-        const posts: Post[] = [];
-        for (const { at } of standing.values()) posts.push(...at.posts);
-        things.furnish(posts); dirty = false;
+        things.furnish(Array.from(placed, ([{ kind }, { x, y, z, turn, posts }]) => ({ kind, x, y, z, turn, posts }))); dirty = false;
       }
     },
     dispose() {

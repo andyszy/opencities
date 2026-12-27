@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { paintOf, furnitureFrom, furnitureText, KINDS } from "../src/builder/furniture.mjs";
 import { checkFurniture } from "../src/check.mjs";
 import { worldOf } from "../src/engine/explore/collide.ts";
-import { facing, furniturePlan, nearCrossing, placeItem } from "../src/engine/explore/furniture.ts";
+import { facing, furniturePlan, inWalkway, nearCrossing, placeItem } from "../src/engine/explore/furniture.ts";
 import { furnitureShape } from "../src/engine/explore/furniture-shapes.ts";
 import { roadsOf } from "../src/engine/explore/roads.ts";
 import { streetFurniture } from "../src/engine/explore/street-furniture.ts";
@@ -127,7 +127,7 @@ test("the same kind within 40 m, a walking lane, a park, water, ramps and a narr
     const net = roadsOf(crossing(0, w));
     assert.deepEqual(placed(planFor(net), net), []);
   }
-  assert.deepEqual(placed(plan, roads, 0, undefined, roadsOf([[2, -100, -2 * z, 100, -2 * z]])), []);
+  assert.deepEqual(placed(plan, roads, 0, undefined, { net: roadsOf([[2, -100, -2 * z, 100, -2 * z]]), walks: 1 }), []);
   const wall = (gap) => {
     const y = -z + gap + 0.28, ring = [[0, y], [30, y], [30, y + 5], [0, y + 5]].map(([x, y]) => new THREE.Vector2(x, y));
     const box = new THREE.Box3().setFromPoints(ring.map((p) => new THREE.Vector3(p.x, 0, -p.y)));
@@ -176,7 +176,7 @@ test("a mapped bench faces the closest path or street, tilts with a gentle hill 
   const s = finish(placeItem(seat, worldOf([], flat, []), roads, things, plan));
   assert.equal(s.turn, -Math.PI / 2);
   assert.ok(s.posts.every((p) => p.tall < 0.5));
-  things.furnish(s.posts);
+  things.furnish([{ ...s, kind: "bench" }]);
   assert.ok(things.push({ x: 10, y: 0, z: 0.84 }, 0.1, 1.8));
   assert.ok(!things.push({ x: 10, y: 0.5, z: 0 }, 0.35, 1.8));
   assert.ok(things.clear(10, 0));
@@ -234,7 +234,9 @@ test("a phone keeps the closest instances and leaves unchanged buffers alone", (
   assert.equal(visible.length, 2);
   assert.ok(visible.reduce((n, m) => n + m.count, 0) < hydrant.length);
   assert.ok(things.push({ x: 1, y: 0, z: 0 }, 0.3, 1.8));
-  assert.ok(!things.push({ x: 59, y: 0, z: 0 }, 0.3, 1.8));
+  // All of them stop people, also the ones too far away to draw.
+  assert.ok(things.push({ x: 59, y: 0, z: 0 }, 0.3, 1.8));
+  assert.equal(things.furniture.length, 61);
   const versions = () => visible.map((m) => [m.instanceMatrix.version, m.instanceColor.version]);
   const first = versions();
   drawn.follow(0, 0, walls);
@@ -280,5 +282,31 @@ test("of two things on the same spot the first stays and the other makes room, b
     const [first, other] = pair(30.3, kind), z = kind === "bin" ? 30.3 : 30;
     assert.deepEqual([first.x, first.z], [30, z]);
     assert.ok(Math.hypot(other.x - 30, other.z - z) >= 1.8 && Math.hypot(other.x - 30, other.z - 60.3 + z) <= 3.01);
+  }
+});
+
+test("a mapped thing moves up to 1.5 m out of people's way, or keeps its spot", () => {
+  const main = roadsOf([[10, -200, 0, 200, 0]]), side = roadsOf([[6, -200, 0, 200, 0]]), world = worldOf([], flat, []);
+  const put = (z, roads, paths) => { const plan = planFor(roads, file({ bin: [["n1", 0, z]] })); return finish(placeItem(plan.near(0, z, 1).next().value, world, roads, thingsOf(flat, roads), plan, paths)); };
+  for (const [z, roads] of [[7, main], [4.3, side]]) {
+    const p = put(z, roads);
+    assert.ok(Math.hypot(p.x, p.z - z) > 0 && Math.hypot(p.x, p.z - z) <= 1.51);
+    assert.ok(inWalkway(0, z, 0.28, roads) && !inWalkway(p.x, p.z, 0.28, roads));
+    assert.deepEqual(put(z, roads), p);
+  }
+  assert.equal(put(8.5, main).z, 8.5);
+  assert.equal(put(5.6, main).z, 5.6);
+  const way = { net: roadsOf([[3, -200, -80, 200, -80], [3, -200, -160, 200, -160]]), walks: 1 };
+  assert.ok(inWalkway(0, 40, 0.28, main, way) && !inWalkway(0, 41.8, 0.28, main, way) && !inWalkway(0, 80, 0.28, main, way));
+});
+
+test("estimates stay in the strip by the curb, out of people's way", () => {
+  for (const w of [6, 8, 10, 14]) {
+    const roads = roadsOf([-112, -56, 0, 56, 112].flatMap((x) => crossing(x, w))), plan = planFor(roads), list = [];
+    finish(plan.prepare(0, 0, 150));
+    const world = worldOf([], flat, []), things = thingsOf(flat, roads);
+    for (const item of plan.near(0, 0, 150)) if (plan.wanted(item)) { const p = finish(placeItem(item, world, roads, things, plan)); if (p) list.push(...p.posts); }
+    assert.ok(list.length);
+    for (const p of list) assert.ok(roads.edge(p.x, p.z) + p.r <= (w >= 9 ? 2 : 1.2) + 1e-6 && !inWalkway(p.x, p.z, p.r, roads));
   }
 });

@@ -5,6 +5,8 @@ import type { Roads } from "./roads.ts";
 
 /** An upright post: a trunk, a lamp, a traffic light or a street sign. */
 export type Post = { x: number; z: number; r: number; tall: number };
+/** A hydrant, bin, bench or planter. Before it turns, its front faces -z. */
+export type Furnishing = { kind: "hydrant" | "bin" | "bench" | "planter"; x: number; y: number; z: number; turn: number; posts: Post[] };
 /** A car in traffic. `sin` and `cos` point where it goes. */
 export type Block = { x: number; y: number; z: number; sin: number; cos: number };
 type Spot = { x: number; y: number; z: number };
@@ -16,7 +18,7 @@ export const CAR = { wide: 0.95, long: 2.2, tall: 1.4 };
 export function thingsOf(ground: Ground, roads: Roads) {
   const trees = new Map<number, Post[]>(), posts = new Map<number, Post[]>(), signs = new Map<number, Post[]>(), onRoad = new Map<Post, boolean>();
   const furniture = new Map<number, Post[]>();
-  let cars: Block[] = [], lamps: Post[] = [], namesAt: Post[] = [], revision = 0, signRevision = 0, planting = 0;
+  let cars: Block[] = [], lamps: Post[] = [], namesAt: Post[] = [], furnishings: Furnishing[] = [], revision = 0, signRevision = 0, planting = 0;
   /** One number for each square. Text took twice as long, and Warsaw has 178,000 trees to sort when someone starts to walk. */
   const square = (i: number, j: number) => i * 65536 + j, key = (x: number, z: number) => square(Math.floor(x / CELL), Math.floor(z / CELL));
   const put = (into: Map<number, Post[]>, p: Post) => { const k = key(p.x, p.z), l = into.get(k); if (l) l.push(p); else into.set(k, [p]); };
@@ -49,7 +51,9 @@ export function thingsOf(ground: Ground, roads: Roads) {
     get planting() { return planting; },
     get lamps() { return lamps; },
     get signs() { return namesAt; },
-    furnish(list: Post[]) { furniture.clear(); for (const p of list) put(furniture, p); },
+    /** The street furniture within about 150 m, farther than it is drawn, so people can plan their way around it. */
+    furnish(list: Furnishing[]) { furnishings = list; furniture.clear(); for (const { posts } of list) for (const p of posts) put(furniture, p); },
+    get furniture() { return furnishings; },
     /** Signs get first choice of a corner. Leave room across the face of a low sign too. */
     room(x: number, z: number) {
       if (!this.clear(x, z)) return false;
