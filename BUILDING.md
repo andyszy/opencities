@@ -289,6 +289,7 @@ What we have learned so far about building cities, towns and national parks, and
 ## Street level
 
 - **Roam uses Rocketbox** for your avatar, other visitors and ambient pedestrians. Only Roam loads the crowd from `/drive/people.bin` through the viewer's optional `pedestrians` URL. The crowd is scenery, not live visitors. It uses nearby sidewalks and mapped paths, not a list of people in each place. A rural map needs mapped walking paths. Where a route ends, walkers turn around rather than guess a safe crossing.
+- **Check the crowd while moving**, not just at the starting spot. Follow a sidewalk for several blocks and turn around. The search looks farther ahead than behind, with a group roughly every 10 m of clear sidewalk. Only people in the camera's field of view count toward the 16 drawn at once (8 on small devices), except in a headset.
 - **Rebuild the figures** with `node --experimental-transform-types site/scripts/art/people.mjs PATH_TO_JETPACK_CITY` using the pack revision in `site/public/drive/people-LICENSE.txt`. Run `node site/scripts/art/portraits.mjs` with Chrome installed to refresh the picker. Keep the MIT notices with the pack and `/drive/rocketbox` models. No Jetpack City checkout is needed to build or run the site.
 - **`npm run new` writes `street.json`,** for a street-level view. Roaming around loads `street.json` for its shop signs.
 - **`about.json` fills in the building panel.** The site cuts it and the shops inside each building into 64 pieces, so opening a building downloads only one of them. Houses never show an address.

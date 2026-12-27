@@ -59,6 +59,26 @@ test("a rural road has no invented sidewalks, but a mapped path still works", ()
   assert.equal(find.offPath(0, -19, 1), true);
 });
 
+test("a limited route search looks down the street and switches sides when the camera turns", () => {
+  const find = footpaths(roadsOf([[6, -640, 0, 640, 0]]), undefined, flat, open);
+  for (const sign of [-1, 1]) {
+    const routes = find(0, 0, 6, -sign * Math.PI / 2);
+    assert.ok(routes.some((p) => (p.x + p.long / 2) * sign > 40));
+    assert.ok(routes.some((p) => (p.x + p.long / 2) * sign < 0));
+  }
+});
+
+test("long clear sidewalks have separate groups along their length, even after moving several blocks", () => {
+  const find = footpaths(roadsOf([[6, -1600, 0, 1600, 0]]), undefined, flat, open);
+  for (const x of [-512, 0, 320]) {
+    const paths = find(x, 5, 8, -Math.PI / 2);
+    const people = residents(paths, 14, 48, () => false, false);
+    const ahead = people.filter((p) => p.path.z === 5 && p.path.x >= x && p.path.x < x + 32);
+    assert.ok(new Set(ahead.map((p) => p.path.seed)).size >= 3);
+    assert.ok(ahead.every((p) => p.path.x + p.along < x + 32));
+  }
+});
+
 test("water and lawn boundaries use north in half meters, including negative rows and overlapping rings", () => {
   const inside = withinRings([[-10, -70, 10, -70, 10, 40, -10, 40], [0, -20, 30, -20, 30, 20, 0, 20]]);
   assert.ok(inside(-2, 34) && inside(3, 2) && inside(11, -3));

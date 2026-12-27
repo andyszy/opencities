@@ -13,7 +13,7 @@ import type { Paths } from "./streets.ts";
 export type MapData = Pick<SceneData, "water" | "islands" | "land" | "inland" | "green" | "reach">;
 type Clearance = (x: number, z: number, r: number) => boolean;
 type Walker = { path: Path; who: number; way: string; rest: string; speed: number; along: number; side: number; dir: number; yaw: number; distance: number; pause: number; offset: number };
-const RANGE = 60, AGAIN = 20;
+const RANGE = 100, AGAIN = 16;
 
 /** Index edges by latitude so testing a sidewalk doesn't walk the whole coastline. */
 export function withinRings(rings: number[][]) {
@@ -49,8 +49,17 @@ const rest: Record<string, string> = { walk: "standL", run: "standR", stroll: "p
 /** A fixed seed per stretch keeps the same neighbors when the view moves. */
 export function residents(paths: Path[], count: number, most: number, lawn: Clearance, rain: boolean) {
   const people: Walker[] = [];
-  for (const path of paths) {
+  for (const stretch of paths) {
     if (people.length >= most) break;
+    // One group per ten meters, not one per road segment. Split only after
+    // checking clearance so a single post doesn't empty the rest of the block.
+    const groups = Math.max(1, Math.round(stretch.long / 10)), length = stretch.long / groups;
+    for (let i = 0; i < groups && people.length < most; i++) {
+      const x = stretch.x + stretch.dx * length * i, z = stretch.z + stretch.dz * length * i;
+      place(groups === 1 ? stretch : { ...stretch, x, z, long: length, seed: rollOf(x, z) });
+    }
+  }
+  function place(path: Path) {
     const { x, z, dx, dz, long, seed, wide } = path, random = (k: number) => rollOf(seed, k);
     const along = long * (0.25 + random(1) * 0.5), dir = random(2) < 0.5 ? 1 : -1, yaw = Math.atan2(-dx * dir, -dz * dir);
     const add = (way: string, speed: number, side: number, facing: number, mate = 0) => {
@@ -72,7 +81,8 @@ export function residents(paths: Path[], count: number, most: number, lawn: Clea
         : !rain && v < 0.2 ? "run" : v < 0.32 ? "stroll" : v < 0.42 ? "sip" : v < 0.53 ? "text" : "walk";
       const speed = way === "run" ? 2.5 + random(5) * 0.8 : (way === "text" ? 0.9 : 1.1) + random(5) * 0.5;
       const together = pair && way === "walk" && random(6) < 0.35;
-      add(way, speed, together ? -0.5 : 0, yaw);
+      const offset = way === "leash" || way === "push" ? 0 : (random(7) * 2 - 1) * wide * 0.85;
+      add(way, speed, together ? -0.5 : offset, yaw);
       if (together) add("stroll", speed, 0.5, yaw, 1);
     }
   }
@@ -113,25 +123,34 @@ export async function walkers(url: string, signal: AbortSignal, scene: THREE.Sce
     return [[r, 0], [-r, 0], [0, r], [0, -r]].every(([a, b]) => green(x + a, z + b) && Math.abs(ground(x + a, z + b) - y) < 0.12);
   };
   const matrix = new THREE.Matrix4(), most = small ? LIMIT / 2 : LIMIT;
-  let cx = Infinity, cz = Infinity, raining = false, people: Walker[] = [], time = 0;
+  const view = new THREE.Frustum(), bounds = new THREE.Sphere(new THREE.Vector3(), 1.8);
+  let cx = Infinity, cz = Infinity, heading = 0, raining = false, people: Walker[] = [], time = 0;
   addTraveler(scene, crowd.group);
   return {
-    follow(at: THREE.Vector3, dt: number, rain: boolean) {
+    follow(at: THREE.Vector3, dt: number, rain: boolean, yaw: number, camera?: THREE.PerspectiveCamera) {
       crowd.group.visible = Math.abs(at.y - ground(at.x, at.z)) < RANGE;
       if (!crowd.group.visible) return;
       time += dt;
-      if (rain !== raining || Math.hypot(at.x - cx, at.z - cz) >= AGAIN) {
-        cx = at.x; cz = at.z; raining = rain;
+      if (rain !== raining || Math.hypot(at.x - cx, at.z - cz) >= AGAIN || Math.cos(yaw - heading) < 0.7) {
+        cx = at.x; cz = at.z; raining = rain; heading = yaw;
         const distance = (p: Path) => Math.hypot(p.x + p.dx * p.long / 2 - cx, p.z + p.dz * p.long / 2 - cz);
-        const paths = find(cx, cz, most + 4).sort((a, b) => distance(a) - distance(b));
-        const next = residents(paths, crowd.count, most, lawn, rain);
+        const paths = find(cx, cz, most * 2, camera ? yaw : undefined).sort((a, b) => distance(a) - distance(b));
+        // Keep people moving outside the frame, but reserve the draw budget for those in view.
+        const next = residents(paths, crowd.count, most * 6, lawn, rain);
         people = next.map((p) => people.find((old) => old.path.seed === p.path.seed && old.way === p.way && old.side === p.side && old.path.long === p.path.long) ?? p);
       }
       crowd.begin();
+      if (camera) view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      let drawn = 0;
       for (const p of people) {
         const pose = advance(p, dt, at.x, at.z), { path, along, side } = p;
-        const x = path.x + along * path.dx - side * path.dz, z = path.z + along * path.dz + side * path.dx, y = ground(x, z);
+        if (drawn >= most) continue;
+        const x = path.x + along * path.dx - side * path.dz, z = path.z + along * path.dz + side * path.dx;
+        const y = ground(x, z);
         if (Math.hypot(x - at.x, y - at.y, z - at.z) > RANGE) continue;
+        bounds.center.set(x, y + 1, z);
+        if (camera && !view.intersectsSphere(bounds)) continue;
+        drawn++;
         matrix.makeRotationY(p.yaw).setPosition(x, y + 0.035, z);
         crowd.put(p.who, pose, time + p.offset, p.distance, matrix);
       }

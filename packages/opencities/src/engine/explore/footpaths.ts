@@ -5,7 +5,7 @@ import type { Paths } from "./streets.ts";
 
 /** A straight walk in meters. `wide` is how far a walker can stray to either side. */
 export type Path = { x: number; z: number; dx: number; dz: number; long: number; wide: number; seed: number; verge: number };
-const REACH = 80, BLOCK = 32, MIN = 6;
+const REACH = 120, BLOCK = 32, MIN = 6;
 
 /** Find stretches of sidewalk or mapped walking street clear all the way along. */
 export function footpaths(roads: Roads, paths: Paths | undefined, ground: Ground, clear: (x: number, z: number, radius: number) => boolean, country = false) {
@@ -45,8 +45,9 @@ export function footpaths(roads: Roads, paths: Paths | undefined, ground: Ground
     finish(to);
   }
 
-  function find(x: number, z: number, limit = Infinity) {
+  function find(x: number, z: number, limit = Infinity, facing?: number) {
     const out: Path[] = [];
+    const fx = facing === undefined ? 0 : -Math.sin(facing), fz = facing === undefined ? 0 : -Math.cos(facing);
     const candidates: { p: Piece; side: number; a: number; b: number; distance: number }[] = [];
     function nearby(net: Roads, walk: boolean) {
       for (const p of net.near(x, z, REACH + 12)) {
@@ -60,8 +61,10 @@ export function footpaths(roads: Roads, paths: Paths | undefined, ground: Ground
           const b = Math.floor(Math.min(a + step, p.long)), t = Math.max(a, Math.min(b, at));
           if (b - a < MIN || Math.hypot(p.ax + p.dx * t - x, p.az + p.dz * t - z) > REACH + off) continue;
           for (const side of walk ? [0] : [off, -off]) {
-            const distance = Math.hypot(p.ax + p.dx * t - p.dz * side - x, p.az + p.dz * t + p.dx * side - z);
-            if (distance <= REACH) candidates.push({ p, side, a, b, distance });
+            const ex = p.ax + p.dx * t - p.dz * side - x, ez = p.az + p.dz * t + p.dx * side - z;
+            const distance = Math.hypot(ex, ez);
+            // Keep the nearest corners, but look farther down the street than behind the camera.
+            if (distance <= REACH) candidates.push({ p, side, a, b, distance: distance - 0.65 * (ex * fx + ez * fz) });
           }
         }
       }
