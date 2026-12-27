@@ -6,7 +6,7 @@ export const LIGHT = { sky: "#4a80b4", mid: "#9dbfd6", horizon: "#ecdcc6", storm
 /** Where the sun is: east, up, south. Shadows on the ground use the same direction. */
 export const SUN = [-0.62, 0.6, 0.5] as const;
 
-export type Look = { walls: string[]; roofs: string[]; ground: string; road: string; green: string; /** The country beyond an inland map's edge. */ wild?: string; /** Colors of pitched tile roofs, where small buildings usually have them. */ tiles?: string[]; /** Pines and firs instead of trees with round crowns. */ conifers?: boolean; /** Country roads: no sidewalks, crossings, street lamps or traffic lights. */ country?: boolean; /** How common glass fronts are, where 1 is typical and 0.5 is half as many. */ glass?: number; /** How much of the aerial photo shows on streets and roofs, where 1 is all of it. In narrow streets a photo mostly shows leaning buildings. Parks always show it. */ photo?: number; /** Above this many meters over the map's zero, the ground shows all of the photo. For a mountain beside a town whose photo is from a satellite, too coarse for its streets. */ open?: number; /** The color of bare cliffs in high mountains, where snow in the photo stays white on them. Without it, cliffs are pale granite. */ rock?: string; /** How far the air is clear in a park, or in a city in the mountains, in meters, where 11,000 is typical. Thin mountain air is clearer. */ clear?: number; /** The far edge of the country around a park fades into the sky, for a map seen from high up in clear air. */ fades?: boolean };
+export type Look = { front?: { bay: number; inset: number; sill: number; frame: number; brick: number }; walls: string[]; roofs: string[]; ground: string; road: string; green: string; /** The country beyond an inland map's edge. */ wild?: string; /** Colors of pitched tile roofs, where small buildings usually have them. */ tiles?: string[]; /** Pines and firs instead of trees with round crowns. */ conifers?: boolean; /** Country roads: no sidewalks, crossings, street lamps or traffic lights. */ country?: boolean; /** How common glass fronts are, where 1 is typical and 0.5 is half as many. */ glass?: number; /** How much of the aerial photo shows on streets and roofs, where 1 is all of it. In narrow streets a photo mostly shows leaning buildings. Parks always show it. */ photo?: number; /** Above this many meters over the map's zero, the ground shows all of the photo. For a mountain beside a town whose photo is from a satellite, too coarse for its streets. */ open?: number; /** The color of bare cliffs in high mountains, where snow in the photo stays white on them. Without it, cliffs are pale granite. */ rock?: string; /** How far the air is clear in a park, or in a city in the mountains, in meters, where 11,000 is typical. Thin mountain air is clearer. */ clear?: number; /** The far edge of the country around a park fades into the sky, for a map seen from high up in clear air. */ fades?: boolean };
 
 /** The time of day. See light.ts. */
 const day = /* glsl */ `
@@ -135,13 +135,14 @@ export const buildingFragment = /* glsl */ `
   ${sunlight}
   uniform vec3 uTone[4]; uniform float uHelp; uniform float uShow; uniform vec3 uWalls[6]; uniform vec3 uRoofs[3]; uniform float uStorm; uniform float uHours; uniform vec3 uSky; uniform vec3 uMid;
   varying vec2 vWall; flat varying vec4 vBuild; varying vec3 vNormal2; varying vec3 vPos; varying float vDist;
+  uniform vec4 uFront; // inset, sill, frame contrast, brick threshold
   #ifdef SURFACES
   uniform sampler2D uSurfaces;
   uniform bool uSurfacesReady;
   // Project onto the face in meters, not window bays. The second axis runs up the roof slope.
   float surface(vec3 n, bool roof, float tall, vec3 paint, vec3 dx, vec3 dy) {
     bool tiles = roof && abs(n.y) < 0.99;
-    bool brick = !roof && tall < 40.0 && paint.r > 1.65 * paint.b && paint.r < 0.55;
+    bool brick = !roof && tall < 40.0 && paint.r > uFront.w * paint.b && paint.r < 0.7;
     bool concrete = roof || tall > 40.0 || paint.r < 1.1 * paint.b;
     vec2 size = tiles ? vec2(2.0) : brick ? vec2(1.2, 0.825) : concrete ? vec2(3.0, 2.1) : vec2(2.0);
     vec3 across = roof && !tiles ? vec3(1.0, 0.0, 0.0) : normalize(vec3(n.z, 0.0, -n.x));
@@ -246,6 +247,14 @@ export const buildingFragment = /* glsl */ `
       float near = 1.0 - smoothstep(0.35, 0.9, max(px.x, px.y));
       vec4 hole = facade < 0.5 ? vec4(0.27, 0.73, 0.28, 0.80) : facade < 1.5 ? vec4(0.035, 0.965, 0.0, 1.0) : facade < 2.5 ? vec4(0.02, 0.98, 0.36, 0.86) : vec4(0.2, 0.8, 0.0, 1.0);
       float body = smoothstep(-0.02, 0.02, at.y) * (1.0 - smoothstep(floors - 0.02, floors + 0.02, at.y));
+      #if defined(SURFACES) || defined(TILED)
+      bool separate = kind < 2.5 && facade < 0.5 && tall < 40.0;
+      float local = 1.0 - smoothstep(24.0, 40.0, tall);
+      if (separate) {
+        float inset = uFront.x + (pick - 0.5) * 0.06;
+        hole = mix(hole, vec4(inset, 1.0 - inset, uFront.y, 0.82), local);
+      }
+      #endif
       pane = band(at.x, hole.x, hole.y, px.x) * band(at.y, hole.z, hole.w, px.y) * body;
 
       // Glass takes its color from the sky it faces, brighter toward the top and at a glancing angle.
@@ -278,7 +287,20 @@ export const buildingFragment = /* glsl */ `
       // Windows sit back from the wall, so its edge shades them.
       if (facade < 0.5 || facade > 1.5) glass *= 1.0 - near * 0.45 * max(smoothstep(hole.w - 0.13, hole.w, within.y) * step(hole.w, 0.95), 1.0 - smoothstep(hole.x, hole.x + 0.09, within.x));
       // A sill or slab line catches the light under each row.
-      if (facade < 0.5 || (facade > 1.5 && facade < 2.5)) paint *= 1.0 + 0.12 * band(at.y, hole.z - 0.09, hole.z, px.y) - 0.10 * band(at.y, 0.0, 0.06, px.y);
+      if (facade < 0.5 || (facade > 1.5 && facade < 2.5)) {
+        float sill = band(at.y, hole.z - 0.09, hole.z, px.y);
+        #if defined(SURFACES) || defined(TILED)
+        // Narrow trim disappears before it can shimmer. Keep the original floor line in the distance.
+        if (separate && vDist < 180.0) {
+          float detail = local * body * (1.0 - smoothstep(0.025, 0.12, max(px.x, px.y))) * (1.0 - smoothstep(90.0, 180.0, vDist));
+          float rim = 0.022 + 0.014 * pick;
+          float surround = band(at.x, hole.x - rim, hole.y + rim, px.x) * band(at.y, hole.z - rim, hole.w + rim, px.y);
+          paint *= 1.0 + detail * uFront.z * surround;
+          sill *= mix(1.0, 1.8 * band(at.x, hole.x - 0.06, hole.y + 0.06, px.x), detail);
+        }
+        #endif
+        paint *= 1.0 + 0.12 * sill - 0.10 * band(at.y, 0.0, 0.06, px.y);
+      }
       if (facade > 0.5 && facade < 1.5) paint = mix(paint, vec3(0.55, 0.60, 0.64), known ? 0.2 : 0.75);
 
       // Shopfronts and lobbies along the street.

@@ -87,8 +87,8 @@ export const loadCity: LoadCity = async (id, { windows = true, trees = true, ...
   const models = (scene.models ?? []).flatMap((m, i) => (inside(cornersIn(m.corners).map((v) => v * 2), box, 3) ? [i] : []));
   const tapers = (scene.tapers ?? []).filter((t: Taper) => inside(t.levels[0].slice(1), box)), beams = (scene.beams ?? []).filter((b: Beam3) => inside([b[2], b[3], b[5], b[6]], box));
   add("buildings", merge([
-    buildingGeometry({ buildings: flat, stadiums: scene.stadiums.filter(([, ...r]) => inside(r, box)), joinedFrom: scene.joinedFrom }, ground, known, look.glass, kept, true),
-    partGeometry([...parts, ...tiled], known, ground, look.glass),
+    buildingGeometry({ buildings: flat, stadiums: scene.stadiums.filter(([, ...r]) => inside(r, box)), joinedFrom: scene.joinedFrom }, ground, known, look, kept, true),
+    partGeometry([...parts, ...tiled], known, ground, look),
     modelGeometry(models.map((i) => scene.models![i]), known, models),
     landmarkGeometry(tapers, beams, ground),
   ].map((g) => colored(g, look))), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, map: windows ? windowsOn() : null }), true);
