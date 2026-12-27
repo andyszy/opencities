@@ -34,7 +34,8 @@ for (const name of ["walk", "run", "stroll", "sip", "text", "leash", "push", "sh
   clips[name] = { first: width, count, secs };
   width += count + 1;
 }
-const cast = [], pictures = [], side = 256, rows = bones.length * 3;
+const cast = [], side = 512, rows = bones.length * 3;
+const picture = Buffer.alloc((4 * side) ** 2 * 4);
 const players = ["m006", "f007", "m009", "f004", "m004", "f011", "m013", "f018", "f009"];
 const folder = new URL("../../public/drive/rocketbox/", import.meta.url);
 mkdirSync(folder, { recursive: true });
@@ -60,21 +61,29 @@ for (const person of people) {
       if (!BONES[b].includes("Finger")) poses[joint[b] * stride + at % stride] = DataUtils.toHalfFloat(value);
     });
   }
-  const indices = read(Uint16Array, person.lods[2]), used = [...new Set(indices)], ids = new Map(used.map((v, i) => [v, i]));
+  // Jetpack City draws the second mesh to 17 m and the third beyond. Both share one set of corners.
+  const near = read(Uint16Array, person.lods[1]), far = read(Uint16Array, person.lods[2]), used = [...new Set([...near, ...far])], ids = new Map(used.map((v, i) => [v, i]));
   function attribute(key, Type, n, map = (v) => v) {
     const data = read(Type, person[key]);
     return pack(Type.from(used.flatMap((i) => Array.from(data.subarray(i * n, i * n + n), map))));
   }
   const col = cast.length % 4, row = Math.floor(cast.length / 4);
-  pictures.push({ input: await sharp(file(`${person.id}.webp`)).removeAlpha().resize(side, side, { fit: "fill" }).png().toBuffer(), left: col * side, top: row * side });
+  // Alpha cuts out loose hair in the right third. Elsewhere it is a dye mask, so those parts stay solid.
+  const read4 = async (image) => image.resize(side, side, { fit: "fill" }).raw().toBuffer();
+  const color = await read4(sharp(file(`${person.id}.webp`)).removeAlpha()), alpha = await read4(sharp(file(`${person.id}.webp`)).extractChannel(3));
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+    const from = y * side + x, to = ((row * side + y) * 4 * side + col * side + x) * 4;
+    color.copy(picture, to, from * 3, from * 3 + 3);
+    picture[to + 3] = x < side * 2 / 3 ? 255 : alpha[from];
+  }
   cast.push({
-    stride: person.stride, pose: pack(poses), hand: pack(hand), index: pack(indices.map((i) => ids.get(i))),
+    stride: person.stride, pose: pack(poses), hand: pack(hand), near: pack(near.map((i) => ids.get(i))), far: pack(far.map((i) => ids.get(i))),
     position: attribute("pos", Int16Array, 3), normal: attribute("nor", Int8Array, 3),
     uv: attribute("uv", Uint16Array, 2, (v, i) => Math.round(((i ? row : col) * 65535 + v) / 4)),
     joint: attribute("joint", Uint8Array, 4, (b) => joint[b]), weight: attribute("weight", Uint8Array, 4),
   });
 }
-const image = pack(await sharp({ create: { width: 4 * side, height: 4 * side, channels: 3, background: "black" } }).composite(pictures).webp({ quality: 84 }).toBuffer());
+const image = pack(await sharp(picture, { raw: { width: 4 * side, height: 4 * side, channels: 4 } }).webp({ quality: 84, exact: true }).toBuffer());
 const header = Buffer.from(JSON.stringify({ width, rows, clips, cast, image })), length = Buffer.alloc(4);
 length.writeUInt32LE(header.length);
 writeFileSync(new URL("../../public/drive/people.bin", import.meta.url), gzipSync(Buffer.concat([length, header, Buffer.alloc((4 - header.length % 4) % 4), ...chunks]), { level: 9 }));

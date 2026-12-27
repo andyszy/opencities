@@ -152,7 +152,7 @@ export async function walkers(url: string, signal: AbortSignal, scene: THREE.Sce
         if (camera && !view.intersectsSphere(bounds)) continue;
         drawn++;
         matrix.makeRotationY(p.yaw).setPosition(x, y + 0.035, z);
-        crowd.put(p.who, pose, time + p.offset, p.distance, matrix);
+        crowd.put(p.who, pose, time + p.offset, p.distance, matrix, camera ? camera.position.distanceTo(bounds.center) : Math.hypot(x - at.x, z - at.z));
       }
       crowd.end();
     },

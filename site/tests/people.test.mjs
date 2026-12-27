@@ -30,7 +30,10 @@ test("every street activity has a seamless pose and wrist loop for each packed f
       assert.ok(figures[p.who] && clips[p.way] && clips[p.rest], p.way);
     }
   }
-  for (const { poses, hand, geometry } of figures) {
+  for (const { poses, hand, geometry, lods: [near, far] } of figures) {
+    // The far mesh loses the jaw and the feet, so nobody close by may get it.
+    assert.ok(near.geometry.index.count > 2 * far.geometry.index.count);
+    for (const { geometry: { index } } of [near, far]) assert.ok(Math.max(...index.array) < geometry.attributes.position.count);
     const { data, width, height } = poses.image;
     assert.ok(Math.max(...geometry.attributes.joint.array) * 3 < height);
     for (const { first, count } of Object.values(clips)) {
