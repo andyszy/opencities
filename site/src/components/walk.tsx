@@ -192,7 +192,9 @@ export function Walk({ places, area: areaId, box, layer, listen, dress, onCross,
 
   /** `wearing` goes on into VR. */
   const start = async (wearing = false) => {
-    const a = nameOf(person, outfit), request = new AbortController();
+    // Local comparison only. The saved choice and the avatar sent to others stay the same.
+    const preview = process.env.NODE_ENV === "development" && location.hash === "#rocketbox";
+    const a = preview ? "rocketbox" : nameOf(person, outfit), request = new AbortController();
     listing.current?.abort();
     listing.current = request;
     setState("loading");

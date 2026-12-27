@@ -25,7 +25,13 @@ function wear(outfit: THREE.Object3D, head: THREE.Object3D) {
 /** A person, about 1.7 meters tall. Every avatar has the same skeleton, so one set of movements fits all of them. A name such as "a+astronaut" puts person "a" in another outfit. The light on them comes from `lampOf`. `shelf` holds files that several people share. */
 export async function loadAvatar(folder: string, name: string, renderer: THREE.WebGLRenderer, lights: Light, shelf?: { get(url: string): Promise<{ scene: THREE.Object3D; animations: THREE.AnimationClip[] }> }) {
   const loader = new GLTFLoader(), read = (url: string) => shelf?.get(url) ?? loader.loadAsync(url), [person, outfit] = name.split("+");
-  const [{ scene: body }, head, ...clips] = await Promise.all([read(`${folder}/${outfit ? `outfits/${outfit}` : person}.glb`), outfit ? read(`${folder}/heads/${person}.glb`) : null, ...CLIPS.map((c) => read(`${folder}/clips/${c}.glb`))]);
+  const bundled = !shelf && name === "rocketbox";
+  const [model, head, ...clips] = await Promise.all([
+    read(bundled ? `${folder}/../rocketbox/player.glb` : `${folder}/${outfit ? `outfits/${outfit}` : person}.glb`),
+    outfit ? read(`${folder}/heads/${person}.glb`) : null,
+    ...(!bundled ? CLIPS.map((c) => read(`${folder}/clips/${c}.glb`)) : []),
+  ]);
+  const body = model.scene;
   if (head) wear(body, head.scene);
   const group = new THREE.Group(), skins: THREE.MeshLambertMaterial[] = [], owned: { dispose: () => void }[] = [];
   body.traverse((o) => {
@@ -58,7 +64,11 @@ export async function loadAvatar(folder: string, name: string, renderer: THREE.W
   // Leaning into a turn comes after leaning forward.
   middle.rotation.order = "ZXY";
   group.add(middle, dot);
-  const mixer = new THREE.AnimationMixer(body), actions = Object.fromEntries(CLIPS.map((c, i) => [c, mixer.clipAction(clips[i].animations[0])])) as Record<Clip, THREE.AnimationAction>;
+  const mixer = new THREE.AnimationMixer(body), actions = Object.fromEntries(CLIPS.map((c, i) => {
+    const animation = bundled ? model.animations.find((a) => a.name === c) : clips[i].animations[0];
+    if (!animation) throw new Error(`Missing avatar animation: ${c}`);
+    return [c, mixer.clipAction(animation)];
+  })) as Record<Clip, THREE.AnimationAction>;
   let now: Clip = "idle", landing = 0, left = 0, open = 0, tilt = 0, hovering = false, wearing = false, worn = 0, power = 0, burn = 0, nose = 0, tip = 0, lean = 0, bend = 0, bent = 0, seat: Seat | null = null, owed = 0, up = 0, pace = 0;
   actions.idle.play();
   const change = (clip: Clip) => {

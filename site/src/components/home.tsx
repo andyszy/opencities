@@ -124,7 +124,8 @@ export function Home({ places: all, id, page, building, touring, onGo }: { place
     // Kept, because React runs this twice while developing, and the address holds it only the first time.
     const to = (sent.current ??= invitedTo(location.search));
     if (!to) return;
-    history.replaceState(history.state, "", location.pathname);
+    const preview = process.env.NODE_ENV === "development" && location.hash === "#rocketbox";
+    history.replaceState(history.state, "", location.pathname + (preview ? "#rocketbox" : ""));
     if (to.room && to.pass) joinRoom(to.room, to.pass);
     setArrive(to); setWalk("pick");
   }, []);
