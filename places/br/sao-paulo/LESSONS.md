@@ -7,6 +7,8 @@ Use a recent OpenStreetMap extract of São Paulo state with complete ways around
 ```sh
 npm run new -- "São Paulo, Brazil" --at="-23.5615,-46.66" --reach 6800 --most 23800 --extract sp.osm.pbf --near="-23.5464,-46.6388" --mid="-23.558,-46.641"
 node site/scripts/art/sao-paulo-rails.mjs sp.osm.pbf --grade
+node site/scripts/art/sao-paulo/ponte-estaiada.mjs
+node site/scripts/art/sao-paulo/viadutos.mjs
 npm run ready -- br/sao-paulo
 ```
 
@@ -25,3 +27,9 @@ Keep [the city settings](../../../packages/opencities/src/builder/cities/br-sao-
 Use `--grade` once on a fresh scene. It levels the rail bed, clears trees and bridge supports from the running lines and lifts the crossings. For timetable or train changes, rerun the same command without `--grade` to write only `rails.json`.
 
 Keep the tracks separate around the island platforms. Check the stops against the station roofs, since some station nodes mark an entrance. After changing the extract, check that the cycle bridge at Vila Olímpia and the transfer at Pinheiros still cross above the rails. The script recognizes those two paths by their endpoints.
+
+## Keep the three crossings aligned
+
+Rebuild the bridges in the order shown above, once on a fresh scene. The two curved decks at the [Ponte Estaiada](../../../site/scripts/art/sao-paulo/ponte-estaiada.json) share a single X. A straight road between two towers would lose the crossing. Use the two existing road widths (10.1 m on the map, including edges) when placing the 144 cable ends. The real decks are 16 m wide. The tower is 138 m tall. Cable positions, deck grades and colors are estimates.
+
+At Viaduto do Chá, check the two piers and the opening above the valley. Use only simple beams and the mapped road. At [Santa Ifigênia](../../../site/scripts/art/sao-paulo/santa-ifigenia.mjs), check both ends of the pedestrian deck and the three arches. The iron bridge dates from 1913. [Giulio Micheli](https://arquitalianasaopaulo.iau.usp.br/profissionais/giulio-micheli/) died in 1919. After changing the extract, check the endpoints against the [approaches](../../../site/scripts/art/sao-paulo/viadutos.mjs) before rebuilding.

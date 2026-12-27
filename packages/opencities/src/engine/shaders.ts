@@ -292,14 +292,26 @@ const sand = /* glsl */ `
   vec3 sandy(vec3 color, vec3 real) { return color * clamp(0.62 + 0.6 * dot(real, vec3(0.3, 0.5, 0.2)), 0.7, 1.04); }
 `;
 
+/** Rain on the ground as seen from farther off: everything a little darker, and streets most, with the sky on them when they are seen from low down. A steep one sheds the water, so it shines less. */
+const rained = /* glsl */ `
+  vec3 rained(vec3 c, float street, float up, vec3 at, float far) {
+    float rain = uStorm * (1.0 - uSnow);
+    if (rain < 0.01) return c;
+    float low = 1.0 - clamp(normalize(cameraPosition - at).y, 0.0, 1.0);
+    c *= 1.0 - rain * mix(0.2, 0.34, street);
+    return mix(c, uHorizon * 0.8, rain * street * 0.6 * low * low * low * low * low * smoothstep(0.985, 1.0, up));
+  }
+`;
+
 export const flatFragment = /* glsl */ `
   ${fog}
   ${water}
   ${photo}
   #ifdef LEVEL
   ${sunlight}
-  uniform float uStorm;
   #endif
+  uniform float uStorm;
+  ${rained}
   uniform vec3 uColor; uniform float uWater; uniform float uLamp; uniform float uTime;
   varying vec3 vPos; varying float vDist;
   #ifdef SHORE
@@ -345,6 +357,7 @@ export const flatFragment = /* glsl */ `
       c = mix(c, vec3(0.13, 0.16, 0.24), uDark * (1.0 - uStorm * 0.8) * (1.0 - reached(vPos, vec3(0.0, 1.0, 0.0))));
       #endif
       c *= uGround;
+      c = rained(c, uLamp, 1.0, vPos, vDist);
       c += uLamp * uNight * vec3(0.30, 0.17, 0.07);
     } else {
       // Broad, faint variation, so open ground doesn't look like one sheet of paper.
@@ -380,6 +393,7 @@ export const terrainFragment = /* glsl */ `
   uniform vec4 uPit[PITS], uPitBox[PIT_BOXES]; uniform int uPitEnd[PIT_BOXES];
   #endif
   uniform sampler2D uPaint; uniform vec3 uWaterColor; uniform vec3 uRoadColor; uniform float uHalf; uniform float uStorm;
+  ${rained}
   varying vec3 vPos; varying vec3 vNormal2; varying float vDist;
   #ifdef ROCK
   uniform vec3 uRock;
@@ -514,9 +528,10 @@ export const terrainFragment = /* glsl */ `
     float facing = dot(n, uSun) / uSun.y;
     c *= mix(1.0, clamp(facing, 0.45, 1.4), 0.55 * (1.0 - uStorm * 0.6));
     c = mix(c, vec3(0.13, 0.16, 0.24), uDark * (1.0 - uStorm * 0.8) * (1.0 - reached(vPos, n))) * uGround;
-    c = mix(mirrored(c, vPos, vDist), c, dry);
+    float street = 1.0 - smoothstep(0.015, 0.05, distance(plain.rgb, uRoadColor));
+    c = mix(mirrored(c, vPos, vDist), rained(c, street, n.y, vPos, vDist), dry);
     #ifndef COUNTRY
-    c += (1.0 - smoothstep(0.015, 0.05, distance(plain.rgb, uRoadColor))) * uNight * vec3(0.30, 0.17, 0.07);
+    c += street * uNight * vec3(0.30, 0.17, 0.07);
     #endif
     gl_FragColor = vec4(haze(c, vDist), 1.0);
   }
@@ -770,11 +785,119 @@ export const shadowFragment = /* glsl */ `
 `;
 
 /** Streets around a person. `aRoad` is how far across, how far from the nearest crossing, half the road's width, and how far along. */
+/**
+ * Rain on a street up close. A damp film darkens it everywhere. Water stands only where the ground is level or sunken, and mirrors the sky, the buildings around and, after dark, the street lamps. On a slope it runs down in threads and mirrors little.
+ * Which ground holds water, and the rings of the drops, are adapted from Jetpack City, scene/ground.ts. Copyright (c) 2026 dannomayernotabot, MIT (see DATA-LICENSE.md).
+ */
+const wet = /* glsl */ `
+  uniform sampler2D uRoofs; uniform vec3 uRoofsAt; uniform float uTime;
+  varying vec3 vLie; varying vec3 vWay;
+  /** The sky while it rains, in the same colors as skyFragment. */
+  vec3 clouds(float up) { return mix(mix(uHorizon, uHorizon * 0.88, smoothstep(-0.01, 0.12, up)), uHorizon * 0.68, smoothstep(0.08, 0.4, up)); }
+  float roofAt(vec2 p) { return texture2D(uRoofs, (p - uRoofsAt.xy) / (2.0 * uRoofsAt.z) + 0.5).r; }
+  /** What still water mirrors: the sky, and the real outlines of the buildings around, with made-up windows. r is where the light comes from. */
+  vec3 around(vec3 at, vec3 r) {
+    vec3 c = clouds(r.y);
+    vec2 way = r.xz / max(length(r.xz), 0.001);
+    float climb = max(r.y, 0.0) / max(length(r.xz), 0.001), far = 3.0, before = 0.0;
+    // Follows the light until it meets a building.
+    for (int i = 0; i < 10; i++) {
+      if (roofAt(at.xz + way * far) > at.y + climb * far) {
+        // Finds the wall more exactly, or its windows would lean.
+        for (int k = 0; k < 7; k++) { float mid = (before + far) * 0.5; if (roofAt(at.xz + way * mid) > at.y + climb * mid) far = mid; else before = mid; }
+        // Most walls run along the street or across it.
+        vec2 street = vWay.z > 0.0 ? vWay.xy : vec2(1.0, 0.0), wide = vec2(-street.y, street.x);
+        float up = climb * far, side = dot(at.xz + way * far, abs(dot(way, wide)) > 0.3 ? street : wide);
+        // Shop windows are wider than the ones above them.
+        vec2 pane = up < 4.0 ? vec2(side / 5.2, up / 4.0) : vec2(side / 2.6, up / 3.3), in_ = abs(fract(pane) - 0.5) * (up < 4.0 ? vec2(0.62, 0.85) : vec2(1.0));
+        float glass = (1.0 - smoothstep(0.2, 0.34, in_.x)) * (1.0 - smoothstep(0.24, 0.38, in_.y)) * (1.0 - smoothstep(35.0, 90.0, far));
+        vec3 lit = up < 4.0 ? vec3(1.0, 0.80, 0.56) : step(0.55, hash(floor(pane) + 7.0)) * vec3(1.0, 0.72, 0.42);
+        // By day the air and the water take the color out of a wall, more so higher up and farther away.
+        vec3 wall = mix(vec3(0.45, 0.46, 0.48), vec3(0.26, 0.29, 0.33), glass * 0.8) * uShade * 0.8;
+        return mix(wall, c, (1.0 - uNight) * (0.22 + 0.4 * smoothstep(0.0, 1.8, climb) + 0.25 * smoothstep(20.0, 120.0, far))) + uNight * glass * lit;
+      }
+      before = far;
+      far *= 1.5;
+    }
+    return c;
+  }
+  /** What damp asphalt mirrors: only a blur of the sky, and of a row of houses along the street. */
+  vec3 blurred(vec3 r) {
+    float climb = max(r.y, 0.0) / max(length(r.xz), 0.001), side = abs(r.x * vWay.y - r.z * vWay.x) / max(length(r.xz), 0.001);
+    float house = vWay.z > 0.0 ? 1.0 - smoothstep(0.2, 1.6, climb / max(side, 0.08)) : 0.0;
+    return mix(clouds(r.y), vec3(0.42, 0.40, 0.385) * uShade * 0.8 + uNight * vec3(1.0, 0.76, 0.48) * (0.10 + 0.40 * exp(-climb * 4.0)), house * 0.8);
+  }
+  /** Street lamps in the water: long streaks toward whoever looks, longest where the surface is rough. They stand where build.ts puts them. */
+  vec3 lamplight(float across, float along, float half_, vec3 r, float still) {
+    vec2 to = vec2(r.x * vWay.x + r.z * vWay.y, r.x * vWay.y - r.z * vWay.x);
+    to /= max(length(to), 0.001);
+    float apart = half_ >= 5.5 ? 26.0 : 38.0, first = floor((along - 20.0) / apart) + (to.x > 0.0 ? 1.0 : 0.0), climb = r.y / max(length(r.xz), 0.001), sum = 0.0;
+    for (int i = 0; i < 4; i++) {
+      float n = first + float(i) * (to.x > 0.0 ? 1.0 : -1.0), stands = 20.0 + n * apart;
+      if (n < 0.0 || stands > vWay.z) continue;
+      vec2 lamp = vec2(stands - along, (mod(n, 2.0) < 0.5 ? half_ : -half_) - across);
+      float away = dot(lamp, to);
+      if (away < 0.5) continue;
+      float beside = (lamp.x * to.y - lamp.y * to.x) / (0.16 + away * mix(0.045, 0.02, still)), rise = (climb - 8.0 / away) / mix(0.55, 0.22, still);
+      sum += exp(-beside * beside - rise * rise) / (1.0 + away * 0.012);
+    }
+    return vec3(1.0, 0.66, 0.32) * sum;
+  }
+  /** x: how damp it is, y: how much water stands there, z: how much runs down. */
+  vec3 rainOn(float across, float along, float half_, float rain) {
+    float slope = length(vLie.xy), level = 1.0 - smoothstep(0.018, 0.045, slope);
+    // The top of a rise is level too, but nothing gathers there.
+    level *= smoothstep(-0.12, 0.0, vLie.z);
+    float dips = soft(vPos.xz * 0.17 + 60.0) * 0.72 + soft(vPos.xz * 0.61 + 4.0) * 0.2 + soft(vPos.xz * 2.3) * 0.08;
+    // The middle of a street is a little higher than its edges.
+    if (uWalk < 0.5) dips += 0.12 * smoothstep(half_ * 0.45, half_, abs(across));
+    else dips -= 0.06;
+    dips += 0.25 * smoothstep(0.02, 0.2, vLie.z);
+    float stands = level * smoothstep(0.58, 0.64, dips - 0.3 * (1.0 - rain));
+    return vec3(rain, stands * rain, smoothstep(0.02, 0.07, slope) * rain);
+  }
+  /** Rings where drops fall. */
+  vec2 rings(vec2 at) {
+    vec2 sum = vec2(0.0);
+    for (int i = 0; i < 2; i++) {
+      vec2 p = at * (i == 0 ? 2.1 : 3.3) + float(i) * 0.37, cell = floor(p), d = fract(p) - 0.5;
+      float own = hash(cell), clock = uTime * 1.4 + own * 9.0, t = fract(clock);
+      d += (vec2(hash(cell + floor(clock)), hash(cell - floor(clock) + 5.0)) - 0.5) * 0.5;
+      float far = length(d) - t * 0.42;
+      sum += normalize(d + 0.001) * sin(far * 60.0) * exp(-far * far * 700.0) * (1.0 - t);
+    }
+    return sum;
+  }
+  vec3 mirror(vec3 c, vec3 rain, float across, float along, float half_) {
+    vec3 eye = normalize(cameraPosition - vPos), n = normalize(vec3(-vLie.x, 1.0, -vLie.y));
+    float near = 1.0 - smoothstep(8.0, 26.0, vDist), damp = rain.x * (1.0 - rain.y);
+    n.xz += rings(vPos.xz) * 0.055 * rain.y * near;
+    // Falling rain never leaves a puddle quite still, so the edges of what it mirrors waver.
+    n.xz += (vec2(soft(vPos.xz * 3.1 + uTime * 0.7), soft(vPos.xz * 3.1 + 30.0 - uTime * 0.6)) - 0.5) * 0.035 * rain.y * near;
+    // Water runs down along the street, and changes sides at the top of a hill, where there is none of it.
+    float fall = dot(vLie.xy, vec2(vWay.x, vWay.y)), bend = across + 0.5 * soft(vec2(along * 0.25, 3.0)), thread = soft(vec2(bend * 5.0, along * 0.1 + sign(fall) * uTime * 0.45)) * 0.65 + soft(vec2(bend * 11.0, along * 0.3 + sign(fall) * uTime * 0.9)) * 0.35;
+    float runs = rain.z * smoothstep(0.02, 0.06, abs(fall)) * smoothstep(0.52, 0.72, thread) * (1.0 - smoothstep(14.0, 45.0, vDist));
+    // Asphalt keeps its grain under a thin film, so that mirrors softly.
+    n.xz += (vec2(soft(vPos.xz * 6.0), soft(vPos.xz * 6.0 + 40.0)) - 0.5) * 0.07 * damp * (1.0 - smoothstep(6.0, 22.0, vDist));
+    n = normalize(n);
+    float bare = 1.0 - clamp(dot(eye, n), 0.0, 1.0), much = 0.03 + 0.97 * bare * bare * bare * bare;
+    float shine = much * mix((0.28 + 0.2 * uNight) * damp + 0.35 * runs, 0.95, rain.y);
+    if (shine < 0.004) return c;
+    vec3 r = reflect(-eye, n);
+    r.y = abs(r.y);
+    vec3 seen = blurred(r);
+    if (rain.y > 0.01) seen = mix(seen, around(vPos, r), rain.y);
+    c = mix(c, seen, shine);
+    if (uNight > 0.05 && vWay.z > 0.0) c += uNight * lamplight(across, along, half_, r, rain.y) * mix(0.45 * damp + 0.2 * runs, 1.0, rain.y) * (0.12 + 0.88 * much);
+    return c;
+  }
+`;
+
 export const streetVertex = /* glsl */ `
-  attribute vec4 aRoad;
-  varying vec4 vRoad; varying vec3 vPos; varying float vDist;
+  attribute vec4 aRoad; attribute vec3 aLie; attribute vec3 aWay;
+  varying vec4 vRoad; varying vec3 vPos; varying float vDist; varying vec3 vLie; varying vec3 vWay;
   void main() {
-    vRoad = aRoad; vPos = position;
+    vRoad = aRoad; vLie = aLie; vWay = aWay; vPos = position;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vDist = -mv.z;
     gl_Position = projectionMatrix * mv;
@@ -788,6 +911,7 @@ export const streetFragment = /* glsl */ `
   varying vec4 vRoad; varying vec3 vPos; varying float vDist;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
+  ${wet}
   // 1 between a and b, with edges one pixel soft.
   float within(float x, float a, float b) { float w = max(fwidth(x), 0.001); return smoothstep(a - w, a + w, x) * (1.0 - smoothstep(b - w, b + w, x)); }
   float stroke(vec2 p, vec2 a, vec2 b) {
@@ -843,12 +967,16 @@ export const streetFragment = /* glsl */ `
       c = mix(c, vec3(0.80, 0.80, 0.77), line * worn * 0.85);
     }
     c = mix(c, vec3(0.90, 0.92, 0.95), uSnow * (uWalk > 0.5 ? 0.85 : 0.55));
-    c *= 1.0 - 0.18 * uStorm * (1.0 - uSnow);
+    float rain = uStorm * (1.0 - uSnow);
+    vec3 water = rain > 0.01 ? rainOn(across, along, half_, rain) : vec3(0.0);
+    // What soaks up water turns darker.
+    c *= mix(1.0, uWalk > 0.5 ? 0.66 : 0.58, water.x) * mix(1.0, 0.8, water.y);
     #ifdef HILLS
     c = mix(c, c * vec3(0.62, 0.64, 0.69), (1.0 - uStorm * 0.8) * (1.0 - reached(vPos, vec3(0.0, 1.0, 0.0))) * smoothstep(0.0, 0.3, uDark));
     #endif
     // Lamplight pools on the street after dark.
     c = c * uGround + c * uNight * vec3(0.62, 0.42, 0.22) * (0.6 + 0.4 * cos(along * 0.2417));
+    if (rain > 0.01) c = mirror(c, water, across, along, half_);
     gl_FragColor = vec4(haze(c, vDist), 1.0 - smoothstep(210.0, 270.0, vDist));
   }
 `;

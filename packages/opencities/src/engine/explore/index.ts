@@ -534,7 +534,7 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
         poseAvatar(0);
       }
       if (dt > 0) swift += (Math.min(1000, Math.hypot(at.x - wasX, at.z - wasZ) / dt) - swift) * Math.min(1, dt * 4);
-      streets.follow(at.x, at.z);
+      streets.follow(at.x, at.z, contact);
       posts.follow(at.x, at.z, dt);
       shops?.follow(renderer, at.x, at.z, street ? contact : undefined);
       lens = camera;

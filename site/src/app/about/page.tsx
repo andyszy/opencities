@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { Builders } from "@/components/builders";
 import { Footer, Header } from "@/components/header";
 import { Part, Point } from "@/components/part";
 import { T } from "@/components/text";
-import { PEOPLE, REPO } from "@/lib/brand";
+import { REPO } from "@/lib/brand";
 import { LIVE } from "@/lib/live";
 
 export const metadata: Metadata = { title: "About" };
@@ -51,9 +52,7 @@ export default function About() {
           <Part icon="shield" tone="blue" title="about.review">
             <p><T k="about.review.text" /></p>
           </Part>
-          <Part wide icon="linkedin" tone="gold" title="about.feedback">
-            <p><T k="about.feedback.text" {...PEOPLE} /></p>
-          </Part>
+          <Builders />
           <Part wide icon="license" tone="green" title="about.licenses">
             <p className="max-w-3xl"><T k="about.licenses.text" links={{ a: `${REPO}/blob/main/DATA-LICENSE.md` }} /></p>
           </Part>

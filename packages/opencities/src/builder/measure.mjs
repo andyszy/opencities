@@ -160,7 +160,7 @@ export async function measure(folder, say = console.log) {
     sorted &&= next.sorted || marksTrees(next.s);
   }
   const years = [...new Set(used.map((s) => s.year))].sort((a, b) => b - a).join(" and "), laser = used.length > 1 ? `${years} laser scans` : `${years} laser scan`;
-  if (!sorted) say("This scan doesn't mark roofs or plants, so roofs are the highest points inside each outline, and the trees stay as they were.");
+  if (!sorted) say("This scan doesn't mark roofs or plants, so roofs are the highest points inside each outline, and trees are whatever tall the aerial photo shows as green.");
   if (!scene.hills) throw new Error(`${place.name} is flat, and measuring flat places isn't ready yet.`);
   const low = countFromSea(scene), { hills, at, under } = groundOf(scan, scene.hills);
   scene.hills = hills;
@@ -293,12 +293,20 @@ export async function measure(folder, say = console.log) {
   counts.bridges = liftDecks(scan, scene.decks ?? [], at);
   // Supports move with the road they hold up.
   if (scene.posts) { const up = heightsOf(scene.decks); for (const q of scene.posts) q[2] = Math.round((up(q[0] / 2, q[1] / 2, q[2] / 2) ?? q[2] / 2) * 20) / 10; }
-  const trees = sorted ? treesOf(scan, label, drawn, at, scene, spans) : readFileSync(join(folder, "trees.bin"));
+  let planted = sorted;
+  if (!sorted) {
+    // Loaded here, because the photos' file reads some that need this one.
+    const { canopyFor, leaves } = await import("./canopy.mjs");
+    const green = place.id.startsWith("us/") ? await canopyFor(center, half, [[-half * 2, -half * 2, half * 2, half * 2]], { find: leaves }).catch((e) => (say(`The trees stay as they were, because the infrared photo couldn't be read: ${e.message}`), null)) : null;
+    if (green) { const marked = scan.plant; scan.plant = greenOf(roofsOf(scan), (k) => label[k] || drawn[k], n, half, green); if (used.length > 1) marked.forEach((v, k) => { if (v !== EMPTY) scan.plant[k] = v; }); planted = true; }
+  }
+  // A map that may draw more buildings may draw more trees too.
+  const trees = planted ? treesOf(scan, label, drawn, at, scene, spans, place.most > 26000 ? 90000 : 45000) : readFileSync(join(folder, "trees.bin"));
   return { place, scene, trees, counts, newer, scanned: found, city, homes, pairsSeen, save: () => {
     place.measured = new Date().toISOString().slice(0, 10);
     place.heights = `Measured by the ${laser}${city ? " and the city's own roof records" : ""} where possible, otherwise from OpenStreetMap or estimated`;
     Object.assign(place.counts, { measured: counts.city + counts.scan + counts.sections, sections: scene.parts.length, trees: trees.length / 6, notMeasured: counts.kept });
-    place.sources = [...place.sources, { ...found.source, used: `${sorted ? "Building heights, ground heights and trees" : "Building heights and ground heights"} from the ${laser}` }, ...(city ? [city.source] : [])];
+    place.sources = [...place.sources, { ...found.source, used: `${planted ? "Building heights, ground heights and trees" : "Building heights and ground heights"} from the ${laser}` }, ...(city ? [city.source] : [])];
     writeFileSync(join(folder, "place.json"), JSON.stringify(place, null, 2) + "\n");
     writeFileSync(join(folder, "scene.json"), JSON.stringify(scene));
     writeFileSync(join(folder, "trees.bin"), trees);
@@ -314,6 +322,18 @@ export function liftDecks(scan, decks, at) {
     // Signs, lamps and trucks stand above the road.
     return seen.length > 5 ? ranked(seen.sort((a, b) => a - b), 0.35) : null;
   });
+}
+
+/** The plants in a scan that doesn't name them: whatever isn't ground or a building, where the photo is green. A roof reaches a little past its outline, so the first two meters around one don't count. */
+export function greenOf(other, built, n, half, green) {
+  const out = new Int16Array(n * n).fill(EMPTY);
+  for (let r = 3; r + 3 < n; r++) for (let c = 3; c + 3 < n; c++) {
+    const k = r * n + c;
+    if (other[k] === EMPTY || built(k) || !green([(c + 0.5 - half) * 2, (half - r - 0.5) * 2])) continue;
+    if ([1, 2, n, 2 * n, n + 1, n - 1].some((d) => built(k - d) || built(k + d))) continue;
+    out[k] = other[k];
+  }
+  return out;
 }
 
 /** One tree at each local top of the plants in the scan, thinning out far from the center, where the photo already shows them. */

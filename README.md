@@ -124,3 +124,5 @@ Every city and park uses the same viewer, so these rules apply to all of them:
 ## Licenses
 
 The code is [MIT](LICENSE). The city data is mostly [ODbL](DATA-LICENSE.md): credit OpenStreetMap and OpenCities, and share improvements to the data under the same license. Keep the credit line that the viewer shows. [ATTRIBUTION.md](ATTRIBUTION.md) explains how to credit OpenCities.
+
+Don't reuse the portraits of the core builders in `site/public/brand/builders`. They belong to the people in them and aren't covered by this repository's licenses.
