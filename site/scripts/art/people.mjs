@@ -69,8 +69,10 @@ for (const person of people) {
   }
   const col = cast.length % 4, row = Math.floor(cast.length / 4);
   // Alpha cuts out loose hair in the right third. Elsewhere it is a dye mask, so those parts stay solid.
-  const read4 = async (image) => image.resize(side, side, { fit: "fill" }).raw().toBuffer();
-  const color = await read4(sharp(file(`${person.id}.webp`)).removeAlpha()), alpha = await read4(sharp(file(`${person.id}.webp`)).extractChannel(3));
+  // Split them before resizing: sharp blackens whatever alpha hides, which would lose the hands and shoes.
+  const { data, info } = await sharp(file(`${person.id}.webp`)).raw().toBuffer({ resolveWithObject: true });
+  const channels = (image) => sharp(image, { raw: { width: info.width, height: info.height, channels: image.length / info.width / info.height } }).resize(side, side, { fit: "fill" }).raw().toBuffer();
+  const color = await channels(data.filter((_, i) => i % 4 < 3)), alpha = await sharp(file(`${person.id}.webp`)).extractChannel(3).resize(side, side, { fit: "fill" }).raw().toBuffer();
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
     const from = y * side + x, to = ((row * side + y) * 4 * side + col * side + x) * 4;
     color.copy(picture, to, from * 3, from * 3 + 3);
