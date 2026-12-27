@@ -89,7 +89,8 @@ const UNCUT = /* glsl */ `
 `;
 
 /** Draws the cities next to this one in the same picture, so a map has no end where another one begins. Each spot is drawn by one city only. */
-export function besides({ place, low, renderer, base, get, rest, gone, eye, wake, credit }: {
+export function besides({ place, low, renderer, base, get, rest, gone, eye, wake, credit, sky }: {
+  sky: City["pictures"]["uniforms"];
   place: Place & { beside: Neighbor[] };
   /** How high the lowest ground is above the sea. */
   low: number;
@@ -182,6 +183,7 @@ export function besides({ place, low, renderer, base, get, rest, gone, eye, wake
     if (quit()) { coming.stop(); return city.dispose(); }
     shown = true;
     const slot = Array.from({ length: MOST }, (_, s) => s).find((s) => !open.some((o) => o?.slot === s)) ?? 0, own = { value: new THREE.Vector4(Number(slot === 0), Number(slot === 1), Number(slot === 2), 0) };
+    Object.assign(city.sky.material.uniforms, sky);
     teach(city.scene, own);
     // The programs are ready before the first picture that needs them.
     await renderer.compileAsync(city.scene, new THREE.PerspectiveCamera()).catch(() => {});

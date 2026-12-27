@@ -1,4 +1,5 @@
 import { PHOTO_ATLAS_GRID, PHOTO_PAD, PHOTO_SIZE } from "./scenery-format.mjs";
+import { dome } from "./sky.ts";
 
 /** Late afternoon light, shared by every city. */
 export const LIGHT = { sky: "#4a80b4", mid: "#9dbfd6", horizon: "#ecdcc6", storm: "#a3abb4", water: "#3d6278", sand: "#e0d3b5" };
@@ -548,21 +549,31 @@ export const skyVertex = /* glsl */ `
 
 export const skyFragment = /* glsl */ `
   ${day}
+  ${dome}
   uniform vec3 uSky; uniform vec3 uMid; uniform vec3 uHorizon; uniform float uStorm;
   varying vec3 vDir;
   void main() {
-    float up = vDir.y;
+    vec3 d = normalize(vDir);
+    float up = d.y;
     vec3 c = mix(uHorizon, mix(uMid, uHorizon * 0.88, uStorm), smoothstep(-0.01, 0.12, up));
     c = mix(c, mix(uSky, uHorizon * 0.68, uStorm), smoothstep(0.08, 0.4, up));
-    float sun = max(dot(vDir, uDisc), 0.0);
+    vec3 gradient = c;
+    float sun = clamp(dot(d, uDisc), 0.0, 1.0);
     c += uGlare * (pow(sun, 60.0) * 0.35 + pow(sun, 6.0) * 0.12) * (1.0 - uStorm);
     // The moon, and stars that thin out toward the city's glow.
     float dusk = smoothstep(0.6, 1.0, uNight) * (1.0 - uStorm);
+    vec3 stars = vec3(0.0);
     if (dusk > 0.0) {
       vec3 at = vDir * 170.0, cell = floor(at);
       float star = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-      c += vec3(0.85, 0.9, 1.0) * step(0.9965, star) * (star - 0.9965) * 285.0 * (1.0 - smoothstep(0.1, 0.45, length(fract(at) - 0.5))) * smoothstep(0.05, 0.4, up) * dusk;
+      stars = vec3(0.85, 0.9, 1.0) * step(0.9965, star) * (star - 0.9965) * 285.0 * (1.0 - smoothstep(0.1, 0.45, length(fract(at) - 0.5))) * smoothstep(0.05, 0.4, up) * dusk;
+      c += stars;
       c = mix(c, vec3(0.93, 0.94, 0.90), smoothstep(0.99972, 0.9998, sun) * dusk);
+    }
+    float drawn = uDrawn * (1. - uStorm);
+    if (drawn > 0.) {
+      vec3 air = mix(gradient, drawnSky(d, gradient, stars, sun, dusk), smoothstep(.0, .055, up));
+      c = mix(c, air, drawn);
     }
     // A little noise hides the bands a slow gradient would show.
     c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 160.0;

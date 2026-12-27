@@ -321,6 +321,8 @@ What we have learned so far about building cities, towns and national parks, and
 
 - **All light comes from one set of values.** `engine/light.ts` holds the colors and sun position for each time, and every shader reads them. Don't write a sun direction or light color into a shader.
 - **The sun's light never sits very low.** Shadows get longer without limit as it drops, so sunrise and sunset light comes from higher than the sun you see.
+- **Draw the sky from `disc`, not `sun`.** The first frame and devices without half-float color targets use the gradient. Fade the drawn air into that same horizon so it meets the haze, and apply the film curve only to the dome, never the whole city. The picture's alpha is how much sunlight or starlight gets through.
+- **Count sky textures separately.** `speed` counts shapes, not the two RGBA16F pictures. At 2048 by 512 they take 16 MiB together (4 MiB at 1024 by 256). Check frame time during the redraw, not just during the 40 seconds of rest. With reduced motion, draw one complete picture when ready and when the hour changes: there may be no next frame.
 - **See-through layers draw after solid ones, whatever their order number.** A glow on the ground needs the depth test, or it paints over whatever stands on it.
 - **Which windows, lamps and crowns are lit is made up.** They aren't records of the real buildings.
 
@@ -491,6 +493,7 @@ Watch the drive from behind the car as well. The scenery can change hands before
   - **Every name opens a page.** `npm run sights` matches each peak and waterfall named on the map to its OpenStreetMap node, then to Wikidata. A sight without a `wikidata` tag still gets a page, with less to say, so adding the tag on OpenStreetMap helps everyone. The view turns to the side where the ground falls away, because a summit often stands far behind its famous wall, as El Capitan's does.
   - **Trees** stand nearest the roads and lowest in the valley first, because a park has more than can be drawn. They are conifers when the style says `conifers`.
   - **A wide map needs to know where people look from.** On Mount Fuji's map, the summit and the lake viewpoints are 17 km apart, with forest in the middle. `--near` and `--mid` put the sharper photos on the sights, and `photoSpots` in `place.json` keeps them for the next rebuild. Streamed photos (`scenery`) still expect centered ones, so don't combine the two yet. Buildings and trees are then fullest around those spots, the opening view and the walking start.
+  - **A forest on the map can have holes.** Khao Yai is one huge wood with its meadows cut out as `inner` rings. Trees filled them until `clearings` in `builder/scene.mjs` kept those spots open, on maps with `photoSpots`.
   - **Clear air:** haze hides everything past about 14 km. `clear` in a style moves it further out, so Fuji can be seen from the lake.
   - **Photos pieced together from many years look like a quilt.** Around Fuji, neighboring pieces of Japan's aerial photo come from different seasons, and one has clouds. `builder/japan.mjs` takes the color from one clear day of the Sentinel-2 satellite, and only the fine detail from the aerial photo. The snow on the summit is what lay there on May 17, 2023.
   - **Summits come out low.** The open terrain tiles cut off sharp tops, so `raisePeaks` lifts each one to the height the map gives.

@@ -51,7 +51,8 @@ The order matters: when two of them pull against each other, the higher one wins
 **Does it stay within every limit, and do the other cities too?** It doesn't have to be as fast as possible. If not, make it lighter first.
 
 - [ ] The speed in the report is within every [speed limit](../README.md#keep-every-place-fast)
-- [ ] If a run is over a limit, run it again when the computer is less busy, three runs at most, and without London
+- [ ] Any speed test is two runs before and two after, on a computer that isn't busy. A new city has no before, so it gets two runs. If one is over a limit, say so in the report instead of measuring again
+- [ ] A normal city needs no speed test of your own when it changes nothing shared and the contributor's numbers, for the newest map, are about three quarters of each limit or less. A change to the whole site always gets one
 - [ ] The place is within the size limits, which `npm run check` measures
 
 ### 4. True to the real place
@@ -152,7 +153,7 @@ Decide which kind it is before you start, because each has its own review.
 | Kind | What it changes | How it is reviewed |
 | --- | --- | --- |
 | **A building** | One building, landmark model or business in a place that is already live, with no effect on anything else | The fast lane below. No speed test, no live check and two pictures. Several are reviewed and merged together. A cloud session can do it |
-| **A city** | A new place, or a large change to one | Every check under the six principles. One pull request in one session at a time. A cloud session can do it |
+| **A city** | A new place, or a large change to one | Every check under the six principles. Up to 5 places from one contributor [go together](#up-to-5-places-together). A cloud session can do it |
 | **The whole site** | Code, or anything else that other places can feel | Every check under the six principles, on your own computer. Merge it when the recommendation is very clear, as "What you can decide yourself" says. Never review or merge it in a cloud session |
 
 When in doubt, take the slower kind.
@@ -185,7 +186,18 @@ When it is good, `npm run finish -- 31` does the rest. It merges the newest `mai
 - `--trailer "Key: value"` adds a line to the end of the merge's message
 - If it stops halfway, solve what it says and run it again. It goes on from where it was
 
-It works for one full review at a time. Several pull requests that only change buildings are merged by hand, as below.
+It works for one full review at a time. Groups of places, and several pull requests that only change buildings, are merged by hand, as below.
+
+## Up to 5 places together
+
+Review up to 5 places from one contributor together, and put them live at once. A change to a function that other places use goes alone.
+
+1. **Read every one first:** its description, comments, code, licenses, and anything private. If one has a problem, leave it out, ask the contributor, and go on with the rest
+2. **Make one worktree from the newest `main`.** Merge the newest commit of each pull request into it, one merge each, as in the fast lane below: `git merge --no-ff COMMIT -m "Merge pull request #56 from USERNAME/BRANCH" -m "TITLE"`
+3. **Check them all at once:** `npm ci`, `npm run check -- places/us/portland` for each place, then `npm run neighbors`, `npm test` and `npm run typecheck -w site` once. Look for phone numbers and email addresses, because only `npm run review` finds them by itself. Start the site, look at each place's landmarks, and fly its tour
+4. **If one fails,** make the group again without it
+5. **Push them together,** so the site deploys once: `git fetch origin main`, merge it in if it moved and repeat the checks it touches, then `git push origin HEAD:main`, never with force
+6. **Afterwards,** see that the checks on `main` pass and that each place opens on the live site. Then thank everyone with `npm run thank -- 56 59 63`, and remove the worktree
 
 ## The fast lane for buildings
 
@@ -228,7 +240,7 @@ Don't repeat what the command already did:
 | Step | How much |
 | --- | --- |
 | The pictures in the report | Look once at the sheet, and at a single picture only when something on it looks odd. The command flies the tour, so open Chrome only if it fails, or the change touches the tour or the viewer |
-| Speed | Only for a city or the whole site, never for a building. The one run in the report. If it is over a limit, run it again when the computer is less busy, three runs at most, and without London |
+| Speed | Only for a city or the whole site, never for a building. `npm run review` measures once, and a normal city whose own numbers are well within the limits needs no more. Any other speed test is two runs before and two after, as "Speed" above says |
 | Checks before the push | Skip them if they passed on a `main` from the last hour and the newest `main` merges without conflicts. GitHub runs them again on `main` |
 | Names of private people | Act on one you notice: take out the name and address, and list the home's map id under `"private"` in `place.json`, so a rebuild keeps them out. Don't search the files for them. The command finds phone numbers and email addresses |
 
