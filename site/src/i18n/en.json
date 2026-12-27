@@ -120,6 +120,7 @@
   "walk.keys.ride": "W to go, S to brake, A and D to steer, Shift for a boost. It can jump and hover too",
   "walk.touch.ride": "Push the stick up to go, down to brake. It can jump and hover too",
   "walk.moves": "Ways to move",
+  "walk.view": "Change view",
   "walk.jump": "Jump",
   "walk.hover": "Hover",
   "walk.ways": "Get around",

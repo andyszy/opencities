@@ -120,6 +120,7 @@
   "walk.keys.ride": "Gitmek için W, fren için S, dönmek için A ve D, hızlanmak için Shift. Zıplayabilir ve havada süzülebilirsin",
   "walk.touch.ride": "Gitmek için kolu yukarı, fren için aşağı it. Zıplayabilir ve havada süzülebilirsin",
   "walk.moves": "Hareket yolları",
+  "walk.view": "Görünümü değiştir",
   "walk.jump": "Zıpla",
   "walk.hover": "Süzül",
   "walk.ways": "Ulaşım aracı",

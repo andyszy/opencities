@@ -120,6 +120,7 @@
   "walk.keys.ride": "W para andar, S para frear, A e D para virar, Shift para acelerar. Também dá para pular e pairar",
   "walk.touch.ride": "Empurre o controle para cima para andar e para baixo para frear. Também dá para pular e pairar",
   "walk.moves": "Formas de se mover",
+  "walk.view": "Mudar vista",
   "walk.jump": "Pular",
   "walk.hover": "Flutuar",
   "walk.ways": "Como se mover",

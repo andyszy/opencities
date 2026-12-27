@@ -120,6 +120,7 @@
   "walk.keys.ride": "W liikkuu, S jarruttaa, A ja D ohjaavat, Shift kiihdyttää. Voit myös hypätä ja leijua",
   "walk.touch.ride": "Liiku työntämällä ohjainta ylös, jarruta vetämällä alas. Voit myös hypätä ja leijua",
   "walk.moves": "Liikkumistavat",
+  "walk.view": "Vaihda näkymää",
   "walk.jump": "Hyppää",
   "walk.hover": "Leiju",
   "walk.ways": "Kulkutapa",

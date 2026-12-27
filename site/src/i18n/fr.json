@@ -120,6 +120,7 @@
   "walk.keys.ride": "W pour avancer, S pour freiner, A et D pour tourner, Maj pour accélérer. Il peut aussi sauter et planer",
   "walk.touch.ride": "Poussez le manche vers le haut pour avancer, vers le bas pour freiner. Il peut aussi sauter et planer",
   "walk.moves": "Façons de se déplacer",
+  "walk.view": "Changer de vue",
   "walk.jump": "Sauter",
   "walk.hover": "Flotter",
   "walk.ways": "Se déplacer",

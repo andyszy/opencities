@@ -124,6 +124,7 @@
   "walk.keys.ride": "W, aby ruszyć, S, aby hamować, A i D, aby skręcać, Shift, aby przyspieszyć. Można też skakać i unosić się w powietrzu",
   "walk.touch.ride": "Wychyl drążek w górę, aby ruszyć, w dół, aby hamować. Można też skakać i unosić się w powietrzu",
   "walk.moves": "Sposoby poruszania się",
+  "walk.view": "Zmień widok",
   "walk.jump": "Skok",
   "walk.hover": "Unoś się",
   "walk.ways": "Środek transportu",

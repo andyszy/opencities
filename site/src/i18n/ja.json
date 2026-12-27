@@ -120,6 +120,7 @@
   "walk.keys.ride": "W で進み、S でブレーキ、A と D で曲がり、Shift で加速。ジャンプもホバーもできます",
   "walk.touch.ride": "スティックを上に倒すと進み、下でブレーキ。ジャンプもホバーもできます",
   "walk.moves": "移動の方法",
+  "walk.view": "視点を切り替え",
   "walk.jump": "ジャンプ",
   "walk.hover": "ホバー",
   "walk.ways": "移動手段",

@@ -30,6 +30,7 @@ import type { Furniture, streetFurniture } from "./street-furniture.ts";
 import { leavesOf } from "./leaves.ts";
 import { streetsOf } from "./streets.ts";
 import { PACE, type Roam, strideOf } from "./headset.ts";
+import { backOf, EYES, tilted, type View } from "./views.ts";
 
 export type StreetLoading = {
   /** Prepare the whole neighborhood at a snapped destination before moving there. */
@@ -52,7 +53,7 @@ export type Doing = { driving: boolean; hovering: boolean; /** Well above the gr
 /** Everything about someone on the move, so another map can take over in the middle of a step. */
 export type Passing = { x: number; y: number; z: number; held: string[]; way: Way; coat: PaintName; /** Which raised road they are on, counted from the lowest, and how many are there. */ deck: { level: number; of: number } | null } & Record<"yaw" | "pitch" | "turn" | "away" | "rising" | "above" | "close" | "jumps" | "from" | "speed" | "sideways" | "forward" | "pace" | "onward" | "ahead", number> & Record<"air" | "soaring" | "high" | "diving" | "pack", boolean>;
 
-/** Someone in the city, on foot or on something to ride, seen from behind. */
+/** Someone in the city, on foot or on something to ride, seen from behind or through their own eyes. */
 export async function explorer({ signs, furniture, tunnels = [], pits, city, renderer, solids, decks, floors, deckPaths, green, roads, reach, highest, shops: file, id, roadFacts, spot, left, street, cancelled = () => false }: Setting, folder: string, name: string, start: Start) {
   const motorDecks = deckPaths ? decks.filter((_, i) => !deckPaths[i] || deckPaths[i] === "lanes") : decks;
   let walk: number[][] | undefined;
@@ -78,6 +79,8 @@ export async function explorer({ signs, furniture, tunnels = [], pits, city, ren
   let roam: Roam | null = null;
   /** Whose ride this person is on, and in which seat, while someone else takes them along. */
   let aboard: { id: string; seat: number } | null = null;
+  /** How they are seen. */
+  let view: View = "behind";
   /** The light on everybody, what this person says, and the other people here, once there are any. */
   const lamp = lampOf(city.light), bubble = bubbleOf(), label = labelOf(), head = new THREE.Vector3();
   let others: ReturnType<typeof othersOf> | null = null;
@@ -425,6 +428,7 @@ export async function explorer({ signs, furniture, tunnels = [], pits, city, ren
     embody(asks: Roam | null) {
       if (roam === asks) return;
       finish(false);
+      view = "behind";
       held.clear();
       sideways = forward = pace = onward = rising = 0; diving = false;
       if (asks) { asked++; mount(false); now = "walk"; carry = false; avatar.hover(false, false, 0, 0, 0); }
@@ -453,7 +457,15 @@ export async function explorer({ signs, furniture, tunnels = [], pits, city, ren
     },
     /** Puts someone with a headset down where they pointed. */
     land(spot: Landing) { if (!ready()) return; at.set(spot.x, spot.y, spot.z); pack = air = soaring = high = false; rising = 0; say(); },
-    look(dx: number, dy: number) { alone = HAND; yaw -= dx * 0.005; pitch = Math.max(-0.5, Math.min(1.2, pitch + dy * 0.004)); },
+    look(dx: number, dy: number) { alone = HAND; yaw -= dx * 0.005; pitch = tilted(view, pitch + dy * 0.004); },
+    view: () => view,
+    /** Changes how they are seen. A headset has its own. */
+    setView(next: View) {
+      if (roam || next === view) return;
+      view = next;
+      pitch = tilted(view, pitch);
+      say();
+    },
     /** Moves the person one step, and puts the camera behind them. */
     step(dt: number, camera: THREE.PerspectiveCamera) {
       const safe = ready(), before = at.y, { x: wasX, z: wasZ } = at;
@@ -529,7 +541,7 @@ export async function explorer({ signs, furniture, tunnels = [], pits, city, ren
           poseCar(dt, floor, hovering, boost, hovering ? -side * 0.4 : drive.wheel, ahead > 0);
           // The view swings behind the car, unless someone has just looked around.
           alone = Math.max(0, alone - dt);
-          if (!hovering && !alone && drive.along(turn) > 3) { const off = turn - Math.PI - yaw; yaw += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, dt * 3.5); }
+          if (!hovering && !alone && (drive.along(turn) > 3 || view === "first")) { const off = turn - Math.PI - yaw; yaw += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, dt * 3.5); }
         } else if (air) avatar.fly(rising / speed, at.y - floor);
         else if (going) avatar.play("run", (fast === RUN ? 1.8 : 1.1) + 0.7 * rush, (fast === RUN ? 0.16 : -0.1) + 0.12 * rush);
         else avatar.play("idle");
@@ -565,6 +577,23 @@ export async function explorer({ signs, furniture, tunnels = [], pits, city, ren
       }
 
       const sitting = driving || Boolean(aboard);
+      if (view === "first") {
+        aim.set(at.x, at.y + (driving && drive.cycling ? EYES.cycling : driving && now === "duck" ? EYES.duck : sitting ? EYES.sitting : EYES.standing), at.z);
+        eye.copy(aim);
+        const [bx, by, bz] = backOf(yaw, pitch);
+        camera.position.copy(eye);
+        camera.near = 0.15;
+        camera.updateProjectionMatrix();
+        camera.lookAt(eye.x - bx, eye.y - by, eye.z - bz);
+        camera.updateMatrixWorld();
+        others?.step(dt, at, camera, driving && !car!.seat ? 1.7 : 1, { x: at.x, y: at.y, z: at.z, turn, air, speed: swift, seats: driving ? car!.seats : undefined, sit: driving ? car!.along ?? car!.sit : undefined }, aboard && { body: avatar, on: aboard.id, seat: aboard.seat });
+        // After the others, which place this body on another's ride. Nobody sees themselves.
+        avatar.group.visible = false;
+        if (car) car.group.visible = driving;
+        bubble.sprite.visible = label.sprite.visible = false;
+        // The city keeps loading around the person.
+        return aim.set(at.x, at.y + 1.5, at.z);
+      }
       /** What this person takes others along on, and their own body while someone takes them along. */
       const mine: Host = { x: at.x, y: at.y, z: at.z, turn, air, speed: swift, seats: driving ? car!.seats : undefined, sit: driving ? car!.along ?? car!.sit : undefined }, guest = aboard && { body: avatar, on: aboard.id, seat: aboard.seat };
       aim.set(at.x, at.y + (sitting ? (driving && drive.cycling ? 1.02 : 1.3) : 1.5), at.z);
@@ -572,7 +601,7 @@ export async function explorer({ signs, furniture, tunnels = [], pits, city, ren
       above += (Math.min(3, Math.max(0, at.y - floor) / 25) - above) * Math.min(1, dt * 5);
       close += (Number(hovering) - close) * Math.min(1, dt * 2);
       const far = ((driving && drive.cycling ? 6.2 : sitting ? 7.4 + (driving ? Math.max(0, drive.along(turn)) * 0.022 : 0) : 4.6) + 5 * Math.sqrt(above)) * (1 - 0.4 * close), down = Math.min(1.2, pitch + above * 0.12);
-      const back = new THREE.Vector3(Math.sin(yaw) * Math.cos(down), Math.sin(down), Math.cos(yaw) * Math.cos(down));
+      const back = new THREE.Vector3(...backOf(yaw, down));
       ray.set(aim, back);
       const wall = pick(ray, world.between(at.x, at.z, at.x + back.x * (far + 0.5), at.z + back.z * (far + 0.5))), hit = new THREE.Vector3();
       let room = far;

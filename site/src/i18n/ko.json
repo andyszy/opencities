@@ -120,6 +120,7 @@
   "walk.keys.ride": "W로 출발, S로 정지, A와 D로 방향 전환, Shift로 가속하세요. 점프하고 공중에 떠 있을 수도 있어요",
   "walk.touch.ride": "스틱을 위로 밀면 출발하고 아래로 당기면 멈춰요. 점프하고 공중에 떠 있을 수도 있어요",
   "walk.moves": "이동 방법",
+  "walk.view": "시점 바꾸기",
   "walk.jump": "점프",
   "walk.hover": "떠다니기",
   "walk.ways": "이동 수단",

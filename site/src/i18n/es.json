@@ -120,6 +120,7 @@
   "walk.keys.ride": "W para avanzar, S para frenar, A y D para girar, Mayús para acelerar. También puede saltar y flotar",
   "walk.touch.ride": "Empuja la palanca hacia arriba para avanzar y hacia abajo para frenar. También puede saltar y flotar",
   "walk.moves": "Formas de moverte",
+  "walk.view": "Cambiar vista",
   "walk.jump": "Saltar",
   "walk.hover": "Flotar",
   "walk.ways": "Cómo moverte",

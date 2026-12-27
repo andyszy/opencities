@@ -120,6 +120,7 @@
   "walk.keys.ride": "W 前进，S 刹车，A 和 D 转向，Shift 加速。它也能跳跃和悬停",
   "walk.touch.ride": "向上推摇杆前进，向下刹车。它也能跳跃和悬停",
   "walk.moves": "移动方式",
+  "walk.view": "切换视角",
   "walk.jump": "跳跃",
   "walk.hover": "悬停",
   "walk.ways": "出行方式",
