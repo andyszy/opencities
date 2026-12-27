@@ -59,6 +59,61 @@ test("a rural road has no invented sidewalks, but a mapped path still works", ()
   assert.equal(find.offPath(0, -19, 1), true);
 });
 
+test("a park footway can follow its scene trail, but not a street or a cycle track", () => {
+  const paths = { walk: [[2, -100, 0, 100, 0]], cycles: [[1.6, 0, -40, 0, 40]], blue: [], plazas: [] };
+  const roads = roadsOf([[1.6, -100, 0, 100, 0], [5, 50, -40, 50, 40]]);
+  const routes = footpaths(roads, paths, flat, open, true)(0, 0);
+  assert.ok(routes.some((p) => p.x < 0) && routes.some((p) => p.x > 25));
+  for (const p of routes) {
+    assert.ok(p.x > 0.8 + p.wide || p.x + p.long < -0.8 - p.wide);
+    assert.ok(p.x > 27.5 + p.wide || p.x + p.long < 22.5 - p.wide);
+  }
+  const street = roadsOf([[5, -100, 0, 100, 0]]);
+  assert.deepEqual(footpaths(street, paths, flat, open, true)(0, 0), []);
+  assert.ok(footpaths(street, paths, flat, open)(0, 0).every((p) => Math.abs(p.z) > 2.5));
+});
+
+test("plaza lanes leave shoulder room at concave edges, even where a notch misses the centerline", () => {
+  for (const tip of [10, 22]) {
+    const ring = [-80, 4, 80, 4, 80, 36, 12, 36, 12, tip, -12, tip, -12, 36, -80, 36];
+    const paths = { walk: [], cycles: [], blue: [], plazas: [ring] };
+    const find = footpaths(roadsOf([]), paths, flat, open, true);
+    const routes = find(0, 0);
+    assert.ok(routes.some((p) => p.x < 0) && routes.some((p) => p.x > 0));
+    for (const p of routes) {
+      assert.equal(p.z, -10);
+      assert.ok(p.x >= -38.5 && p.x + p.long <= 38.5);
+      assert.ok(p.x + p.long <= -7.5 || p.x >= 7.5);
+    }
+    assert.deepEqual(footpaths(roadsOf([]), { ...paths, plazas: [ring, ring] }, flat, open, true)(0, 0), routes);
+  }
+});
+
+test("plaza-only walks split around traffic, mapped walks, obstacles and slopes", () => {
+  const plazas = [[-16, -180, 16, -180, 16, 180, -16, 180]];
+  const paths = { walk: [[2, -30, 80, 30, 80]], cycles: [[2, -30, 40, 30, 40]], blue: [[2, -30, -40, 30, -40]], plazas };
+  const roads = roadsOf([[6, -30, 0, 30, 0]]);
+  const find = footpaths(roads, paths, (_, z) => z > 60 ? z - 60 : 0, (_, z, r) => Math.abs(z - 40) > 2 + r, true);
+  const routes = find(0, 0).filter((p) => p.dz);
+  for (const z of [-70, -30, -10, 10, 30, 50]) assert.ok(routes.some((p) => p.z >= z && p.z - p.long <= z));
+  for (const p of routes) {
+    assert.ok(p.z <= 60 && p.z - p.long >= -88.5);
+    for (const [z, half] of [[-40, 1], [-20, 1], [0, 3], [20, 1], [40, 2]]) {
+      assert.ok(p.z < z - half - p.wide || p.z - p.long > z + half + p.wide);
+    }
+  }
+  assert.equal(find(0, 0, 1).length, 1);
+});
+
+test("wide plazas keep several stable lanes and only trace nearby blocks", () => {
+  const paths = { walk: [], cycles: [], blue: [], plazas: [[-20000, -40, 20000, -40, 20000, 40, -20000, 40]] };
+  const find = footpaths(roadsOf([]), paths, flat, (x) => { assert.ok(Math.abs(x) < 170); return true; });
+  const close = (p) => Math.abs(p.x + p.long / 2) < 50;
+  const routes = find(0, 0).filter(close);
+  assert.ok(new Set(routes.map((p) => p.z)).size > 1);
+  assert.deepEqual(find(15, 0).filter(close), routes);
+});
+
 test("a limited route search looks down the street and switches sides when the camera turns", () => {
   const find = footpaths(roadsOf([[6, -640, 0, 640, 0]]), undefined, flat, open);
   for (const sign of [-1, 1]) {

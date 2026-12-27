@@ -413,7 +413,7 @@
   "prompt.ask": "Pregúntame cuál quiero hacer y sugiere algunas ideas para cada una:",
   "prompt.new": "1. Añadir un lugar nuevo: grandes ciudades o parques nacionales que faltan en el mapa.",
   "prompt.better": "2. Mejorar un lugar que ya está en el mapa: edificios o atracciones que necesitan ayuda.",
-  "prompt.claim": "Si es un lugar nuevo, revisa primero los issues y pull requests abiertos en GitHub, por si alguien ya lo está construyendo. Si no, resérvalo con un issue cuando yo esté de acuerdo.",
+  "prompt.claim": "Si es un lugar nuevo, revisa primero los issues y pull requests abiertos en GitHub, por si alguien ya lo está construyendo. Si no, resérvalo con un issue cuando yo esté de acuerdo.\n\nEn una ciudad nueva, recorre caminos públicos y cruza plazas para comprobar si hay peatones, no solo en el punto de partida.",
   "prompt.show": "Muéstrame el resultado antes de abrir un pull request.",
   "prompt.use": "Ayúdame a usar en mi proyecto el mapa 3D de {place} de Ciudades Abiertas (OpenCities). Es gratis y de código abierto.",
   "prompt.learn": "Lee {repo} para saber cómo.",

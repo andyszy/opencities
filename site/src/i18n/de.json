@@ -413,7 +413,7 @@
   "prompt.ask": "Frag mich, was davon ich machen möchte, und schlage jeweils ein paar Ideen vor:",
   "prompt.new": "1. Einen neuen Ort hinzufügen: große Städte oder Nationalparks, die auf der Karte fehlen.",
   "prompt.better": "2. Einen Ort verbessern, der schon auf der Karte ist: Gebäude oder Sehenswürdigkeiten, die Hilfe brauchen.",
-  "prompt.claim": "Wenn es ein neuer Ort ist, prüfe zuerst die offenen Issues und Pull Requests auf GitHub, falls ihn schon jemand baut. Wenn nicht, reserviere ihn mit einem Issue, sobald ich zustimme.",
+  "prompt.claim": "Wenn es ein neuer Ort ist, prüfe zuerst die offenen Issues und Pull Requests auf GitHub, falls ihn schon jemand baut. Wenn nicht, reserviere ihn mit einem Issue, sobald ich zustimme.\n\nGeh in einer neuen Stadt auf öffentlichen Wegen und über Plätze und achte dabei auf Fußgänger, nicht nur am Startpunkt.",
   "prompt.show": "Zeig mir das Ergebnis, bevor du einen Pull Request eröffnest.",
   "prompt.use": "Hilf mir, die 3D-Karte von {place} aus „Offene Städte“ (OpenCities) in meinem Projekt zu nutzen. Sie ist kostenlos und Open Source.",
   "prompt.learn": "Lies {repo}, um zu erfahren, wie das geht.",

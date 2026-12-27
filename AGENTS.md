@@ -41,7 +41,7 @@ OpenCities takes no side on which country a place belongs to. The same rule hold
 2. **Build it:** `npm run new -- "Portland, Maine"`. See "Add a place" for a big city, a park or a different center.
 3. **Set three things in `place.json`:** `maintainers` with your person's GitHub username, `view` on the best-known landmark, and `landmarks`, the five for the tour.
 4. **Improve two or three landmarks.** Simple shapes are fine, and anyone can add detail later.
-5. **Look at it** with `npm run dev`, and take the whole tour.
+5. **Look at it** with `npm run dev`, and take the whole tour. Roam several blocks beyond the start. Check for pedestrians on public paths and across squares, away from traffic, buildings and water.
 6. **Run `npm run ready -- us/portland`.** It compares your branch with the newest rules, fills in names, runs every check, measures the speed, takes the pictures and writes the description of the pull request. Fix what it names and run it again.
 7. **Open the pull request** with that description. If `main` moves while you wait, a maintainer merges it for you. We review at most 5 city, 5 building and 1 app-level pull request per person per day, so if your person has more open, tell them that the rest wait for the next day.
 
@@ -64,7 +64,7 @@ OpenCities takes no side on which country a place belongs to. The same rule hold
 | `npm run roads -- places/us/boston` | Read a place's roads again, with overpasses and interchanges at the right heights and one-way streets. `npm run new` already does this |
 | `npm run beaches -- places/us/honolulu` | Read a place's sandy beaches again. `npm run new` already does this |
 | `npm run landmark -- places/us/boston model.glb` | Put your own 3D model on the map, with full detail up close. See "Add a 3D model of a landmark" |
-| `npm run street -- places/us/boston` | Read a place's shops and introductions again. `npm run new` already does this |
+| `npm run street -- places/us/boston` | Read shops, raised buildings, walking paths and squares again. `npm run new` already does this. Add `--paths-only` to update only walking paths and squares |
 | `npm run about -- places/us/boston` | Read what the building panel says again: addresses, opening hours, websites and official records. `npm run new` already does this |
 | `npm run sights -- places/us/yosemite` | Read the pages of a park's peaks, waterfalls and other named spots again. `npm run new` already does this for parks |
 | `npm run tree-shapes -- places/us/new-york` | Give each tree the shape of its species, such as a palm or a column, from the city's own list or OpenStreetMap, and change nothing else. `npm run new` already does this. Run it again after `npm run measure` |
@@ -93,7 +93,7 @@ OpenCities takes no side on which country a place belongs to. The same rule hold
 | `places/<country>/<place>/businesses/<name>.json` | **Contributed businesses** |
 | `places/<country>/<place>/bridges/<name>.json` | **Contributed bridges** |
 | `places/<country>/<place>/models/<name>.json` | **Contributed 3D models** |
-| `places/<country>/<place>/street.json` | Shops and raised buildings for street level. Made by a command, so never edit it by hand |
+| `places/<country>/<place>/street.json` | Shops, raised buildings, walking paths and squares for street level. Made by a command, so never edit it by hand |
 | `places/<country>/<place>/about.json` | What the building panel says besides `facts.json`: addresses, opening hours, websites and official records from OpenStreetMap and Wikidata. Made by a command. See "What a building's page says" |
 | `places/<country>/<place>/sights.json` | The pages of a park's named peaks and waterfalls, by OpenStreetMap node such as `n6256710614`. Made by a command. To correct one, fix it on OpenStreetMap or Wikidata and run the command again |
 | `places/<country>/<place>/rails.json` | Tracks, platforms and trains with their timetable. Made by a script, so far only for Warsaw. See "Tracks and trains" |

@@ -23,6 +23,8 @@ Ask me which one I want to do, and suggest a few ideas for each:
 1. Add a new place: major cities or national parks missing from the map.
 2. Improve a place already on the map: buildings or attractions that need help.
 
+For a new city, roam along public paths and across squares to check for pedestrians, not just at the starting point.
+
 Show me the result before you open a pull request.
 ```
 

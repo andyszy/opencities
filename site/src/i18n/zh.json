@@ -413,7 +413,7 @@
   "prompt.ask": "请问我想做哪一项，并为每一项提出几个建议：",
   "prompt.new": "1. 添加新地点：地图上还没有的主要城市或国家公园。",
   "prompt.better": "2. 完善地图上已有的地点：需要改进的建筑或景点。",
-  "prompt.claim": "如果是新地点，请先查看 GitHub 上未关闭的 issue 和 pull request，看看是否已经有人在建造。如果没有，请在我同意后提交一个 issue 来认领。",
+  "prompt.claim": "如果是新地点，请先查看 GitHub 上未关闭的 issue 和 pull request，看看是否已经有人在建造。如果没有，请在我同意后提交一个 issue 来认领。\n\n在新城市里漫游时，请沿着公共步道行走，穿过广场，看看有没有行人，不要只在起点检查。",
   "prompt.show": "在提交 pull request 之前，先让我看看结果。",
   "prompt.use": "请帮我在项目中使用开放城市（OpenCities）的 {place} 3D 地图。它是免费且开源的。",
   "prompt.learn": "请阅读 {repo} 了解用法。",

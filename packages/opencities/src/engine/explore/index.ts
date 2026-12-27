@@ -228,7 +228,7 @@ export async function explorer({ tunnels = [], pits, city, renderer, solids, dec
     const sunken = nearPit(pits ?? []);
     const clear = (x: number, z: number, r: number) => !sunken(x, z) && !world.push({ x, z, y: ground(x, z) }, r, TALL);
     void Promise.all([import("./walkers.ts"), file]).then(async ([module, f]) => {
-      if (closed() || (city.country && !f?.paths?.walk.length)) return;
+      if (closed() || (city.country && !f?.paths?.walk.length && !f?.paths?.plazas.length)) return;
       const made = await module.walkers(people.url, loading.signal, city.scene, people.data, net, f?.paths, ground, clear, city.closeUp.small, city.country);
       if (closed()) made?.dispose(); else crowd = made;
     }).catch((error) => { if (!loading.signal.aborted) console.warn("Could not show pedestrians", error); });
