@@ -1,3 +1,4 @@
+import type { Context } from './drawing.js';
 export type Font = {
     family: string;
     weight: number;
@@ -8,22 +9,25 @@ export type FontOptions = {
     fontSet?: FontFaceSet;
 };
 type Face = 'Archivo Narrow' | 'Barlow Condensed' | 'Gothic A1' | 'Libre Baskerville' | 'Overpass' | 'Tinos' | 'Japanese' | 'Chinese';
-export declare function label(value: string, face: Face, cap: number, sx?: number, tracking?: number): {
-    kind: "text";
+export declare function setFont(ctx: Context, run: TextRun): void;
+export type TextRun = {
+    kind: 'text';
     value: string;
     size: number;
     sx: number;
     spacing: number;
     family: string;
     weight: number;
-    fonts: {
-        family: string;
-        weight: number;
-        file: string;
-    }[];
+    fonts: Font[];
     width: number;
+    device: boolean;
+    direction: 'rtl' | 'ltr';
+    ascent: number;
+    descent: number;
+    sy: number;
+    overhang: number;
 };
-export type TextRun = ReturnType<typeof label>;
+export declare function label(value: string, face: Face, cap: number, sx?: number, tracking?: number, generic?: boolean): TextRun;
 export declare function load(fonts: Font[], { base, fontSet }: FontOptions): Promise<void>;
 export declare function requireFonts(fonts: Font[], set?: FontFaceSet | undefined): void;
 export {};

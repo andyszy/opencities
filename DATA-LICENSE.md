@@ -13,7 +13,9 @@ This summary is not the license. Please read the full text.
 
 ## Street name signs
 
-The names and crossings in `signs.json` come from OpenStreetMap under the ODbL. The viewer draws them with [sheetmetalsigns](packages/opencities/src/engine/explore/signs/LICENSE) (MIT, © 2026 andyszy, revision `07c3897`). Its fonts are Archivo Narrow, Barlow Condensed, Gothic A1, Libre Baskerville, Overpass and Tinos, all under the SIL Open Font License 1.1. The [font list](packages/opencities/src/engine/explore/signs/FONTS.md) links to their sources and license texts and describes the subsets.
+The names and crossings in `signs.json` come from OpenStreetMap under the ODbL. The viewer draws them with [sheetmetalsigns](packages/opencities/src/engine/explore/signs/LICENSE) (MIT, © 2026 andyszy, based on revision `5809b5c`). Its fonts are Archivo Narrow, Barlow Condensed, Gothic A1, Libre Baskerville, Overpass and Tinos, all under the SIL Open Font License 1.1. The [font list](packages/opencities/src/engine/explore/signs/FONTS.md) links to their sources and license texts and describes the subsets.
+
+The plain sign, the low signs on two legs and the 110 m viewing distance are adapted from [Jetpack City](https://github.com/dannomayernotabot/jetpack-city) (MIT, © 2026 dannomayernotabot). See [JETPACK-CITY-LICENSE](packages/opencities/src/engine/explore/signs/JETPACK-CITY-LICENSE). No colors were taken from its table by country, which gives no sources.
 
 ## Street furniture
 
@@ -183,3 +185,29 @@ SOFTWARE.
 ## The globe
 
 The globe on the site uses NASA's Blue Marble picture, which is public domain.
+
+## The sky
+
+The following adaptations are under the MIT License:
+
+- [Jetpack City](https://github.com/dannomayernotabot/jetpack-city/tree/b0eb1f9/src/scene): air, clouds, dome, light settings and drawing across frames. Copyright (c) 2026 dannomayernotabot
+- [Cloud Lab](https://github.com/lovisdotio/cloud-lab/blob/ca81df1/engine/library.mjs): lighting values from alpine, dawn, gold, ember and moon. Copyright (c) 2026 Lovis Odin
+- [Holo](https://github.com/andyszy/holo/tree/e1632d7/src/world): only the sky-light blend, sky rotation and Milky Way code, released under MIT for this contribution. Copyright (c) 2026 andyszy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

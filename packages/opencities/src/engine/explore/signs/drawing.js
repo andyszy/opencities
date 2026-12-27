@@ -1,4 +1,4 @@
-import { requireFonts } from './fonts.js';
+import { requireFonts, setFont } from './fonts.js';
 export function drawing(width, plateHeight, metres, top = 0, foot = 0) {
     return {
         width, height: top + plateHeight + foot, unit: metres / plateHeight,
@@ -37,7 +37,7 @@ export function put(d, run, x, baseline, color = '#fff', align = 'left') {
         return;
     x -= align === 'right' ? run.width : align === 'center' ? run.width / 2 : 0;
     if (run.kind === 'text') {
-        d.items.push({ ...run, x, y: baseline - ('rise' in run ? run.rise : 0), color });
+        d.items.push({ ...run, x: x + run.overhang * run.sx, y: baseline - ('rise' in run ? run.rise : 0), color });
         return;
     }
     const { cap, stroke } = run;
@@ -82,17 +82,14 @@ export function paint(ctx, d, size) {
         ctx.setLineDash([]);
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
-        ctx.fontKerning = 'none';
-        ctx.textRendering = 'geometricPrecision';
         for (const item of d.items) {
             ctx.save();
             try {
                 ctx.fillStyle = ctx.strokeStyle = item.color;
                 if (item.kind === 'text') {
                     ctx.translate(item.x, item.y);
-                    ctx.scale(item.sx, 1);
-                    ctx.font = `${item.weight} ${item.size}px ${item.family}`;
-                    ctx.letterSpacing = `${item.spacing}px`;
+                    ctx.scale(item.sx, item.sy);
+                    setFont(ctx, item);
                     ctx.fillText(item.value, 0, 0);
                     continue;
                 }
@@ -133,7 +130,8 @@ function escape(value) {
 const bounds = (b) => `x="${num(b.x)}" y="${num(b.y)}" width="${num(b.width)}" height="${num(b.height)}"`;
 function svgItem(i) {
     if (i.kind === 'text') {
-        return `<text transform="translate(${num(i.x)} ${num(i.y)}) scale(${i.sx} 1)" fill="${i.color}" font-family="${escape(i.family)}" font-size="${num(i.size)}" font-weight="${i.weight}" letter-spacing="${num(i.spacing)}" font-kerning="none" text-rendering="geometricPrecision" xml:space="preserve">${escape(i.value)}</text>`;
+        const direction = i.direction === 'rtl' ? ' direction="rtl" text-anchor="end"' : i.device ? ' direction="ltr"' : '';
+        return `<text transform="translate(${num(i.x)} ${num(i.y)}) scale(${i.sx} ${i.sy})" fill="${i.color}" font-family="${escape(i.family)}" font-size="${num(i.size)}" font-weight="${i.weight}" letter-spacing="${num(i.spacing)}" font-kerning="${i.device ? 'normal' : 'none'}"${direction} text-rendering="geometricPrecision" xml:space="preserve">${escape(i.value)}</text>`;
     }
     const paint = i.stroke ? `fill="none" stroke="${i.color}" stroke-width="${i.stroke}"` : `fill="${i.color}"`;
     if (i.kind === 'rect')

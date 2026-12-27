@@ -231,7 +231,7 @@ test("a late sign moves only its neighbor, then gives the spot back. Lamps, wall
 
 test("keep the space across both faces of a low sign even outside the circles at its legs", () => {
   const things = thingsOf(flat, none);
-  things.stand([-1, 1].map((x) => ({ x, z: 0, r: 0.04, tall: 1 })), true);
+  things.stand([{ x: -1, z: 0, r: 0.04, tall: 1, to: { x: 1, z: 0 } }, { x: 1, z: 0, r: 0.04, tall: 1 }], true);
   for (const z of [-0.95, 0.95]) {
     assert.ok(things.clear(0, z)); assert.ok(!things.room(0, z));
   }

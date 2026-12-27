@@ -27,21 +27,7 @@ export declare function sanFrancisco(sign: Sign): {
     } & {
         color: string;
         stroke: number;
-    }) | ({
-        kind: "text";
-        value: string;
-        size: number;
-        sx: number;
-        spacing: number;
-        family: string;
-        weight: number;
-        fonts: {
-            family: string;
-            weight: number;
-            file: string;
-        }[];
-        width: number;
-    } & {
+    }) | (import("./fonts.js").TextRun & {
         x: number;
         y: number;
         color: string;
@@ -74,21 +60,7 @@ export declare function newYork(sign: Sign): {
     } & {
         color: string;
         stroke: number;
-    }) | ({
-        kind: "text";
-        value: string;
-        size: number;
-        sx: number;
-        spacing: number;
-        family: string;
-        weight: number;
-        fonts: {
-            family: string;
-            weight: number;
-            file: string;
-        }[];
-        width: number;
-    } & {
+    }) | (import("./fonts.js").TextRun & {
         x: number;
         y: number;
         color: string;
@@ -121,21 +93,7 @@ export declare function losAngeles(sign: Sign): {
     } & {
         color: string;
         stroke: number;
-    }) | ({
-        kind: "text";
-        value: string;
-        size: number;
-        sx: number;
-        spacing: number;
-        family: string;
-        weight: number;
-        fonts: {
-            family: string;
-            weight: number;
-            file: string;
-        }[];
-        width: number;
-    } & {
+    }) | (import("./fonts.js").TextRun & {
         x: number;
         y: number;
         color: string;
@@ -168,21 +126,7 @@ export declare function chicago(sign: Sign): {
     } & {
         color: string;
         stroke: number;
-    }) | ({
-        kind: "text";
-        value: string;
-        size: number;
-        sx: number;
-        spacing: number;
-        family: string;
-        weight: number;
-        fonts: {
-            family: string;
-            weight: number;
-            file: string;
-        }[];
-        width: number;
-    } & {
+    }) | (import("./fonts.js").TextRun & {
         x: number;
         y: number;
         color: string;
@@ -215,21 +159,7 @@ export declare function newOrleans(sign: Sign): {
     } & {
         color: string;
         stroke: number;
-    }) | ({
-        kind: "text";
-        value: string;
-        size: number;
-        sx: number;
-        spacing: number;
-        family: string;
-        weight: number;
-        fonts: {
-            family: string;
-            weight: number;
-            file: string;
-        }[];
-        width: number;
-    } & {
+    }) | (import("./fonts.js").TextRun & {
         x: number;
         y: number;
         color: string;
@@ -262,21 +192,7 @@ export declare function waikiki(sign: Sign): {
     } & {
         color: string;
         stroke: number;
-    }) | ({
-        kind: "text";
-        value: string;
-        size: number;
-        sx: number;
-        spacing: number;
-        family: string;
-        weight: number;
-        fonts: {
-            family: string;
-            weight: number;
-            file: string;
-        }[];
-        width: number;
-    } & {
+    }) | (import("./fonts.js").TextRun & {
         x: number;
         y: number;
         color: string;

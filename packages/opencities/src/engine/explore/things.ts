@@ -60,21 +60,18 @@ export function thingsOf(ground: Ground, roads: Roads) {
       for (const a of namesAt) {
         const u = x - a.x, v = z - a.z;
         if (u * u + v * v < 1.44) return false;
-        /** Whether this spot is between the legs, or within 1 m of the plate. */
-        const across = (b: { x: number; z: number }) => {
-          const dx = b.x - a.x, dz = b.z - a.z, d = dx * dx + dz * dz, along = u * dx + v * dz;
-          return d > 0 && along >= 0 && along <= d && (u * dz - v * dx) ** 2 <= d;
-        };
-        if (a.to && across(a.to)) return false;
-        // Legs that don't name each other count as one sign up to 2.5 m apart.
-        if (u * u + v * v <= 7.25) for (const b of namesAt) if ((b.x - a.x) ** 2 + (b.z - a.z) ** 2 <= 6.25 && across(b)) return false;
+        if (!a.to) continue;
+        // Between the legs, or within 1 m of the plate they carry.
+        const dx = a.to.x - a.x, dz = a.to.z - a.z, d = dx * dx + dz * dz, along = u * dx + v * dz;
+        if (along >= 0 && along <= d && (u * dz - v * dx) ** 2 <= d) return false;
       }
       return true;
     },
     /** Leave room for the real lamp and signal positions, and for tree trunks. */
-    clear(x: number, z: number) {
-      for (let i = Math.floor((x - 1.2) / CELL); i <= Math.floor((x + 1.2) / CELL); i++) for (let j = Math.floor((z - 1.2) / CELL); j <= Math.floor((z + 1.2) / CELL); j++) for (const from of [trees, posts]) {
-        for (const p of from.get(square(i, j)) ?? []) if (Math.hypot(x - p.x, z - p.z) < 1.2) return false;
+    clear(x: number, z: number, half = 0) {
+      const room = 1.2 + half;
+      for (let i = Math.floor((x - room) / CELL); i <= Math.floor((x + room) / CELL); i++) for (let j = Math.floor((z - room) / CELL); j <= Math.floor((z + room) / CELL); j++) for (const from of [trees, posts]) {
+        for (const p of from.get(square(i, j)) ?? []) if (Math.hypot(x - p.x, z - p.z) < room) return false;
       }
       return true;
     },
@@ -83,13 +80,22 @@ export function thingsOf(ground: Ground, roads: Roads) {
     /** Moves a round body out of anything it is in. Returns whether it touched something. */
     push(p: Spot, radius: number, tall: number) {
       let touched = false;
-      for (let i = Math.floor((p.x - 2) / CELL); i <= Math.floor((p.x + 2) / CELL); i++) for (let j = Math.floor((p.z - 2) / CELL); j <= Math.floor((p.z + 2) / CELL); j++) for (const from of [trees, posts, signs, furniture]) for (const t of from.get(square(i, j)) ?? []) {
-        const dx = p.x - t.x, dz = p.z - t.z, far = Math.hypot(dx, dz), room = radius + t.r;
+      const reach = Math.max(2, radius + 1.3);
+      for (let i = Math.floor((p.x - reach) / CELL); i <= Math.floor((p.x + reach) / CELL); i++) for (let j = Math.floor((p.z - reach) / CELL); j <= Math.floor((p.z + reach) / CELL); j++) for (const from of [trees, posts, signs, furniture]) for (const t of from.get(square(i, j)) ?? []) {
+        let x = t.x, z = t.z;
+        // Nobody walks through the plate between two legs.
+        const ex = t.to ? t.to.x - x : 0, ez = t.to ? t.to.z - z : 0, long = Math.hypot(ex, ez);
+        if (long) {
+          const along = Math.max(0, Math.min(1, ((p.x - x) * ex + (p.z - z) * ez) / long ** 2));
+          x += along * ex; z += along * ez;
+        }
+        const dx = p.x - x, dz = p.z - z, far = Math.hypot(dx, dz), room = radius + t.r;
         if (far >= room) continue;
         const base = ground(t.x, t.z);
         if (p.y > base + t.tall || p.y + tall < base || (from === trees && skip(t))) continue;
         const k = far > 1e-6 ? room / far : 0;
-        p.x = k ? t.x + dx * k : t.x + room; p.z = k ? t.z + dz * k : t.z;
+        p.x = k ? x + dx * k : x + (long ? -ez / long : 1) * room;
+        p.z = k ? z + dz * k : z + (long ? ex / long : 0) * room;
         touched = true;
       }
       for (const c of cars) {

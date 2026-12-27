@@ -1,4 +1,5 @@
-// Landmarks of Hua Hin, in Thailand, as sections: the old railway station and its royal pavilion, the seven kings of Rajabhakti Park, the old Railway Hotel and the Hilton's stepped tower.
+// Landmarks of Hua Hin, in Thailand, as sections: the old railway station and its royal pavilion, the long base at Rajabhakti Park, the old Railway Hotel and the Hilton's stepped tower.
+// The Hilton is modern, so it is a plain shape, and the modern statues of Rajabhakti Park aren't drawn. Keep them so.
 // The outlines are from OpenStreetMap. Everything without a source is estimated from openly licensed photos on Wikimedia Commons.
 // Run with: node site/scripts/art/hua-hin.mjs GITHUB_USERNAME
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -26,7 +27,7 @@ function draw([lat, lon], turn = 0) {
 const r2 = (n) => Math.round(n * 100) / 100;
 mkdirSync(out, { recursive: true });
 const save = (id, name, d, { height, ...more }) => writeFileSync(new URL(`${id}.json`, out), JSON.stringify({ id, ...(name && { name }), by, ...(height && { facts: { height: { ...height, checked: TODAY } } }), ...more, sections: d.list }, null, 1) + "\n");
-const RED = "#9e3a3f", TILE = "#a4524a", CREAM = "#ead9ad", WHITE = "#eeebe4", SHADE = "#d6d3cb", BRONZE = "#5b4a3a", DARK = "#4a3d31", GLASS = "#6f8a96";
+const RED = "#9e3a3f", TILE = "#a4524a", CREAM = "#ead9ad", WHITE = "#eeebe4", SHADE = "#d6d3cb";
 
 // The old station: cream boards in red frames, under one long red roof that also covers the platform on the west side.
 {
@@ -52,23 +53,15 @@ const RED = "#9e3a3f", TILE = "#a4524a", CREAM = "#ead9ad", WHITE = "#eeebe4", S
   d.ring(0.35, 9.1, 11, RED, { n: 6, roof: "pointed", roofHeight: 1.7 });
   save("w405404432", "Royal Waiting Room", d, { shapeSources: [osm(405404432), photo("Hua Hin railway station 3.jpg")], notes: "The height of about 11 m, the crossed roofs and the colors are estimated from a photo." });
 }
-// Rajabhakti Park: seven bronze kings, each 13.9 m tall, on a white base 8 m high. The figures are simplified and don't try to be portraits.
+// Rajabhakti Park: the white base, 8 m high. The seven statues on it are modern works, so they aren't drawn.
 {
-  const d = draw([12.5030472, 99.9631194], -31), BASE = [[-1.74, 98.29], [-13.86, 57.33], [-19.45, 29.83], [-21.88, 7.57], [-20.97, -4.13], [-20.12, -15.18], [-16.85, -31.92], [-10.49, -60.07], [-0.33, -93.69], [27.94, -84.81], [17.82, -55.53], [11.64, -30.38], [8.28, -13.76], [6.42, 3.21], [6.76, 15.93], [8.89, 30.59], [13.35, 55.03], [24.66, 91.7]], KINGS = [[12.78, -79.58], [5.26, -53.49], [-2.16, -28.7], [-4.97, 0.9], [-0.39, 26.09], [4.3, 53.39], [11.58, 77.49]];
+  const d = draw([12.5030472, 99.9631194], -31), BASE = [[-1.74, 98.29], [-13.86, 57.33], [-19.45, 29.83], [-21.88, 7.57], [-20.97, -4.13], [-20.12, -15.18], [-16.85, -31.92], [-10.49, -60.07], [-0.33, -93.69], [27.94, -84.81], [17.82, -55.53], [11.64, -30.38], [8.28, -13.76], [6.42, 3.21], [6.76, 15.93], [8.89, 30.59], [13.35, 55.03], [24.66, 91.7]], SPOTS = [[12.78, -79.58], [5.26, -53.49], [-2.16, -28.7], [-4.97, 0.9], [-0.39, 26.09], [4.3, 53.39], [11.58, 77.49]];
   d.add(BASE, 0, 2.2, SHADE);
-  // The wall follows the line of the statues, and runs on past the last one at both ends.
-  const [a, b] = [KINGS[0], KINGS[1]], [y, z] = [KINGS.at(-2), KINGS.at(-1)], on = (p, q, t) => [p[0] + (p[0] - q[0]) * t, p[1] + (p[1] - q[1]) * t], line = [on(a, b, 0.4), ...KINGS, on(z, y, 0.4)];
+  // The wall follows the line where the statues stand, and runs on past the last one at both ends.
+  const [a, b] = [SPOTS[0], SPOTS[1]], [y, z] = [SPOTS.at(-2), SPOTS.at(-1)], on = (p, q, t) => [p[0] + (p[0] - q[0]) * t, p[1] + (p[1] - q[1]) * t], line = [on(a, b, 0.4), ...SPOTS, on(z, y, 0.4)];
   for (let k = 0; k + 1 < line.length; k++) { const [p, q] = [line[k], line[k + 1]]; for (const [half, low, high, c] of [[9, 2.2, 4, WHITE], [6.5, 4, 5.6, WHITE], [6.8, 5.6, 5.9, SHADE]]) d.add([[p[0] - half, p[1]], [p[0] + half, p[1]], [q[0] + half, q[1]], [q[0] - half, q[1]]], low, high, c); }
-  KINGS.forEach(([u, v], k) => {
-    const S = 13.9, h = (t) => 8 + S * t, r = (radius, from, to, more = {}) => d.ring(radius, h(from), h(to), BRONZE, { ...more, u: u + (more.u ?? 0), v: v + (more.v ?? 0) });
-    d.box(u - 3.4, v - 3.4, u + 3.4, v + 3.4, 5.9, 7.7, WHITE); d.box(u - 3.7, v - 3.7, u + 3.7, v + 3.7, 7.7, 8, SHADE); d.box(u + 3.4, v - 1.6, u + 3.46, v + 1.6, 6.3, 7.3, DARK);
-    for (const side of [-1, 1]) { r(0.62, 0, 0.06, { v: side * 1.05, u: 0.35 }); r(0.52, 0.06, 0.26, { v: side * 0.95 }); r(0.72, 0.26, 0.45, { v: side * 0.72 }); r(0.42, 0.62, 0.79, { v: side * 1.75 }); r(0.36, 0.46, 0.63, { v: side * 1.95, u: 0.5 }); }
-    r(1.45, 0.34, 0.5, { long: 0.75 }); r(1.15, 0.5, 0.6, { long: 0.75 }); r(1.4, 0.6, 0.74, { long: 0.7 }); r(1.6, 0.74, 0.8, { long: 0.62 }); r(0.4, 0.8, 0.84); r(0.62, 0.84, 0.9); r(0.58, 0.9, k % 3 ? 0.94 : 1);
-    // Some wear a brimmed hat, others a tall crown, and most hold a sword or a staff.
-    if (k % 3 === 1) { r(1.15, 0.94, 0.955); r(0.5, 0.955, 1); } else if (k % 3 === 2) r(0.5, 0.94, 1, { roof: "pointed", roofHeight: 0.8 });
-    if (k !== 6) d.box(u + 0.75, v + 2.15, u + 0.93, v + 2.33, 8, h(k === 1 ? 0.99 : 0.6), DARK);
-  });
-  save("w398541585", "Rajabhakti Park", d, { height: { value: 21.9, source: "https://en.wikipedia.org/wiki/Rajabhakti_Park" }, shapeSources: [osm(398541585), "https://en.wikipedia.org/wiki/Rajabhakti_Park", photo("Rajabhakti Park Hua Hin - panoramio.jpg"), photo("P1050245 Rajabhakti Park Hua Hin.jpg")], notes: "The height is that of the statues, 13.9 m on average, and their base, 8 m. The statues stand where OpenStreetMap has them. The figures are simplified and all alike in build, and are not portraits. The steps of the base and the colors are estimated from photos." });
+  for (const [u, v] of SPOTS) d.box(u - 3.4, v - 3.4, u + 3.4, v + 3.4, 5.9, 8, WHITE);
+  save("w398541585", "Rajabhakti Park", d, { shapeSources: [osm(398541585), "https://en.wikipedia.org/wiki/Rajabhakti_Park", photo("Rajabhakti Park Hua Hin - panoramio.jpg")], notes: "The base is 8 m high, as the page says. Its steps and colors are estimated from photos. The seven statues of kings that stand on it are modern works of art, so they are left out." });
 }
 // The old Railway Hotel, now the Centara Grand: long white wings of two floors with open galleries, under red roofs. `wings` are [u0, v0, u1, v1], each with its own roof.
 const hotel = (id, at, turn, wings, name) => {
@@ -91,10 +84,10 @@ hotel("w541643014", [12.5685186, 99.9620448], 8.9, [[8.5, -8, 22.8, 75.8], [-30.
 {
   const d = draw([12.5706867, 99.9611625], 31.2), V0 = -11.7, V1 = 7.6, step = 3.25;
   d.box(-52, V0, 31.8, V1, 0, 7, SHADE, { windows: "bands" }); d.add([[31.8, V0], [37.2, -8], [38.6, -2.6], [37.6, 3.6], [31.8, V1]], 0, 7, SHADE, { windows: "bands" });
-  const floors = (u0, u1, from, to) => { for (let y = from; y < to - 0.1; y += step) { d.box(u0, V0 + 1.2, u1, V1 - 1.2, y, y + step - 0.35, GLASS); d.box(u0, V0, u1, V1, y + step - 0.35, y + step, WHITE); for (const v of [V0, V1 - 0.12]) d.box(u0, v, u1, v + 0.12, y, y + 0.9, WHITE); for (let u = u0; u <= u1 + 0.1; u += (u1 - u0) / Math.max(1, Math.round((u1 - u0) / 8))) d.box(Math.min(u, u1 - 0.25), V0, Math.min(u, u1 - 0.25) + 0.25, V1, y, y + step - 0.35, WHITE); } };
-  floors(-24, 4, 7, 7 + step * 13); floors(-52, -24, 7, 7 + step * 15);
+  const slab = (u0, u1, top) => d.box(u0, V0, u1, V1, 7, top, WHITE, { windows: "bands" });
+  slab(-24, 4, 7 + step * 13); slab(-52, -24, 7 + step * 15);
   // Each step toward the sea is one or two floors lower than the last.
-  for (let k = 0; k < 6; k++) floors(4 + k * 5.4, 4 + (k + 1) * 5.4, 7, 7 + step * (11 - k * 1.8 | 0));
-  d.box(-51, V0 + 1, -29, V1 - 1, 55.75, 59, WHITE); d.box(-50, V0 + 2, -30, V1 - 2, 59, 60, SHADE); d.box(-20, V0 + 3, -6, V1 - 3, 49.25, 52, WHITE);
-  save("w339859196", "Hilton Hua Hin", d, { shapeSources: [osm(339859196), photo("Hilton Hua Hin - panoramio.jpg")], notes: "The height of about 60 m is estimated by counting floors in a photo and from the width on the map. The steps, the balconies and the colors are estimated too." });
+  for (let k = 0; k < 6; k++) slab(4 + k * 5.4, 4 + (k + 1) * 5.4, 7 + step * ((11 - k * 1.8) | 0));
+  d.box(-51, V0 + 1, -29, V1 - 1, 55.75, 60, WHITE); d.box(-20, V0 + 3, -6, V1 - 3, 49.25, 52, WHITE);
+  save("w339859196", "Hilton Hua Hin", d, { shapeSources: [osm(339859196), photo("Hilton Hua Hin - panoramio.jpg")], notes: "The height of about 60 m is estimated by counting floors in a photo and from the width on the map. The steps and the colors are estimated too. It is a modern building, so it is only a plain shape." });
 }

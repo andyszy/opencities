@@ -7,12 +7,14 @@ export declare function gothic(text: string, cap: number, k: number, stroke: num
     spacing: number;
     family: string;
     weight: number;
-    fonts: {
-        family: string;
-        weight: number;
-        file: string;
-    }[];
+    fonts: import("./fonts.js").Font[];
     width: number;
+    device: boolean;
+    direction: "rtl" | "ltr";
+    ascent: number;
+    descent: number;
+    sy: number;
+    overhang: number;
     cap?: undefined;
     stroke?: undefined;
     glyphs?: undefined;

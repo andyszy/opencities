@@ -4,14 +4,17 @@
 
 En kolay yol, hazırlığı yapay zekâna bırakmaktır. [opencities.dev](https://opencities.dev/tr) adresinden bir istem kopyala veya kodlama aracından [AGENTS.md](../../AGENTS.md) dosyasını okumasını iste.
 
-## Beş ilkemiz
+## Altı ilkemiz
 
 1. **Açıklık.** Yasa dışı veya özel hiçbir şey ekleme. Yalnızca herkesin kullanabileceği şeyleri ekle: kendi çalışmanı ya da kaynağını belirterek açık lisanslı kaynakları. Google, Apple veya diğer kapalı haritalardan asla kopyalama. Haklardan emin değilsen ekleme.
    - Sitede **[asla bir ülke gösterme](../../AGENTS.md#name-places-without-a-country)**: adını, kodunu, bayrağını veya sınırını değil, yalnızca şehri ve eyaletini ya da ilini göster.
-2. **Hız.** Her yer, telefonda da [hız sınırlarımızın](../../README.md#keep-every-place-fast) içinde kalır. Mümkün olan en hızlı olması gerekmez.
-3. **Gerçek yere sadakat.** Açıkça yanlış olan hiçbir şeyi gösterme ve kimseyi bilerek yanıltma. Küçük hatalar sorun değil, çünkü sonradan düzeltilebilir.
-4. **Sadelik.** Ekranı düğmeler, etiketler veya panellerle doldurmadığı ve insanları bunaltmadığı sürece daha fazlasını eklemek sorun değil.
-5. **Keyif.** İlk dördü sağlandığında, eldeki kaynakların izin verdiği kadar keyifli yap: hem geliştiriciler için hem de sadece yerin tadını çıkarmak isteyen oyuncular için, özellikle avatarla gezerken.
+2. **Çalışır ve hiçbir şeyi bozmaz.** Tüm kontroller geçer, tur çalışır ve diğer yerler olduğu gibi kalır.
+3. **Hız.** Her yer, telefonda da [hız sınırlarımızın](../../README.md#keep-every-place-fast) içinde kalır. Mümkün olan en hızlı olması gerekmez.
+4. **Gerçek yere sadakat.** Açıkça yanlış olan hiçbir şeyi gösterme ve kimseyi bilerek yanıltma. Küçük hatalar sorun değil, çünkü sonradan düzeltilebilir.
+5. **Sadelik.** Değişiklik ekranı boğmaz.
+6. **Keyif.** İlk beşi sağlandığında, eldeki kaynakların izin verdiği kadar keyifli yap: hem geliştiriciler için hem de sadece yerin tadını çıkarmak isteyen oyuncular için, özellikle avatarla gezerken.
+
+**Lütfen müzik ekleme.** Sitenin kendi müziği var.
 
 ## Pull request'ine ne olur
 
@@ -19,7 +22,7 @@ En kolay yol, hazırlığı yapay zekâna bırakmaktır. [opencities.dev](https:
 2. **Bir kişi** sonuca 3D olarak bakar.
 3. Birleştirildikten sonra değişikliğin opencities.dev'de yayımlanır ve GitHub kullanıcı adın katkıda bulunanlar sayfasına eklenir.
 
-**Kişi başına günde en fazla 5 şehir, 5 bina ve 1 tüm uygulama pull requesti inceliyoruz,** böylece herkese sıra geliyor. Daha fazlasını açabilirsin, kalanlar ertesi günü bekler. Görüntüleyiciyi, siteyi veya bütün şehirlerin kullandığı başka bir kodu değiştiren her şey, bir şehirle birlikte gelse bile tüm uygulama sayılır.
+**Kişi başına günde en fazla 5 şehir, 5 bina ve 2 tüm uygulama pull requesti inceliyoruz,** böylece herkese sıra geliyor. Daha fazlasını açabilirsin, kalanlar ertesi günü bekler. Görüntüleyiciyi, siteyi veya bütün şehirlerin kullandığı başka bir kodu değiştiren her şey, bir şehirle birlikte gelse bile tüm uygulama sayılır.
 
 ## İyi ilk katkılar
 

@@ -15,5 +15,6 @@ both the copyright notice above the license and the font's name records.
 | Overpass 600 | Version 4.000 | [@fontsource/overpass 5.3.1](https://www.npmjs.com/package/@fontsource/overpass/v/5.3.1) | [OFL 1.1](fonts/overpass-OFL.txt) | None | latin, unchanged | 17,536 |
 | Overpass 600 | Version 4.000 | [@fontsource/overpass 5.3.1](https://www.npmjs.com/package/@fontsource/overpass/v/5.3.1) | [OFL 1.1](fonts/overpass-OFL.txt) | None | latin-ext, unchanged | 20,672 |
 | Overpass 600 | Version 4.000 | [@fontsource/overpass 5.3.1](https://www.npmjs.com/package/@fontsource/overpass/v/5.3.1) | [OFL 1.1](fonts/overpass-OFL.txt) | None | cyrillic, unchanged | 11,068 |
+| Overpass 600 | Version 4.000 | [@fontsource/overpass 5.3.1](https://www.npmjs.com/package/@fontsource/overpass/v/5.3.1) | [OFL 1.1](fonts/overpass-OFL.txt) | None | cyrillic-ext, unchanged | 6,940 |
 | Tinos 400 | Version 1.340 | [@fontsource/tinos 5.3.1](https://www.npmjs.com/package/@fontsource/tinos/v/5.3.1) | [OFL 1.1](fonts/tinos-OFL.txt) | None | latin, unchanged | 17,848 |
 | Tinos 400 | Version 1.340 | [@fontsource/tinos 5.3.1](https://www.npmjs.com/package/@fontsource/tinos/v/5.3.1) | [OFL 1.1](fonts/tinos-OFL.txt) | None | latin-ext, unchanged | 76,348 |

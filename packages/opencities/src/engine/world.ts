@@ -6,6 +6,7 @@ import { pairs } from "./facades.ts";
 import { tileOf } from "./grid.ts";
 import { type Deck, decksOf, type Ground, paintFlat } from "./hills.ts";
 import { buildLight, type Time } from "./light.ts";
+import { skyPictures } from "./sky.ts";
 import { type Part, partGeometry } from "./parts.ts";
 import { treeVariation } from "./scenery-format.mjs";
 import { buildingFragment, buildingVertex, flatFragment, flatVertex, LIGHT, type Look, shadowFragment, skyFragment, skyVertex, terrainFragment, terrainVertex, treeFragment, treeShadowVertex, treeVertex } from "./shaders.ts";
@@ -104,7 +105,8 @@ export function mountWorld(el: HTMLElement, { base = "/world", camera: start, on
   };
   const defines = { PHOTO: 1, HILLS: 1, TILED: 1 }, colors = (list: string[]) => ({ value: list.map((c) => new THREE.Color(c)) }), lookOf = (style: string): Look => STYLES[style] ?? STYLES.city;
 
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(40_000, 32, 16), new THREE.ShaderMaterial({ vertexShader: skyVertex, fragmentShader: skyFragment, uniforms: shared, side: THREE.BackSide, depthWrite: false }));
+  const pictures = skyPictures(), reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(40_000, 32, 16), new THREE.ShaderMaterial({ vertexShader: skyVertex, fragmentShader: skyFragment, uniforms: { ...shared, ...pictures.uniforms }, side: THREE.BackSide, depthWrite: false }));
   sky.renderOrder = -10;
   sky.frustumCulled = false;
   // The country between and beyond the cities, until a light map fills it in.
@@ -289,7 +291,7 @@ export function mountWorld(el: HTMLElement, { base = "/world", camera: start, on
   const draw = (now: number) => {
     frame = 0;
     if (closed) return;
-    const dt = Math.max(0, Math.min(0.05, (now - before) / 1000 || 0)), follow = Math.min(1, dt * 9);
+    const elapsed = Math.max(0, (now - before) / 1000 || 0), dt = Math.min(.05, elapsed), follow = Math.min(1, dt * 9);
     before = now;
     let moving = 0;
     for (const k of ["angle", "rise", "distance", "x", "z"] as const) { const step = (goal[k] - cam[k]) * follow; cam[k] += step; moving += Math.abs(step) / (k === "angle" || k === "rise" ? 0.001 : cam.distance * 0.001); }
@@ -322,6 +324,7 @@ export function mountWorld(el: HTMLElement, { base = "/world", camera: start, on
       trees.near.visible = close; trees.far.visible = !close && away < (small ? 3000 : 5200); trees.shadow.visible = away < (small ? 1500 : 3000);
     }
     if (shadeAt && now >= shadeAt) { shadeAt = 0; shade(true); } else if (shaded.value) shade(false);
+    pictures.update(renderer, Math.min(.2, elapsed), lat0 - cam.z / M, reduced, wake);
     renderer.render(scene, camera);
     // The water moves, but a map at rest needs only a few pictures a second.
     if (moving > 0.01 || jobs.length || shadeAt) wake(); else rest = setTimeout(wake, 120);
@@ -365,7 +368,7 @@ export function mountWorld(el: HTMLElement, { base = "/world", camera: start, on
   return {
     pose: () => ({ at: [lat0 - goal.z / M, lon0 + goal.x / across0], facing: (-goal.angle * 180) / Math.PI, rise: goal.rise, distance: goal.distance }),
     status,
-    setTime: (t) => { light.set(t); wake(); },
+    setTime: (t) => { light.set(t); pictures.set(t); wake(); },
     remove() {
       closed = true;
       life.abort();
@@ -374,6 +377,7 @@ export function mountWorld(el: HTMLElement, { base = "/world", camera: start, on
       watch.disconnect();
       for (const [who, name, run] of on) who.removeEventListener(name, run as EventListener);
       tiles.dispose();
+      pictures.dispose(renderer);
       for (const m of maps) { m.target.depthTexture?.dispose(); m.target.dispose(); }
       for (const g of [crowns, sky.geometry, plain.geometry]) g.dispose();
       for (const m of [...leaves, under, dark, sky.material, plain.material]) m.dispose();

@@ -55,8 +55,8 @@ export function Explore({ places, current, onPick, onNear, onAdd, onClose }: { p
         <Handle title={title} height={height} onHeight={setHeight} middle={MIDDLE} />
         <div className={`grid gap-2.5 border-b border-line px-4 pt-1 pb-3 lg:gap-3 lg:p-5 landscape:max-lg:grid-cols-2 ${hidden}`}>
           <div className="flex items-center justify-between gap-3 max-lg:hidden"><button onClick={onClose} className="-ms-2 min-h-11 rounded-lg px-2 text-start font-medium text-link">{back}</button><LanguagePicker /></div>
-          <div className="flex items-end justify-between gap-3 max-lg:hidden">
-            <h2 className="text-[2.75rem] leading-none">{title}</h2>
+          <div className="flex items-center justify-between gap-3 max-lg:hidden">
+            <h2 className="text-[1.625rem] leading-none whitespace-nowrap">{title}</h2>
             <Link href={addressIn(language, "/passport")} className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-[#1d6b4c] px-4 font-semibold text-white hover:brightness-110"><PassportIcon />{t("passport")}</Link>
           </div>
           <div className="flex gap-2">

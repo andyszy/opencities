@@ -70,19 +70,14 @@ const save = (id, name, d, { height, ...more }) => writeFileSync(new URL(`${id}.
 }
 // Wat Tham Suea: the brick-orange pagoda with eight sides and nine floors, on its terrace.
 {
-  const ORANGE = "#c26a3c", LIGHT = "#d58a55", DARK = "#94482a", GOLD = "#c99a3f";
+  const ORANGE = "#c26a3c", LIGHT = "#d58a55";
   const d = draw([13.9540884, 99.6051146], 0), C = [-5.8, -15.1], [u, v] = C;
   d.add([[-23.4, 11.6], [-4, 5.1], [-2.3, 9.9], [0.2, 9.1], [1.3, 12.3], [6.9, 10.4], [5.6, 6.7], [8.5, 5.7], [7, 1.2], [24.3, -4.6], [11.7, -41.7], [-35.9, -25.7]], 0, 4, "#e3d3b4", { windows: "separate", roofColor: "#c9b9a0" });
-  const R = [18.4, 17.4, 16.2, 14.9, 13.4, 11.8, 10, 8.2, 6.4], step = 6.1;
-  R.forEach((r, k) => {
-    const y = 4 + k * step, o = { u, v, off: 0.5 };
-    d.ring(r - 1, y, y + 4.2, ORANGE, o); d.ring(r, y, y + 0.7, DARK, o); d.ring(r - 0.5, y + 0.7, y + 1.2, LIGHT, o);
-    for (const [a, b, c] of [[0.6, 4.2, LIGHT], [0, 4.7, DARK], [0.5, 5.2, ORANGE], [1, 5.7, DARK]]) d.ring(r - a, y + b, y + b + 0.5, c, o);
-    // A framed window with a small gable on each side, and a finial on each corner.
-    for (let a = 0; a < 8; a++) { const t = (a * PI) / 4, f = (r - 1) * cos(PI / 8) + 0.1, [x, z] = [u + f * cos(t), v + f * sin(t)], w = Math.max(0.5, r * 0.09); d.ring(w * 1.5, y + 1.2, y + 3.6, LIGHT, { n: 6, u: x, v: z, roof: "pointed", roofHeight: 1 }); d.ring(w, y + 1.4, y + 2.6, "#4a3a30", { n: 6, u: x + 0.75 * w * cos(t), v: z + 0.75 * w * sin(t) }); const e = t + PI / 8; d.ring(0.4, y + 5, y + 7, GOLD, { n: 5, u: u + (r - 0.6) * cos(e), v: v + (r - 0.6) * sin(e), roof: "pointed", roofHeight: 1.5 }); }
-  });
-  const T = 4 + 9 * step; d.turned([[T, 5], [T + 2, 3.6], [T + 3.5, 3], [T + 5, 1.9], [T + 10, 0.9]], ORANGE, { u, v, step: 0.6 }); d.ring(0.7, T + 10, 75, GOLD, { u, v, roof: "pointed", roofHeight: 75 - T - 10.6 });
-  save("w1177267459", "Wat Tham Suea", d, { height: { value: 75, source: "https://th.wikipedia.org/wiki/%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%96%E0%B9%89%E0%B8%B3%E0%B9%80%E0%B8%AA%E0%B8%B7%E0%B8%AD_(%E0%B8%88%E0%B8%B1%E0%B8%87%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%81%E0%B8%B2%E0%B8%8D%E0%B8%88%E0%B8%99%E0%B8%9A%E0%B8%B8%E0%B8%A3%E0%B8%B5)" }, shapeSources: [osm(1177267459), photo("Kanchanaburi - Wat Tham Suea วัดถ้ำเสือ กาญจนบุรี (2019) - IMG 01.jpg"), photo("Wat Tham Suea,Kanchanaburi (62).jpg")], notes: "The height, the nine floors and the eight sides of the pagoda are published. Its width, tiers and colors are estimated from photos. The temple's great seated Buddha isn't drawn, because OpenStreetMap doesn't have it." });
+  // Plain steps, because the pagoda is a modern work: no windows, gables, small spires or moldings.
+  const R = [18.4, 17.4, 16.2, 14.9, 13.4, 11.8, 10, 8.2, 6.4], step = 6.1, T = 4 + 9 * step;
+  R.forEach((r, k) => d.ring(r - 0.5, 4 + k * step, 4 + (k + 1) * step, ORANGE, { u, v, off: 0.5, roofColor: LIGHT }));
+  d.ring(4.5, T, 75, ORANGE, { u, v, off: 0.5, roof: "pointed", roofHeight: 75 - T });
+  save("w1177267459", "Wat Tham Suea", d, { height: { value: 75, source: "https://th.wikipedia.org/wiki/%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%96%E0%B9%89%E0%B8%B3%E0%B9%80%E0%B8%AA%E0%B8%B7%E0%B8%AD_(%E0%B8%88%E0%B8%B1%E0%B8%87%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%81%E0%B8%B2%E0%B8%8D%E0%B8%88%E0%B8%99%E0%B8%9A%E0%B8%B8%E0%B8%A3%E0%B8%B5)" }, shapeSources: [osm(1177267459), photo("Kanchanaburi - Wat Tham Suea วัดถ้ำเสือ กาญจนบุรี (2019) - IMG 01.jpg"), photo("Wat Tham Suea,Kanchanaburi (62).jpg")], notes: "The height, the nine floors and the eight sides of the pagoda are published. Its width and colors are estimated from photos. It is a modern work, so it is drawn as plain steps. The temple's great seated Buddha isn't drawn, because OpenStreetMap doesn't have it." });
 }
 // The white building in front of it, at the top of the stairs.
 {
@@ -91,11 +86,11 @@ const save = (id, name, d, { height, ...more }) => writeFileSync(new URL(`${id}.
   for (let u = -22; u <= 22.1; u += 11) for (const v of [-5.1, 5.1]) d.ring(0.35, 9.5, 12, "#d6a950", { n: 6, u, v, roof: "pointed", roofHeight: 1 });
   save("w1177267460", "Front hall of Wat Tham Suea", d, { shapeSources: [osm(1177267460), photo("Wat Tham Suea,Kanchanaburi (62).jpg")], notes: "The height of about 9 m and the colors are estimated from a photo." });
 }
-// The Chinese pagoda of Wat Tham Khao Noi, next to it: seven floors, each with a balcony and a gray roof.
+// The Chinese pagoda of Wat Tham Khao Noi, next to it: seven floors, as plain steps because no page was found that says how old it is.
 {
-  const d = draw([13.9528513, 99.605573], 0), GRAY = "#5f6468", RED = "#a8473a", CREAM = "#d8cbb8", o = { off: 0.5, v: -0.5 };
+  const d = draw([13.9528513, 99.605573], 0), GRAY = "#5f6468", CREAM = "#d8cbb8", o = { off: 0.5, v: -0.5 };
   d.ring(15.5, 0, 1.2, "#cfc8ba", o);
-  for (let k = 0; k < 7; k++) { const r = 11.2 - k * 0.75, y = 1.2 + k * 4.5; d.ring(r - 1.6, y, y + 3.3, CREAM, { ...o, windows: "separate" }); for (let a = 0; a < 8; a++) { const t = ((a + 0.5) * PI) / 4; d.ring(0.28, y, y + 3.3, RED, { n: 6, u: (r - 0.4) * cos(t), v: -0.5 + (r - 0.4) * sin(t) }); d.ring(0.35, y + 3.9, y + 5.2, GRAY, { n: 5, u: (r + 0.9) * cos(t), v: -0.5 + (r + 0.9) * sin(t), roof: "pointed", roofHeight: 1.1 }); } d.ring(r - 0.2, y, y + 0.3, RED, o); d.ring(r + 1.3, y + 3.3, y + 3.7, GRAY, o); d.ring(r + 0.5, y + 3.7, y + 4.1, GRAY, o); d.ring(r - 0.4, y + 4.1, y + 4.5, GRAY, o); }
-  d.ring(6, 32.7, 35.7, GRAY, { ...o, roof: "pointed", roofHeight: 2.8 }); d.ring(0.5, 35, 38, "#c99a3f", { n: 6, v: -0.5, roof: "pointed", roofHeight: 1.5 });
-  save("w1177267189", "Pagoda of Wat Tham Khao Noi", d, { shapeSources: [osm(1177267189), photo("Wat Tham Suea,Kanchanaburi (62).jpg"), photo("Kanchanaburi - Wat Tham Suea วัดถ้ำเสือ กาญจนบุรี (2019) - IMG 01.jpg")], notes: "The height of about 38 m, the seven floors and the colors are estimated from photos, next to the pagoda of Wat Tham Suea." });
+  for (let k = 0; k < 7; k++) d.ring(11 - k * 0.75, 1.2 + k * 4.5, 1.2 + (k + 1) * 4.5, CREAM, { ...o, roofColor: GRAY });
+  d.ring(6, 32.7, 38, GRAY, { ...o, roof: "pointed", roofHeight: 5.2 });
+  save("w1177267189", "Pagoda of Wat Tham Khao Noi", d, { shapeSources: [osm(1177267189), photo("Wat Tham Suea,Kanchanaburi (62).jpg"), photo("Kanchanaburi - Wat Tham Suea วัดถ้ำเสือ กาญจนบุรี (2019) - IMG 01.jpg")], notes: "The height of about 38 m, the seven floors and the colors are estimated from photos, next to the pagoda of Wat Tham Suea. No page was found that says how old it is, so it is drawn as plain steps." });
 }

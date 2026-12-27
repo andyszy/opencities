@@ -1,6 +1,37 @@
 import { drawing, panel, polygon, put, rect } from './drawing.js';
 import { label } from './fonts.js';
 import { abbreviate, outerRight } from './names.js';
+export function generic({ name, name2, green }) {
+    const line = (text, cap) => label(text, 'Overpass', cap, 1, 0, true);
+    let main = line(name, name2 ? 34 : 41), lower = name2 ? line(name2, 26) : undefined;
+    // At 384 pixels, give a long dedication two lines before narrowing the letters.
+    if (!lower && main.width > 880) {
+        const gaps = [...name.matchAll(/ /g)].map(m => m.index);
+        const split = gaps.sort((a, b) => Math.abs(a - name.length / 2) - Math.abs(b - name.length / 2))[0];
+        if (split) {
+            main = line(name.slice(0, split), 34);
+            lower = line(name.slice(split + 1), 34);
+        }
+    }
+    const h = lower ? 144 : 96, w = Math.min(1152, Math.max(288, main.width + 56, (lower?.width ?? 0) + 56));
+    const d = drawing(w, h, lower ? .3 : .2);
+    // MUTCD 11th edition, section 2D.45, paragraphs 26 and 28: standard guide sign color of green, white legend.
+    // Read in the Internet Archive's copy: https://web.archive.org/web/20260706182751/https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/Chapter2d.pdf
+    panel(d, green ? '#00694b' : '#3d4a57', 8);
+    rect(d, 6, 6, w - 12, h - 12, 4, '#fff', 2.5);
+    function centre(run, y, room) {
+        const scale = Math.min(1, (w - 56) / run.width);
+        run.sx *= scale;
+        run.width *= scale;
+        run.sy = Math.min(1, room / (run.ascent + run.descent));
+        // Center capitals on the plate. Other scripts go by their own height.
+        put(d, run, w / 2, y + (run.ascent - (run.device ? run.descent : 0)) * run.sy / 2, '#fff', 'center');
+    }
+    centre(main, lower ? 43 : 48, lower ? 56 : 70);
+    if (lower)
+        centre(lower, 104, 50);
+    return d;
+}
 export function london(sign) {
     const { name } = abbreviate('london', sign.name);
     const type = (text) => label(text, 'Archivo Narrow', 35, .95, .025);

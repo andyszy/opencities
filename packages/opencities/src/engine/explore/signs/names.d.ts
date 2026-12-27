@@ -1,6 +1,7 @@
 export type Sign = {
     name: string;
     name2?: string;
+    green?: boolean;
     block?: string | number;
     arrow?: 'left' | 'right';
     outer?: 'left' | 'right';
@@ -26,14 +27,15 @@ declare const cities: {
     waikiki: string[];
     chicago: string[];
 };
-export type StyleId = keyof typeof cities;
+type LocalStyle = keyof typeof cities;
+export type StyleId = LocalStyle | 'generic';
 export type Location = {
     city?: string;
     country?: string;
     lat?: number;
     lon?: number;
 };
-export declare function styleFor({ city, country, lat, lon }: Location): StyleId | undefined;
+export declare function styleFor({ city, country, lat, lon }: Location): LocalStyle | undefined;
 export declare function abbreviate(style: StyleId, input: string): {
     name: string;
     prefix: string;

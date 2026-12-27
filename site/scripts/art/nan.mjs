@@ -1,4 +1,5 @@
-// Temples of Nan, in Thailand, as light 3D models: Wat Phumin, Wat Phra That Chae Haeng, Wat Phra That Chang Kham, Wat Ming Muang, and the walking Buddha of Wat Phra That Khao Noi.
+// Temples of Nan, in Thailand, as light 3D models: Wat Phumin, Wat Phra That Chae Haeng, Wat Phra That Chang Kham, Wat Ming Muang, and Wat Phra That Khao Noi.
+// The hall and city pillar shrine of Wat Ming Muang are treated as modern, so they are plain shapes. The modern walking Buddha of Wat Phra That Khao Noi isn't drawn, only its terrace. Keep them so.
 // Spots and outlines are from OpenStreetMap where it has them. Shapes and colors are estimated from openly licensed photos on Wikimedia Commons, named in each file.
 // Run after "npm run new", because the models rest on the map's ground: node site/scripts/art/nan.mjs GITHUB_USERNAME
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -155,34 +156,22 @@ const m0 = (a, u, v) => a.m.circle(a.at(u, v).slice(0, 2), 0.38, 8);
   m.save("w1489166430", "Wat Phra That Chang Kham", `Drawn in code by site/scripts/art/nan.mjs. The chedi's outline is from OpenStreetMap. Where the two halls stand is from the temple's own plan, in "Wat Phra That Chang Kham Woravihan - plattegrond P1020407.jpg". The sizes (the chedi about 35 m high), the elephants and the colors are estimated from "Wat Phra That Chang Kham.jpg", "Wat Phra That Chang Kham, bôt, chedi et viharn, Nan.jpg" and "Nan wat chang kham.jpg", all on Wikimedia Commons.`);
 }
 
-// Wat Ming Muang: a white hall covered in stucco, with the open shrine of the city pillar in front of it in the east.
+// Wat Ming Muang: a plain white hall under one steep roof, and the plain shape of the city pillar's shrine in front of it in the east.
 {
-  const AT = [18.774845, 100.769092], m = model(AT), STUCCO = "#dcdcd8", PALE = "#efefec", GRAY = "#b9bab8", a = axis(m, [-9.5, 0], 0); a.m = m;
-  a.box(-16.4, 15, -8.4, 8.4, -3, 1.4, PALE); a.box(-12.6, 9.4, -5.8, 5.8, 1.3, 5.6, STUCCO);
-  for (const [u0, u1, ridge, eave] of [[-13.6, 9.8, 14.2, 5], [-9.8, 6.6, 15.4, 5.6]]) a.roof({ u0, u1, w: 7.4, ridge, eave, tile: "#a5502f", trim: PALE, horn: PALE }); a.roof({ u0: 8.6, u1: 14.2, w: 5.8, ridge: 11.4, eave: 5, tile: "#a5502f", trim: PALE, horn: PALE, out: [0, 1] });
-  a.gable(9.45, 1, 7.2, 14.2, 5, GRAY); a.gable(-12.65, -1, 7.2, 14.2, 5, GRAY); a.gable(13.4, 1, 5.6, 11.4, 5, STUCCO); a.panel(9.5, 1, [[-1.3, 1.4], [1.3, 1.4], [1.3, 4.6], [0, 5.8], [-1.3, 4.6]], "#4a4644");
-  for (const u of [10.6, 13.4]) for (const v of [-4.2, -1.8, 1.8, 4.2]) { const p = a.at(u, v).slice(0, 2); m.solid(m.circle(p, 0.6, 8), 1.4, m.circle(p, 0.45, 8), 6, PALE); }
-  for (let u = -11; u < 9; u += 3) for (const s of [1, -1]) { a.box(u - 0.35, u + 0.35, s > 0 ? 5.8 : -7, s > 0 ? 7 : -5.8, 1.3, 5.2, PALE); a.window(u + 1.5, s * 5.86, s, 0.5, 2.6, 4.6, "#6d6a68"); }
-  for (let u = -8.6; u < 6; u += 2.4) a.horn(u, 0, 15.6, 0, 0, 1.5, PALE); for (let i = 0; i < 5; i++) a.box(15 + i * 0.4, 15.4 + i * 0.4, -2.4, 2.4, -2, 1.1 - i * 0.25, SHADE);
-  // The city pillar's shrine: four open sides, and four faces on top.
-  const c = [16.2, 0.2], s = axis(m, c, 0); tower(m, c, 4, 0, [[-2, 8, SHADE], [0.7, 8, PALE], [0.71, 6.7, PALE], [1.2, 6.7, SHADE]]); for (const x of [-3.7, -1.4, 1.4, 3.7]) for (const y of [-3.7, -1.4, 1.4, 3.7]) if (Math.abs(x) > 3 || Math.abs(y) > 3) { const p = [c[0] + x, c[1] + y]; m.solid(m.circle(p, 0.34, 8), 1.1, m.circle(p, 0.28, 8), 4.8, PALE); }
-  m.solid(m.circle(c, 0.5, 8), 1.1, m.circle(c, 0.3, 8), 4.4, GOLD); s.box(-4.4, 4.4, -4.4, 4.4, 4.7, 5.5, STUCCO);
-  for (let k = 0; k < 4; k++) { const f = axis(m, c, (k * PI) / 2); f.prism([[-2.6, 5.4], [2.6, 5.4], [2, 7.2], [0, 9], [-2, 7.2]], 2, 4.6, STUCCO, PALE); f.horn(4.4, 4.4, 5.5, 0.3, 0.3, 2.4, PALE); f.horn(4.5, 0, 9, 0.3, 0, 1.2, PALE); }
-  tower(m, c, 4, 0, [[5.4, 5.2, STUCCO], [8, 3.4, PALE], [8.4, 3.7, STUCCO], [8.8, 2.8, STUCCO], [10.4, 2.3, PALE], [10.8, 2.6, STUCCO], [11.2, 1.8, STUCCO], [12.4, 1.5, PALE], [12.7, 1.7, STUCCO], [13, 1.05, STUCCO]]); tower(m, c, 8, 0, [[12.9, 0.9, PALE], [14.4, 1, STUCCO], [15, 0.6, PALE], [15.6, 0.45, PALE], [16.6, 0.03, PALE]]);
-  m.save("w246657160", "Wat Ming Muang", `Drawn in code by site/scripts/art/nan.mjs. OpenStreetMap has the temple's wall and the spot of the city pillar's shrine, but not the hall. The hall stands west of the shrine and faces it, as geotagged photos show. The sizes (about 15 m to the hall's ridge), the stucco and the colors are estimated from "Wat Ming Mueang Nan 01.jpg", "Wat Ming Mueang Nan 02.jpg" and "Wat Ming Mueang Nan 03.jpg" on Wikimedia Commons.`);
+  const AT = [18.774845, 100.769092], m = model(AT), PALE = "#efefec", a = axis(m, [-9.5, 0], 0), roof = (w, eave, ridge) => [[-w, eave], [w, eave], [0, ridge]];
+  a.box(-16.4, 15, -8.4, 8.4, -3, 1.4, PALE); a.box(-12.6, 13, -5.8, 5.8, 1.3, 6.4, PALE);
+  a.prism(roof(7.4, 5.4, 15.4), -13.6, 9.8, "#a5502f", PALE); a.prism(roof(5.8, 5.2, 11.4), 9.6, 14.2, "#a5502f", PALE);
+  // The shrine: a base, a block and a point.
+  const c = [16.2, 0.2], Q = Math.SQRT2; tower(m, c, 4, 0, [[-2, 5.6 * Q, SHADE], [1.2, 5.6 * Q, SHADE]]); tower(m, c, 4, 0, [[1.1, 3.9 * Q, PALE], [6.4, 3.9 * Q, PALE]]); tower(m, c, 4, 0, [[6.3, 3.9 * Q, PALE], [16.6, 0.05, PALE]]);
+  m.save("w246657160", "Wat Ming Muang", `Drawn in code by site/scripts/art/nan.mjs. OpenStreetMap has the temple's wall and the spot of the city pillar's shrine, but not the hall, which stands west of the shrine, as geotagged photos show. The sizes (about 15 m to the hall's ridge) and the colors are estimated from "Wat Ming Mueang Nan 01.jpg" on Wikimedia Commons. No page gives the age of the hall and the shrine, so they count as modern and are only plain shapes, without their stucco.`);
 }
 
-// Wat Phra That Khao Noi: the golden walking Buddha on a terrace that looks east over the town.
+// Wat Phra That Khao Noi: the terrace that looks east over the town, with the plain base of the walking Buddha. The statue is from 1999, so it isn't drawn.
 {
-  const AT = [18.769871, 100.751068], m = model(AT), a = axis(m, [0, 0], (-28 * PI) / 180), body = (rings, color) => { const ring = ([, d, w, u = 0, v = 0]) => Array.from({ length: 12 }, (_, i) => a.at(u + d * cos((i * PI) / 6), v + w * sin((i * PI) / 6)).slice(0, 2)); for (let i = 0; i + 1 < rings.length; i++) m.solid(ring(rings[i]), rings[i][0], ring(rings[i + 1]), rings[i + 1][0], color); };
-  a.box(-9, 8, -10, 10, -14, 0.4, SHADE, "#8fa09c"); for (const [u0, u1, v0, v1] of [[7.7, 8, -10, 10], [-9, 8, 9.7, 10], [-9, 8, -10, -9.7]]) a.box(u0, u1, v0, v1, 0.4, 1.2, WHITE); for (let v = -10; v <= 10; v += 2.5) { const p = a.at(7.85, v).slice(0, 2); m.solid(m.circle(p, 0.42, 4), 0.4, m.circle(p, 0.42, 4), 1.5, "#a5654c"); m.solid(m.circle(p, 0.42, 4), 1.5, m.circle(p, 0.03, 4), 2.2, "#a5654c"); }
-  a.box(-3.4, 3.4, -3.4, 3.4, 0.4, 1.7, WHITE); a.box(-2.6, 2.6, -2.6, 2.6, 1.7, 2.3, "#a5654c", WHITE); body([[2.3, 1.9, 1.9], [2.7, 1.5, 1.5], [3.3, 1.5, 1.5], [3.7, 1.75, 1.75], [3.9, 1.7, 1.7]], DEEP);
-  // One foot forward, the robe, the shoulders and arms, then the head with its flame.
-  for (const [u, v] of [[0.55, 0.38], [-0.35, -0.38]]) { a.box(u - 0.5, u + 0.75, v - 0.26, v + 0.26, 3.9, 4.15, BRIGHT); body([[4.1, 0.27, 0.27, u, v], [5.2, 0.36, 0.34, u * 0.8, v]], GOLD); }
-  body([[4.8, 0.85, 0.95, 0.1], [6, 0.7, 0.85, 0.05], [7.6, 0.72, 0.95], [8.6, 0.6, 0.78], [9.7, 0.66, 1.05], [10.4, 0.55, 1.15], [10.75, 0.3, 0.5], [11.1, 0.26, 0.28]], GOLD); body([[4.9, 0.12, 0.4, -0.7, 0.75], [7.4, 0.15, 0.3, -0.3, 0.95], [9, 0.18, 0.25, -0.05, 1]], DEEP);
-  body([[7.1, 0.14, 0.13, 0.15, -1.3], [8.7, 0.2, 0.18, 0, -1.3], [10.4, 0.28, 0.26, 0, -1.02]], BRIGHT); body([[8.7, 0.2, 0.2, 0.1, 1.2], [10.4, 0.28, 0.26, 0, 1.02]], BRIGHT); a.box(0.1, 1.15, 0.85, 1.2, 8.7, 9.05, BRIGHT); a.box(0.95, 1.15, 0.8, 1.25, 8.9, 9.8, BRIGHT);
-  body([[11, 0.34, 0.32], [11.4, 0.55, 0.48], [12, 0.6, 0.55], [12.5, 0.42, 0.4], [12.8, 0.25, 0.25], [13.6, 0.03, 0.03]], BRIGHT);
-  m.save("n9976714290", "Wat Phra That Khao Noi", `Drawn in code by site/scripts/art/nan.mjs. The spot of the walking Buddha is from OpenStreetMap. The statue (about 9.5 m), its base, the terrace and the colors are estimated from "Wat Phra That Khao Noi.jpg", "Wat Phra That Khao Noi 2.jpg" and "Prathat khaonoi 03.jpg" on Wikimedia Commons. They show it from behind, so its front is made up, except for the raised hand.`, ["w1089037560"]);
+  const AT = [18.769871, 100.751068], m = model(AT), a = axis(m, [0, 0], (-28 * PI) / 180);
+  a.box(-9, 8, -10, 10, -14, 0.4, SHADE, "#8fa09c"); for (const [u0, u1, v0, v1] of [[7.7, 8, -10, 10], [-9, 8, 9.7, 10], [-9, 8, -10, -9.7]]) a.box(u0, u1, v0, v1, 0.4, 1.2, WHITE);
+  a.box(-3.4, 3.4, -3.4, 3.4, 0.4, 1.7, WHITE); a.box(-2.6, 2.6, -2.6, 2.6, 1.7, 2.3, WHITE);
+  m.save("n9976714290", "Wat Phra That Khao Noi", `Drawn in code by site/scripts/art/nan.mjs. The spot of the terrace is from OpenStreetMap. The terrace, the base and the colors are estimated from "Wat Phra That Khao Noi.jpg" on Wikimedia Commons. The walking Buddha that stands here is a modern statue, so it is left out.`, ["w1089037560"]);
 }
 
 // The hilltop behind the Buddha: the white chedi in its wall, the hall beside it, and the forest on the slopes.

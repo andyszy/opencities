@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import * as THREE from "three";
-import { addSigns, cornersFrom, signStyle } from "../src/builder/signs.mjs";
+import { addSigns, cornersFrom, english, signStyle } from "../src/builder/signs.mjs";
 import { checkSigns } from "../src/check.mjs";
 import { flatten } from "../src/engine/data.ts";
 import { groundOf } from "../src/engine/hills.ts";
@@ -11,7 +11,7 @@ import { worldOf } from "../src/engine/explore/collide.ts";
 import { roadsOf } from "../src/engine/explore/roads.ts";
 import { postsOf, signalsNear } from "../src/engine/explore/posts.ts";
 import { shopsOf } from "../src/engine/explore/shops.ts";
-import { measure } from "../src/engine/explore/signs/index.js";
+import { fontsFor, measure, toSVG } from "../src/engine/explore/signs/index.js";
 import { faceOf, mountSigns, streetSigns } from "../src/engine/explore/street-signs.ts";
 import { thingsOf } from "../src/engine/explore/things.ts";
 
@@ -87,19 +87,105 @@ test("a district's lettering stops at its boundary even if the map center is out
   ]) {
     const place = { id, name, center, reach: 6000 };
     assert.equal(signStyle(place), style);
-    assert.deepEqual(crossing(place, { name: "One" }, { name: "Two" }).corners, []);
+    const outside = crossing(place, { name: "One" }, { name: "Two" });
+    assert.deepEqual(outside.corners, [[...center, 0, 90, 1, 0, 1]]);
+    assert.equal(outside.green, true);
+    assert.deepEqual(checkSigns({ ...file, style, ...outside }, place), []);
     const f = { ...file, style, corners: [[...inside, 0, 90, 1, 0]] };
     assert.deepEqual(checkSigns(f, place), []);
     assert.match(checkSigns({ ...f, corners: [[...center, 0, 90, 1, 0]] }, place).join(), /outside/);
   }
 });
 
-test("an unstyled place stops before asking the map service", async () => {
-  const folder = new URL("../../../places/us/boston/", import.meta.url);
+test("a park stops before asking the map service", async () => {
+  const folder = new URL("../../../places/us/yosemite/", import.meta.url);
   assert.equal(signStyle(JSON.parse(readFileSync(new URL("place.json", folder)))), undefined);
   const messages = [];
   await addSigns(folder.pathname, (s) => messages.push(s));
-  assert.match(messages[0], /No street sign style/);
+  assert.match(messages[0], /No street signs for parks/);
+});
+
+test("plain signs use the local name, then a mapped Latin name in order of preference", () => {
+  const plain = (country, tags) => crossing({ id: `${country}/city`, center: [1, 1], reach: 1000 }, tags, { name: "Oak" }).names.find(([s]) => s !== "Oak");
+  const names = { name: "شارع الرشيد", "name:ar-Latn": "Al Rashid", "name:fr": "Rue Rachid" };
+  assert.deepEqual(plain("iq", names), [names.name, "Al Rashid"]);
+  assert.deepEqual(plain("iq", { ...names, int_name: "Al Rasheed" }), [names.name, "Al Rasheed"]);
+  assert.deepEqual(plain("iq", { ...names, int_name: "Al Rasheed", "name:en": "Rashid Street" }), [names.name, "Rashid Street"]);
+  assert.deepEqual(plain("iq", { name: "شارع الرشيد Al Rasheed Street" }), [names.name, "Al Rasheed Street"]);
+  assert.deepEqual(plain("gr", { name: "Αθηνάς - Athinas" }), ["Αθηνάς", "Athinas"]);
+  assert.deepEqual(plain("gr", { name: "Athinas (Αθηνάς)" }), ["Αθηνάς", "Athinas"]);
+  assert.deepEqual(plain("jp", { name: "通り", "name:en": "通り", "name:ja_rm": "Dōri" }), ["通り", "Dōri"]);
+  // No country gets a rule of its own about which language comes first.
+  assert.deepEqual(plain("il", { name: "ديزنغوف", "name:he": "דיזנגוף", "name:en": "Dizengoff" }), ["ديزنغوف", "Dizengoff"]);
+  assert.deepEqual(plain("in", { name: "Altamount Road (S K Barodawala Marg)" }), ["Altamount Road"]);
+  assert.deepEqual(plain("de", { name: "Straße", "name:en": "Street", "name:he": "רחוב" }), ["Straße"]);
+  assert.deepEqual(plain("th", { name: "ซอยสุขุมวิท 3/1" }), ["ซอยสุขุมวิท 3/1"]);
+  assert.deepEqual(plain("in", { name: "महात्मा गांधी मार्ग", "name:hi-Latn": "Mahatma Gandhi Marg" }), ["महात्मा गांधी मार्ग", "Mahatma Gandhi Marg"]);
+});
+
+test("local street words, numbered streets and dates stay, but not approaches and route numbers", () => {
+  for (const [country, street, bridge] of [
+    ["pl", "Aleja 3 Maja", "Most Poniatowskiego"], ["cz", "U Mostu", "Karlův most"],
+    ["it", "Via XX Settembre", "Ponte Sisto"], ["pt", "Rua 25 de Abril", "Ponte 25 de Abril"],
+    ["th", "ถนนพระรามที่ ๑", "สะพานพระราม ๘"], ["in", "Hill Road", "Dadar Flyover"], ["iq", "شارع 14 تموز", "جسر الجمهورية"],
+  ]) {
+    const place = { id: `${country}/city`, center: [1, 1], reach: 1000 };
+    const count = (name, tags) => crossing(place, { name: street }, { name, ...tags }).corners.length;
+    assert.equal(count("Oak"), 1, street);
+    for (const s of [bridge, "A1", "E 45", "NH-48", "I-95", "123"]) assert.equal(count(s), 0, s);
+    for (const highway of ["trunk_link", "primary_link", "secondary_link", "tertiary_link"]) assert.equal(count("Oak", { highway }), 0);
+    assert.equal(count("Alley 23", { highway: "service", service: "alley" }), 0);
+    assert.equal(count("Oak", { access: "private" }), 0);
+    // Residents' streets in an old town have signs. In English-speaking countries the tag marks a private road.
+    assert.equal(count("Oak", { motor_vehicle: "private" }), english.has(country) ? 0 : 1);
+  }
+});
+
+test("one street gets its French line only in the Quarter", () => {
+  const place = { id: "us/new-orleans", center: [29.951, -90.08], reach: 6000 };
+  const p = { lat: 29.957, lon: -90.065 }, q = { lat: 29.951, lon: -90.08 };
+  const road = (name, nodes, geometry, tags) => ({ id: nodes.at(-1), nodes, geometry, tags: { highway: "residential", name, ...tags } });
+  const data = cornersFrom([road("Royal Street", [1, 2], [p, q], { "name:fr": "Rue Royale" }),
+    road("One", [1, 3], [p, { ...p, lat: 29.96 }]), road("Two", [2, 4], [q, { ...q, lat: 29.96 }])], place);
+  assert.deepEqual(data.names, [["One"], ["Royal Street", "Rue Royale"], ["Royal Street"], ["Two"]]);
+  assert.deepEqual(data.corners.map((c) => c.slice(6)), [[], [1]]);
+  const mixed = { ...file, ...data, style: "new-orleans" };
+  assert.deepEqual(checkSigns(mixed, place), []);
+  const [inside, outside] = mixed.corners;
+  for (const bad of [{ green: false }, { green: undefined }, { corners: [[...inside, 1], outside] },
+    { corners: [inside, outside.with(6, 2)] }, { corners: [inside, outside.with(2, 1)] }]) {
+    assert.ok(checkSigns({ ...mixed, ...bad }, place).length);
+  }
+});
+
+test("Boston uses six numbers and green, while a plain corner outside London uses seven and no green", () => {
+  const boston = { id: "us/boston", center: [42.36, -71.06], reach: 1000 };
+  const style = signStyle(boston), data = crossing(boston, { name: "Beacon Street" }, { name: "Park Street" });
+  assert.equal(style, "generic");
+  assert.equal(data.corners[0].length, 6);
+  assert.deepEqual(checkSigns({ ...file, ...data, style }, boston), []);
+  assert.ok(checkSigns({ ...file, ...data, style, green: undefined }, boston).length);
+  assert.ok(checkSigns({ ...file, ...data, style, corners: [[...data.corners[0], 1]] }, boston).length);
+  const london = { id: "gb/london", name: "London", center: [51.68, -0.1], reach: 6000 };
+  const mixed = { ...file, style: "london", nodes: [1, 2], names: [["One"], ["Two"], ["Αθηνάς", "Athinas"]],
+    corners: [[...london.center, 0, 90, 1, 0], [51.7, -0.1, 0, 90, 2, 0, 1]] };
+  assert.deepEqual(checkSigns(mixed, london), []);
+  assert.ok(checkSigns({ ...mixed, green: true }, london).length);
+  assert.ok(checkSigns({ ...mixed, corners: [mixed.corners[0].with(4, 2), mixed.corners[1]] }, london).length);
+  assert.ok(checkSigns({ ...mixed, names: [["One"], ["Two"], ["Athinas", "Αθηνάς"]] }, london).length);
+  assert.equal(signStyle({ id: "us/los-angeles", center: [34.09, -118.2] }, [34.09, -118.14]), "generic");
+});
+
+test("plain plates fit long names and leave device scripts to the device", () => {
+  const name = "W".repeat(60);
+  assert.ok(measure("generic", { name }).width <= 2.5);
+  assert.match(toSVG("generic", { name, green: true }), new RegExp(`#00694b.*>${name}<`));
+  for (const name of ["12 شارع الرشيد", "רחוב 3", "ถนนสุขุมวิท", "महात्मा गांधी मार्ग", "Αθηνάς", "လမ်း", "道", "길", "ქუჩა", "փողոց", "መንገድ"]) {
+    assert.deepEqual(fontsFor("generic", { name }), []);
+    const svg = toSVG("generic", { name, name2: "Main Street" });
+    assert.match(svg, /#3d4a57.*letter-spacing="0".*font-kerning="normal".*>Main Street</);
+    if (/[\p{Script=Hebrew}\p{Script=Arabic}]/u.test(name)) assert.match(svg, /direction="rtl" text-anchor="end"/);
+  }
 });
 
 test("the check rejects bad names, nodes, coordinates, indexes and bearings", () => {
@@ -174,7 +260,23 @@ for (const style of ["london", "paris"]) test(`${style} plates stay flush with t
   for (const p of plates) assert.ok(p.y === 4.08 && Math.hypot(p.x, p.z) <= 12);
   assert.deepEqual(place(here, (s) => s.nz === 0).plates, [plates[1]]);
   assert.equal(place(here, () => false), undefined);
-  assert.equal(place(world, yes), undefined);
+  const low = mountSigns({ ...file, style }, corner, [0, 0], world, roads, yes, yes);
+  assert.equal(low.length, 2);
+  for (const { plates: [p], legs } of low) {
+    assert.equal(p.y, 0.72);
+    assert.ok(Math.abs(p.index ? p.nz : p.nx) < 1e-8);
+    assert.ok(p.nx * p.x + p.nz * p.z < 0);
+    assert.equal(legs.length, 2);
+    for (const l of legs) {
+      assert.ok(Math.abs(Math.hypot(l.x - p.x, l.z - p.z) - p.wide * 0.4) < 1e-8);
+      assert.equal(l.tall, p.y - p.tall / 2);
+    }
+    assert.ok(roads.edge(p.x, p.z) >= 0.5 + p.wide / 2);
+  }
+  const [a, b] = low.map((m) => m.plates[0]);
+  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > (a.wide + b.wide) / 2);
+  assert.deepEqual(mountSigns({ ...file, style }, corner, [0, 0], world, roads, () => false, yes), []);
+  assert.deepEqual(mountSigns({ ...file, style }, corner, [0, 0], world, roads, yes, yes, { net: roadsOf([[40, -200, 0, 200, 0]]), walks: 0 }), []);
 });
 
 function drawing(t) {
@@ -190,8 +292,59 @@ function drawing(t) {
   };
   t.after(() => { delete globalThis.document; delete globalThis.location; delete globalThis.Path2D; delete globalThis.FontFace; });
   const renderer = { initTexture() {}, copyTextureToTexture(_, sheet) { copies.push(sheet); } }, scene = new THREE.Scene();
-  return { renderer, scene, fonts, copies, loaded };
+  return { renderer, scene, fonts, copies, loaded, pen };
 }
+
+test("a low plate leaves the door clear, avoids obstacles at its ends and moves when a lamp arrives", async (t) => {
+  const { renderer, scene, loaded } = drawing(t), things = thingsOf(flat, roads), solids = [];
+  const london = { ...file, style: "london" };
+  const [first] = mountSigns(london, corner, [0, 0], world, roads, yes, yes);
+  const [p] = first.plates, end = { x: p.x + p.wide / 2, z: p.z, r: 0.1, tall: 4 };
+  const gate = { ax: end.x, az: end.z - 2, bx: end.x, bz: end.z + 2, half: 1, top: 3 };
+  const door = { ...world, near: () => [{ ...walls[0], rough: true, gates: [gate] }] };
+  assert.notDeepEqual(mountSigns(london, corner, [0, 0], door, roads, yes, yes)[0], first);
+  const stood = t.mock.method(things, "stand");
+  const signs = streetSigns(scene, world, roads, things, london, () => [0, 0], {}, true, "/viewer/");
+  const follow = () => signs.follow(renderer, 0, 0, solids, null);
+  follow();
+  loaded.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  follow();
+  assert.equal(scene.children[0].geometry.drawRange.count, 36 * 6);
+  // Street furniture keeps clear of these, so each of the four legs is listed.
+  const [posts, names] = stood.mock.calls.at(-1).arguments;
+  assert.ok(names && posts.length === 4 && posts.every((l) => [l.x, l.z, l.r, l.tall].every(Number.isFinite)));
+  const hits = (x, radius) => things.push({ x, y: 0, z: p.z }, radius, 1.4);
+  for (const radius of [0.35, 0.95]) for (const x of [p.x, end.x, first.legs[0].x]) assert.ok(hits(x, radius));
+  things.stand([end]);
+  follow();
+  things.stand([]);
+  assert.ok(!hits(p.x, 0.35));
+  follow();
+  assert.ok(hits(p.x, 0.35));
+  signs.dispose();
+  assert.ok(!hits(p.x, 0.35));
+});
+
+test("one street can have both a wall plate and a plain blade without sharing their pictures", async (t) => {
+  const { renderer, scene, loaded, copies, pen, fonts } = drawing(t), here = worldOf(walls, flat, []);
+  const roadsNear = roadsOf([[12, -400, 0, 400, 0], [10, 0, -400, 0, 400], [10, -180, -400, -180, 400]]);
+  const mixed = { ...file, style: "london", corners: [[0, 0, 0, 90, 1, 0], [-90, 0, 0, 90, 1, 0, 1]] };
+  const things = thingsOf(flat, roadsNear), stand = t.mock.method(things, "stand"), text = t.mock.method(pen, "fillText");
+  const signs = streetSigns(scene, here, roadsNear, things, mixed, (p) => p, {}, true, "/viewer/");
+  const follow = () => signs.follow(renderer, 0, 0, walls, null);
+  follow();
+  assert.deepEqual([...fonts].map((f) => f.family).sort(), ["SMS Archivo Narrow", "SMS Overpass"]);
+  loaded.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  follow(); follow();
+  assert.equal(copies.length, 4);
+  assert.equal(stand.mock.calls.at(-1).arguments[0].length, 2);
+  assert.equal(scene.children[0].geometry.drawRange.count, 26 * 6);
+  const labels = text.mock.calls.map((c) => c.arguments[0]);
+  assert.ok(labels.includes("Market Street") && labels.includes("MARKET"));
+  signs.dispose();
+});
 
 function cornerShop(t, blocks = walls) {
   const { renderer, scene } = drawing(t), here = worldOf(blocks, flat, []);
@@ -246,11 +399,57 @@ test("the nearest crossings win, with two posts per crossing but only one pictur
   await new Promise((resolve) => setImmediate(resolve));
   signs.follow(renderer, 0, 0, solids, null);
   const [posts] = stand.mock.calls.at(-1).arguments;
-  assert.equal(posts.length, 32);
+  assert.equal(posts.length, 50);
   assert.ok(posts.some((p) => Math.hypot(p.x, p.z) < 6));
-  assert.ok(posts.every((p) => Math.hypot(p.x, p.z) < 75));
+  assert.ok(posts.every((p) => Math.hypot(p.x, p.z) < 91));
   assert.equal(copies.length, 2);
   assert.equal(scene.children.length, 1);
+});
+
+test("the phone sheet fills by distinct faces, then reuses them without overflowing the mesh", async (t) => {
+  const { scene, renderer, copies } = drawing(t), solids = [], line = [-90, -60, -30, 0, 30, 60, 90];
+  const net = roadsOf(line.flatMap((n) => [[6, -300, n * 2, 300, n * 2], [6, n * 2, -300, n * 2, 300]]));
+  const distance = ([x, z]) => Math.hypot(x - 1, z - 2.3);
+  const points = line.flatMap((x) => line.map((z) => [x, z])).sort((a, b) => distance(a) - distance(b));
+  const names = Array.from({ length: 18 }, (_, i) => [`Main ${i}`]);
+  const corners = points.map(([x, z], i) => [x, z, i < 9 ? 2 * i : 0, 90, i < 9 ? 2 * i + 1 : 1, 0]).reverse();
+  const things = thingsOf(flat, net), stand = t.mock.method(things, "stand");
+  const signs = streetSigns(scene, world, net, things, { ...file, style: "los-angeles", names, corners }, (p) => p, {}, true, "/viewer/");
+  t.after(() => signs.dispose());
+  const follow = () => signs.follow(renderer, 1, 2.3, solids, null);
+  follow();
+  await new Promise((resolve) => setImmediate(resolve));
+  for (let i = 0; i < 20; i++) follow();
+  assert.equal(copies.length, 32);
+  assert.equal(copies[0].image.width * copies[0].image.height, 32 * 384 * 96);
+  const posts = stand.mock.calls.at(-1).arguments[0], { geometry } = scene.children[0];
+  assert.equal(posts.length, 64);
+  assert.equal(geometry.drawRange.count, geometry.index.count);
+  const at = ([x, z]) => posts.some((p) => Math.hypot(p.x - x, p.z - z) < 7);
+  assert.ok(points.slice(0, 8).every(at));
+  assert.ok(!at(points[8]) && at(points[9]) && !at(points.at(-1)));
+});
+
+test("a busy frame leaves nearby corners for the next frame without losing their pictures", async (t) => {
+  const { scene, renderer, copies } = drawing(t), solids = [], things = thingsOf(flat, roads);
+  let clock = 0;
+  performance.now.mock.mockImplementation(() => clock);
+  const spot = () => { clock += 0.7; return [0, 0]; };
+  const signs = streetSigns(scene, world, roads, things, file, spot, {}, false, "/viewer/");
+  t.after(() => signs.dispose());
+  const follow = () => signs.follow(renderer, 0, 0, solids, null);
+  follow();
+  assert.ok(clock <= 2);
+  assert.equal(copies.length, 0);
+  for (let i = 0; i < 4; i++) {
+    const before = clock;
+    follow();
+    assert.ok(clock - before <= 2);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(copies.length, 2);
+  assert.equal(copies[0].image.width * copies[0].image.height, 64 * 384 * 96);
+  assert.equal(scene.children[0].geometry.drawRange.count, 24 * 6);
 });
 
 test("walking past a crossing keeps both posts through lamp updates unless their spots fill", async (t) => {

@@ -9,7 +9,7 @@ OpenCities is an open-source 3D map of real cities and national parks. People ca
 
 Before you add a place, or change how places are made, read [BUILDING.md](BUILDING.md). It has the lessons so far, the current limits and ideas to try. Read `LESSONS.md` in the folders of similar places too, where there is one. Put what you learn about one place in its own `LESSONS.md`, and only what helps every place in `BUILDING.md`.
 
-Every change follows [five principles](CONTRIBUTING.md#our-five-principles): openness, speed, staying true to the real place, simplicity and delight, in that order. When you have a question that no rule here answers, try them first. Ask the person you are helping, or the maintainers, only if it is still unclear.
+Every change follows [six principles](CONTRIBUTING.md#our-six-principles): openness, working and breaking nothing, speed, staying true to the real place, simplicity and delight, in that order. When you have a question that no rule here answers, try them first. Ask the person you are helping, or the maintainers, only if it is still unclear.
 
 Three rules come first:
 
@@ -43,7 +43,7 @@ OpenCities takes no side on which country a place belongs to. The same rule hold
 4. **Improve two or three landmarks.** Simple shapes are fine, and anyone can add detail later.
 5. **Look at it** with `npm run dev`, and take the whole tour.
 6. **Run `npm run ready -- us/portland`.** It compares your branch with the newest rules, fills in names, runs every check, measures the speed, takes the pictures and writes the description of the pull request. Fix what it names and run it again.
-7. **Open the pull request** with that description. If `main` moves while you wait, a maintainer merges it for you. We review at most 5 city, 5 building and 1 app-level pull request per person per day, so if your person has more open, tell them that the rest wait for the next day.
+7. **Open the pull request** with that description. If `main` moves while you wait, a maintainer merges it for you. We review at most 5 city, 5 building and 2 app-level pull requests per person per day, so if your person has more open, tell them that the rest wait for the next day.
 
 `places/fi/turku` ([#31](https://github.com/william-wei-zhu/opencities/pull/31)) is a good one to copy. What we corrected most often:
 
@@ -62,10 +62,11 @@ OpenCities takes no side on which country a place belongs to. The same rule hold
 | `npm run new -- "Portland, Maine"` | Build a place from open map data |
 | `npm run measure -- places/us/boston` | Replace estimated heights with a public laser scan. In the US, Turku and central Dublin, and right after `npm run new` |
 | `npm run roads -- places/us/boston` | Read a place's roads again, with overpasses and interchanges at the right heights and one-way streets. `npm run new` already does this |
+| `npm run road-facts -- places/us/boston` | Read what the map says about a place's streets again: names, one-way streets, lanes, speed limits, sidewalks and bike lanes. It changes nothing else. `npm run new` and `npm run roads` already do this |
 | `npm run beaches -- places/us/honolulu` | Read a place's sandy beaches again. `npm run new` already does this |
 | `npm run landmark -- places/us/boston model.glb` | Put your own 3D model on the map, with full detail up close. See "Add a 3D model of a landmark" |
 | `npm run street -- places/us/boston` | Read a place's shops and introductions again. `npm run new` already does this |
-| `npm run signs -- places/us/san-francisco` | Read the street names at corners again, where the viewer knows the local signs. `npm run new` already does this |
+| `npm run signs -- places/us/san-francisco` | Read the street names at corners again. `npm run new` already does this for every city |
 | `npm run furniture -- places/us/boston` | Read a city's fire hydrants, litter bins, benches and planters again. `npm run new` already does this |
 | `npm run about -- places/us/boston` | Read what the building panel says again: addresses, opening hours, websites and official records. `npm run new` already does this |
 | `npm run sights -- places/us/yosemite` | Read the pages of a park's peaks, waterfalls and other named spots again. `npm run new` already does this for parks |
@@ -81,7 +82,6 @@ OpenCities takes no side on which country a place belongs to. The same rule hold
 | `npm run review -- 31` | For maintainers: prepare the review of a pull request, or of every one that only changes buildings with `npm run review -- buildings`. See [docs/reviewing.md](docs/reviewing.md) |
 | `npm run finish -- 31` | For whoever may merge it: merge a reviewed pull request, push, check the live pages and clean up. See "Who can merge" in [docs/reviewing.md](docs/reviewing.md) |
 | `npm run thank -- 31 32` | For whoever merged by hand: thank the contributors, with links to their work and their certificates. `npm run finish` does it by itself. `--show` only prints the words |
-| `npm run tune -- it/rome tune.mp3` | For the owner: check a place's tune, put it in the music store and add it to the list |
 | `npm run check` | Check every place. Add `-- places/us/chicago` for one |
 | `npm test` | Run the tests |
 
@@ -96,6 +96,7 @@ OpenCities takes no side on which country a place belongs to. The same rule hold
 | `places/<country>/<place>/businesses/<name>.json` | **Contributed businesses** |
 | `places/<country>/<place>/bridges/<name>.json` | **Contributed bridges** |
 | `places/<country>/<place>/models/<name>.json` | **Contributed 3D models** |
+| `places/<country>/<place>/road-facts.json` | What OpenStreetMap says about each street in `scene.json`: its name, which way traffic goes, lanes, speed limit, sidewalks and bike lanes. Made by a command. To correct one, fix it on OpenStreetMap and run the command again. See "What the map says about a street" in `BUILDING.md` |
 | `places/<country>/<place>/street.json` | Shops and raised buildings for street level. Made by a command, so never edit it by hand |
 | `places/<country>/<place>/signs.json` | Street names and the directions of the streets at each corner. Made by `npm run signs`, so never edit it by hand |
 | `places/<country>/<place>/furniture.json` | Street furniture from OpenStreetMap and which kinds the viewer may fill in near crossings. Made by `npm run furniture`, so never edit it by hand |
@@ -317,6 +318,7 @@ npm run new -- "Kyoto, Japan" --reach 3000
 - The free map service is sometimes busy. Wait a few minutes and run the same command again. Finished downloads are kept, so it continues where it stopped.
 - **For a big city, download the map first.** The free service isn't meant for that much data. Get a `.osm.pbf` file of the area from [BBBike](https://download.bbbike.org/osm/bbbike/) or [Geofabrik](https://download.geofabrik.de/), keep it in `.cache/`, and add `--extract .cache/NewYork.osm.pbf`.
 - Then set `style` in `place.json` to one from `packages/opencities/src/engine/styles.ts`, or add a new style there.
+- Street signs follow the city or district at each corner. Elsewhere they are plain. To give a city its own signs, add its design and the area where it is used to `sheetmetalsigns`. See "Street level" in `BUILDING.md`.
 - **Keep what is only about your place in its own files,** so your pull request doesn't collide with others:
   - Its own heights, ground or trees go in `packages/opencities/src/builder/cities/<country>-<place>.mjs`. Copy one that is close to what you need. It is found by itself, and its `box` must hold your place and touch no other city's box.
   - Credits that need more than `sources` in `place.json` go in `SOURCES.md` in the place's folder.
@@ -330,7 +332,7 @@ npm run new -- "Kyoto, Japan" --reach 3000
 - **Every place must be ready to join one shared map,** as planned in [docs/shared-map.md](docs/shared-map.md). `npm run new` does all of it, and `npm run check` says if something is missing. You don't need to run `npm run tiles`. If you change the code or add a new kind of data, first read "Keep every place ready for the shared map" in `BUILDING.md`.
 - Improve two or three landmarks before opening the pull request. A simple shape is enough, and a landmark that still has its plain block never holds up a merge.
 - **Every new place must stay within the speed limits** in "Speed" in `BUILDING.md`. With the site running, `npm run speed -- us/portland` measures it. Put the table it prints in the pull request.
-- A place's map, photos and trees can be at most 10 MB, counted after compression. `npm run check` measures it. `street.json`, `signs.json`, `furniture.json`, `about.json` and `sights.json` load later or are tiny on the site, so they don't count, but each can be at most 6 MB before compression.
+- A place's map, photos and trees can be at most 10 MB, counted after compression. `npm run check` measures it. `street.json`, `signs.json`, `furniture.json`, `road-facts.json`, `about.json` and `sights.json` load later or are tiny on the site, so they don't count, but each can be at most 6 MB before compression.
 
 ## List its five landmarks
 
@@ -362,26 +364,9 @@ This shows two of Tokyo's five.
 - `npm run new` keeps the list, and the facts of a landmark with a `shape`, when you build the place again.
 - On the running site, take the whole tour: press "Tour the top 5 landmarks", fly to all five and see the badge. Your avatar flies there by itself when you choose a landmark, and getting near checks it off. A click on a landmark you haven't visited flies you there too, also from the ordinary map, and a checked one opens its page. Then name the five in the pull request.
 
-## Suggest a tune (optional)
+## No new music
 
-Each place can open with its own music. **Nobody has to add any.** A place without a tune plays the shared tracks, and it is never held back for that. If your person would like to suggest one, a maintainer listens to it and decides.
-
-| | What we look for |
-| --- | --- |
-| **Style** | Music the place is known for, such as mariachi for Mexico City. Cheerful or calm, and pleasant to hear again |
-| **Speed** | Slow is always fine. Never faster than 120 beats per minute, and no double-time drums that make a slower tune feel rushed |
-| **Different** | A rhythm, speed and group of instruments that no other place has. Listen to a few on the site first |
-| **Length** | About 2 minutes, and between 1:30 and 2:30 |
-| **Instrumental** | No singing, speech or sound effects |
-| **Start and end** | Music from the first second, and a real ending or a gentle fade |
-| **File** | Stereo, 44.1 kHz or more, as WAV, FLAC, M4A or a 256 kbps MP3. We set the loudness ourselves |
-| **Rights** | Your person made it, or has permission to share it, and lets opencities.dev play it. Never a cover, a sample or a copy of someone's recording or tune. Old music out of copyright is fine if the recording is your person's own |
-
-**Never add the audio file to the pull request.** Put a link to it in the description, where anyone can play it without signing in, and say:
-
-- who made it, and how. If an AI tool made it, name the tool and the plan, because some plans don't allow this use
-- the style, the speed and the instruments, and why they fit the place
-- how to credit them, and that opencities.dev may play it
+Don't add or suggest any music, not even as a link in a pull request. The site has its own, and a new place needs nothing.
 
 ## Improve the look
 

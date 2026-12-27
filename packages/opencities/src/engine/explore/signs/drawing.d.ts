@@ -59,11 +59,7 @@ export declare function panel(d: Drawing, color: string, radius?: number, box?: 
 export declare function path(d: Drawing, data: string, color: string, stroke?: number, x?: number, y?: number, scale?: number, clip?: Box): void;
 export declare function polygon(d: Drawing, points: Point[], color: string, metal?: boolean): void;
 export declare function put(d: Drawing, run: Run, x: number, baseline: number, color?: string, align?: 'left' | 'right' | 'center'): void;
-export declare function needed(d: Drawing): {
-    family: string;
-    weight: number;
-    file: string;
-}[];
+export declare function needed(d: Drawing): import("./fonts.js").Font[];
 export declare function dimensions(d: Drawing): Measurement;
 export declare function paint(ctx: Context, d: Drawing, size: Size): void;
 export declare function svg(d: Drawing): string;
