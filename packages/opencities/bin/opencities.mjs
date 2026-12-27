@@ -3,6 +3,7 @@
 // opencities measure [folder]             measure its heights with a public laser scan
 // opencities roads [folder]               read its roads again, with overpasses at their right heights
 // opencities road-facts [folder]         read what the map says about its streets again
+// opencities one-way [folder]            find which of its main roads are one-way, and change nothing else
 // opencities beaches [folder]            read its sandy beaches again
 // opencities street [folder]             read its shops and introductions again, for street level
 // opencities signs [folder]              read the street names at each corner again
@@ -34,6 +35,8 @@ const HELP = `OpenCities: build our cities in 3D, together.
   opencities road-facts places/us/portland
                                          Read what the map says about its streets: names, directions, lanes, speed limits, sidewalks and bike lanes ("new" and "roads" already do this)
       --extract city.osm.pbf              Read a downloaded map file instead of asking the free service
+  opencities one-way places/us/portland  Find which of its main roads are one-way, without drawing them again ("new" and "roads" already do this)
+      --extract city.osm.pbf              Read a downloaded map file instead of asking the free service
   opencities street places/us/portland   Read its shops and introductions again, for street level ("new" already does this)
   opencities signs places/us/san-francisco   Read its street names at corners again ("new" already does this)
   opencities furniture places/us/boston      Read its street furniture again ("new" already does this)
@@ -54,13 +57,14 @@ const HELP = `OpenCities: build our cities in 3D, together.
       --at "lat, lon"                     Where the model's own origin goes (the building's middle if left out)
       --turn 30  --scale 1                Turn it clockwise in degrees, or resize it
       --replaces w1,w2  --partly          Other blocks it stands in for, or that it covers only one wing
+      --houses                            Keep the name and page of every house it stands in for, as in a row
       --open                             People walk through it, such as a canopy over a street
       --hollow                            Other buildings stand inside its outline, so only the shape itself is clicked
       --gate "4, 4.5, lat, lon, lat, lon"   A way through it on foot: width and height in meters, then its two ends. Repeat it for more
       --credit "Project name"  --notes "What was estimated"
   opencities check [places/us/portland]   Check one place, or all of them
 `;
-const { values, positionals: [command, target, file] } = parseArgs({ allowPositionals: true, options: { at: { type: "string" }, reach: { type: "string" }, extract: { type: "string" }, approved: { type: "string" }, near: { type: "string" }, mid: { type: "string" }, most: { type: "string" }, "photo-year": { type: "string" }, name: { type: "string" }, ...Object.fromEntries(["building", "by", "source", "license", "turn", "scale", "replaces", "credit", "notes"].map((k) => [k, { type: "string" }])), partly: { type: "boolean" }, hollow: { type: "boolean" }, open: { type: "boolean" }, gate: { type: "string", multiple: true }, help: { type: "boolean", short: "h" } } });
+const { values, positionals: [command, target, file] } = parseArgs({ allowPositionals: true, options: { at: { type: "string" }, reach: { type: "string" }, extract: { type: "string" }, approved: { type: "string" }, near: { type: "string" }, mid: { type: "string" }, most: { type: "string" }, "photo-year": { type: "string" }, name: { type: "string" }, ...Object.fromEntries(["building", "by", "source", "license", "turn", "scale", "replaces", "credit", "notes"].map((k) => [k, { type: "string" }])), partly: { type: "boolean" }, hollow: { type: "boolean" }, open: { type: "boolean" }, houses: { type: "boolean" }, gate: { type: "string", multiple: true }, help: { type: "boolean", short: "h" } } });
 const say = (...m) => console.log(...m);
 
 async function create(query) {
@@ -222,6 +226,7 @@ try {
     if (newer.length) say(`Probably built since the scan, so check these by hand: ${newer.map(([id, was, now]) => `${id} (map ${Math.round(was)} m, scan ${Math.round(now)} m)`).join(", ")}`);
   } else if (command === "roads" && target) await refresh(target.replace(/\/$/, ""));
   else if (command === "road-facts" && target) await (await import("../src/builder/road-facts.mjs")).addRoadFacts(target.replace(/\/$/, ""), say, { extract: values.extract });
+  else if (command === "one-way" && target) await (await import("../src/builder/one-way.mjs")).addOneWay(target.replace(/\/$/, ""), say, { extract: values.extract });
   else if (command === "beaches" && target) {
     const { beachesIn, refreshBeaches } = await import("../src/builder/refresh.mjs");
     await refreshBeaches(target.replace(/\/$/, ""), say, values.extract && beachesIn(values.extract));

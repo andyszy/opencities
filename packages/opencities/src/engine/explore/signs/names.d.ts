@@ -5,8 +5,6 @@ export type Sign = {
     block?: string | number;
     arrow?: 'left' | 'right';
     outer?: 'left' | 'right';
-    suffixDirection?: string;
-    district?: string | number;
     range?: {
         from: string | number;
         to: string | number;
@@ -15,12 +13,9 @@ export type Sign = {
 export declare function outerRight(sign: Sign): boolean;
 declare const cities: {
     'san-francisco': string[];
-    'new-york': string[];
     'los-angeles': string[];
-    london: string[];
     'new-orleans': string[];
     korea: string[];
-    paris: string[];
     berlin: string[];
     tokyo: string[];
     'hong-kong': string[];

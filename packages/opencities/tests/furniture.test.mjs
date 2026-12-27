@@ -6,6 +6,7 @@ import { checkFurniture } from "../src/check.mjs";
 import { worldOf } from "../src/engine/explore/collide.ts";
 import { AROUND, facing, furniturePlan, inWalkway, nearCrossing, placeItem } from "../src/engine/explore/furniture.ts";
 import { furnitureShape } from "../src/engine/explore/furniture-shapes.ts";
+import { postsOf } from "../src/engine/explore/posts.ts";
 import { roadsOf } from "../src/engine/explore/roads.ts";
 import { streetFurniture } from "../src/engine/explore/street-furniture.ts";
 import { thingsOf } from "../src/engine/explore/things.ts";
@@ -229,26 +230,25 @@ test("a late sign moves only its neighbor, then gives the spot back. Lamps, wall
   assert.ok(!things.push({ x: 0, y: 0, z: 0 }, 0.35, 1.8));
 });
 
-test("keep the space across both faces of a low sign even outside the circles at its legs", () => {
-  const things = thingsOf(flat, none);
-  things.stand([{ x: -1, z: 0, r: 0.04, tall: 1, to: { x: 1, z: 0 } }, { x: 1, z: 0, r: 0.04, tall: 1 }], true);
-  for (const z of [-0.95, 0.95]) {
-    assert.ok(things.clear(0, z)); assert.ok(!things.room(0, z));
-  }
-  assert.ok(things.room(0, 1.1));
-  assert.equal(things.revision, 0);
-});
-
-test("keep out from between the legs of a long low sign that names its other leg", () => {
-  const things = thingsOf(flat, none), leg = { z: 0, r: 0.04, tall: 1 }, far = { ...leg, x: 4 };
-  things.stand([{ ...leg, x: 0 }, far], true);
-  assert.ok(things.room(2, 0));
-  things.stand([{ ...leg, x: 0, to: { x: 4, z: 0 } }, far], true);
-  for (const z of [-0.95, 0, 0.95]) assert.ok(!things.room(2, z));
-  assert.ok(things.room(2, 1.1) && things.room(5.3, 0));
-  // A bin mapped in the gap moves out of it.
-  const plan = planFor(none, file({ bin: [["n1", 2, 0]] })), at = finish(placeItem(plan.near(2, 0, 1).next().value, worldOf([], flat, []), none, things, plan));
-  assert.ok(at && Math.abs(at.z) > 1 && Math.hypot(at.x - 2, at.z) <= 3);
+test("late New York plate posts move a hydrant and the end of a bench without a camera move", () => {
+  const things = thingsOf(flat, none), scene = new THREE.Scene(), walls = [], world = worldOf(walls, flat, []);
+  const posts = postsOf(scene, none, world, {}, [], () => {}, false, things.stand);
+  const data = file({ hydrant: [["n1", 0, 0]], bench: [["n2", 10, 0, 0, 1]] });
+  const drawn = streetFurniture(scene, world, none, things, data, spot, {}, false, { land, id: "us/new-york" }, false, []);
+  const follow = () => { posts.follow(0, 0, 0); for (let i = 0; i < 40; i++) drawn.follow(0, 0, walls); };
+  follow();
+  assert.deepEqual(things.furniture.map((p) => p.x), [0, 10]);
+  const revision = things.revision;
+  posts.named(() => [{ x: 0, z: 0 }, { x: 11.5, z: 0 }]);
+  follow();
+  assert.ok(things.revision > revision);
+  assert.equal(things.signRevision, 0);
+  assert.ok(!things.clear(0, 0) && !things.clear(11.5, 0));
+  assert.deepEqual(things.furniture.map((p) => p.kind), ["hydrant", "bench"]);
+  for (const item of things.furniture) for (const p of item.posts) assert.ok(things.clear(p.x, p.z));
+  posts.named(() => []); follow();
+  assert.deepEqual(things.furniture.map((p) => p.x), [0, 10]);
+  drawn.dispose(); posts.dispose();
 });
 
 test("a phone keeps the closest instances and leaves unchanged buffers alone", () => {

@@ -185,6 +185,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
   let streetsAsked: Promise<ReturnType<typeof import("./road-facts.ts").roadFactsOf>> | null = null;
   // Only a missing file means that there is nothing to know. Anything else may work next time.
   const readStreets = async () => { const [{ roadFactsOf }, r] = await Promise.all([import("./road-facts.ts"), fetch(`${files}/road-facts.json`, { signal: life.signal })]); if (!r.ok && r.status !== 404) throw new Error(`road-facts.json could not be loaded (${r.status}).`); return roadFactsOf(r.ok ? await r.json() : null, data); };
+  const roadFacts = () => (streetsAsked ??= readStreets().catch((error) => { streetsAsked = null; throw error; }));
   // The files of the first view are asked for along with the streets and the ground, not after them.
   const early = new Map<string, Promise<Rows>>(), square = squaresFrom(plan?.spots ?? [], (name) => large<Rows>(`${within}/${name}.json`));
   if (plan && !plan.stream) for (const { key } of plan.spots.filter((s) => turnOf(s, eyeOf(initialPose ? viewOf(place, initialPose) : homeOf(place), Math.max(1, el.clientWidth), Math.max(1, el.clientHeight))) < 0)) { const file = square(key); file.catch(() => {}); early.set(key, file); }
@@ -1161,7 +1162,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
      * What the map says about each street: its name, direction, lanes, speed limit, sidewalks and bike lanes. Null when this place doesn't have it.
      * The file is downloaded the first time someone asks, never while the place opens. A failed download can be tried again.
      */
-    roadFacts: () => (streetsAsked ??= readStreets().catch((error) => { streetsAsked = null; throw error; })),
+    roadFacts,
     /** Which streamed squares are mounted, waiting, or need a retry. */
     tileStatus: () => buildingStream?.status() ?? null,
     /** Trees and aerial tiles currently held by the camera. */
@@ -1414,7 +1415,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
         const own = !at && place.walk && Math.hypot(goal.x - home.x, goal.z - home.z) < 1 ? place.walk : null, start = at ?? own?.at, spot = start && flat(start), way = own?.facing ?? facing;
         select(null);
         const high = stop && approach(stop);
-        const next = await explorer({ signs, furniture, tunnels: data.hills?.tunnels, pits: data.hills?.pits, city, renderer, solids: streaming ? [] : walls(), street: streaming ? streetLoading : undefined, cancelled, decks: data.decks ?? [], floors: data.floors, deckPaths: data.deckPaths, green: data.green, roads: data.roads, reach: place.reach, highest: highestOf(data.hills), left: drivesLeft(place.id), shops: shopsLoaded(), spot: (a) => { const [x, y] = flat(a); return [x / 2, -y / 2]; } }, folder, avatar, where && spot ? { x: Math.max(-place.reach, Math.min(place.reach, spot[0] / 2)), z: Math.max(-place.reach, Math.min(place.reach, -spot[1] / 2)), facing: where.facing, exact: true, high: where.y - zeroOf(data.hills, place), hold: true } : high ? { ...high, exact: true } : spot ? { x: spot[0] / 2, z: -spot[1] / 2, facing: (-way * Math.PI) / 180, exact: Boolean(own), rise: own?.rise } : { x: goal.x, z: goal.z, facing: goal.angle });
+        const next = await explorer({ signs, furniture, tunnels: data.hills?.tunnels, pits: data.hills?.pits, city, renderer, solids: streaming ? [] : walls(), street: streaming ? streetLoading : undefined, cancelled, decks: data.decks ?? [], floors: data.floors, deckPaths: data.deckPaths, green: data.green, roads: data.roads, reach: place.reach, highest: highestOf(data.hills), left: drivesLeft(place.id), id: place.id, roadFacts, shops: shopsLoaded(), spot: (a) => { const [x, y] = flat(a); return [x / 2, -y / 2]; } }, folder, avatar, where && spot ? { x: Math.max(-place.reach, Math.min(place.reach, spot[0] / 2)), z: Math.max(-place.reach, Math.min(place.reach, -spot[1] / 2)), facing: where.facing, exact: true, high: where.y - zeroOf(data.hills, place), hold: true } : high ? { ...high, exact: true } : spot ? { x: spot[0] / 2, z: -spot[1] / 2, facing: (-way * Math.PI) / 180, exact: Boolean(own), rise: own?.rise } : { x: goal.x, z: goal.z, facing: goal.angle });
         if (cancelled()) { next?.leave(); return null; }
         if (!next) return null;
         person = next;

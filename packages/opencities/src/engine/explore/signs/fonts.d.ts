@@ -8,7 +8,7 @@ export type FontOptions = {
     base: string | URL;
     fontSet?: FontFaceSet;
 };
-type Face = 'Archivo Narrow' | 'Barlow Condensed' | 'Gothic A1' | 'Libre Baskerville' | 'Overpass' | 'Tinos' | 'Japanese' | 'Chinese';
+type Face = 'Gothic A1' | 'Libre Baskerville' | 'Overpass' | 'Tinos' | 'Japanese' | 'Chinese';
 export declare function setFont(ctx: Context, run: TextRun): void;
 export type TextRun = {
     kind: 'text';

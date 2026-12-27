@@ -8,6 +8,7 @@
     "measure": "node packages/opencities/bin/opencities.mjs measure",
     "roads": "node packages/opencities/bin/opencities.mjs roads",
     "road-facts": "node packages/opencities/bin/opencities.mjs road-facts",
+    "one-way": "node packages/opencities/bin/opencities.mjs one-way",
     "beaches": "node packages/opencities/bin/opencities.mjs beaches",
     "about": "node packages/opencities/bin/opencities.mjs about",
     "areas": "node packages/opencities/bin/opencities.mjs areas",

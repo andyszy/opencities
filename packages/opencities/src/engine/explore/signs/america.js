@@ -35,21 +35,6 @@ export function sanFrancisco(sign) {
     put(d, run, w / 2, top + (92 + cap) / 2, black, 'center');
     return d;
 }
-export function newYork(sign) {
-    const { name, suffix } = abbreviate('new-york', sign.name);
-    const decomposed = name.normalize('NFD');
-    const cap = /\p{M}/u.test(decomposed) ? 46 : 54;
-    const main = gothic(name, cap, .89, .132 * 54 / cap, .157);
-    const small = gothic(suffix, 27, .9, .131, .16);
-    const span = main.width + (suffix ? small.width + 10 : 0);
-    const w = Math.max(207, span + 38);
-    const d = drawing(w, 80, .23);
-    panel(d, '#e9ebe8', 2);
-    rect(d, 0, 6, w, 68, 0, '#006b4d');
-    put(d, main, (w - span) / 2, decomposed.includes('\u0327') ? 63 : 67);
-    put(d, small, (w + span) / 2, 40, '#fff', 'right');
-    return d;
-}
 export function losAngeles(sign) {
     const { name, suffix } = abbreviate('los-angeles', sign.name);
     const right = outerRight(sign);

@@ -1,11 +1,11 @@
-import { chicago, losAngeles, newOrleans, newYork, sanFrancisco, waikiki } from './america.js';
-import { berlin, generic, hongKong, korea, london, paris, tokyo } from './world.js';
+import { chicago, losAngeles, newOrleans, sanFrancisco, waikiki } from './america.js';
+import { berlin, generic, hongKong, korea, tokyo } from './world.js';
 import { dimensions, needed, paint, svg } from './drawing.js';
 import { load } from './fonts.js';
 export { abbreviate, styleFor } from './names.js';
 const styles = {
-    'san-francisco': sanFrancisco, 'new-york': newYork, 'los-angeles': losAngeles,
-    london, 'new-orleans': newOrleans, korea, paris, berlin, tokyo, 'hong-kong': hongKong,
+    'san-francisco': sanFrancisco, 'los-angeles': losAngeles,
+    'new-orleans': newOrleans, korea, berlin, tokyo, 'hong-kong': hongKong,
     waikiki, chicago, generic,
 };
 function layout(style, sign) {

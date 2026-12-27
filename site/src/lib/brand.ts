@@ -2,7 +2,12 @@ import { countryNames } from "./countries.ts";
 
 export const NAME = "OpenCities";
 /** The people who run it, named equally on the About and Privacy pages. */
-export const BUILDERS = [{ name: "William Zhu", photo: "/brand/builders/william-zhu.webp", linkedin: "https://www.linkedin.com/in/william-wei-zhu/" }, { name: "Boxuan Zhou", photo: "/brand/builders/boxuan-zhou.webp", linkedin: "https://www.linkedin.com/in/boxuan-zhou" }, { name: "Ben Young", photo: "/brand/builders/ben-young.webp", linkedin: "https://www.linkedin.com/in/obenyoung/" }, { name: "Rafael Kovashikawa", photo: "/brand/builders/rafael-kovashikawa.webp", linkedin: "https://www.linkedin.com/in/rkovashikawa/" }];
+export const BUILDERS: { name: string; photo: string; linkedin: string; /** Their other pages, only ones they list themselves on GitHub or their own site. */ github: string; x?: string; youtube?: string; website?: string }[] = [
+  { name: "William Zhu", photo: "/brand/builders/william-zhu.webp", linkedin: "https://www.linkedin.com/in/william-wei-zhu/", github: "https://github.com/william-wei-zhu", x: "https://x.com/WilliamZhu3541", youtube: "https://www.youtube.com/channel/UCfMZjG2MKviY-Y70d6SRx9w", website: "https://williamzhu.ai" },
+  { name: "Boxuan Zhou", photo: "/brand/builders/boxuan-zhou.webp", linkedin: "https://www.linkedin.com/in/boxuan-zhou", github: "https://github.com/zhou-boxuan" },
+  { name: "Ben Young", photo: "/brand/builders/ben-young.webp", linkedin: "https://www.linkedin.com/in/obenyoung/", github: "https://github.com/Grimnoth", website: "https://benyoung.ai" },
+  { name: "Rafael Kovashikawa", photo: "/brand/builders/rafael-kovashikawa.webp", linkedin: "https://www.linkedin.com/in/rkovashikawa/", github: "https://github.com/kovashikawa", x: "https://x.com/rafaelkov", website: "https://kovashikawa.com/about/" },
+];
 const [a, b, c, d] = BUILDERS;
 /** Their names and links, for a sentence with `<a>{a}</a>`, `<b>{b}</b>`, `<c>{c}</c>` and `<d>{d}</d>`. */
 export const PEOPLE = { values: { a: a.name, b: b.name, c: c.name, d: d.name }, links: { a: a.linkedin, b: b.linkedin, c: c.linkedin, d: d.linkedin } };

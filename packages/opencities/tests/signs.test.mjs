@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import * as THREE from "three";
-import { addSigns, cornersFrom, english, signStyle } from "../src/builder/signs.mjs";
+import { addSigns, cornersFrom, english, plated, signStyle } from "../src/builder/signs.mjs";
+import { PLATED } from "../src/engine/explore/plate-styles.ts";
 import { checkSigns } from "../src/check.mjs";
 import { flatten } from "../src/engine/data.ts";
 import { groundOf } from "../src/engine/hills.ts";
@@ -10,7 +11,6 @@ import { solidsOf } from "../src/engine/pick.ts";
 import { worldOf } from "../src/engine/explore/collide.ts";
 import { roadsOf } from "../src/engine/explore/roads.ts";
 import { postsOf, signalsNear } from "../src/engine/explore/posts.ts";
-import { shopsOf } from "../src/engine/explore/shops.ts";
 import { fontsFor, measure, toSVG } from "../src/engine/explore/signs/index.js";
 import { faceOf, mountSigns, streetSigns } from "../src/engine/explore/street-signs.ts";
 import { thingsOf } from "../src/engine/explore/things.ts";
@@ -105,6 +105,23 @@ test("a park stops before asking the map service", async () => {
   assert.match(messages[0], /No street signs for parks/);
 });
 
+test("cities with street plates use road facts instead of a second set of signs", async () => {
+  assert.deepEqual(plated, new Set(Object.keys(PLATED)));
+  for (const id of plated) {
+    const folder = new URL(`../../../places/${id}/`, import.meta.url);
+    const place = JSON.parse(readFileSync(new URL("place.json", folder)));
+    assert.equal(signStyle(place), undefined);
+    assert.deepEqual(cornersFrom([], place).corners, []);
+    assert.ok(checkSigns({ ...file, style: "generic" }, place).length);
+    for (const building of [true, false]) {
+      const messages = [];
+      await addSigns(folder.pathname, (s) => messages.push(s), building);
+      assert.match(messages[0], /road-facts\.json/);
+    }
+    assert.equal(existsSync(new URL("signs.json", folder)), false);
+  }
+});
+
 test("plain signs use the local name, then a mapped Latin name in order of preference", () => {
   const plain = (country, tags) => crossing({ id: `${country}/city`, center: [1, 1], reach: 1000 }, tags, { name: "Oak" }).names.find(([s]) => s !== "Oak");
   const names = { name: "شارع الرشيد", "name:ar-Latn": "Al Rashid", "name:fr": "Rue Rachid" };
@@ -158,7 +175,7 @@ test("one street gets its French line only in the Quarter", () => {
   }
 });
 
-test("Boston uses six numbers and green, while a plain corner outside London uses seven and no green", () => {
+test("Boston uses six numbers and green, while a plain corner outside Berlin uses seven and no green", () => {
   const boston = { id: "us/boston", center: [42.36, -71.06], reach: 1000 };
   const style = signStyle(boston), data = crossing(boston, { name: "Beacon Street" }, { name: "Park Street" });
   assert.equal(style, "generic");
@@ -166,13 +183,13 @@ test("Boston uses six numbers and green, while a plain corner outside London use
   assert.deepEqual(checkSigns({ ...file, ...data, style }, boston), []);
   assert.ok(checkSigns({ ...file, ...data, style, green: undefined }, boston).length);
   assert.ok(checkSigns({ ...file, ...data, style, corners: [[...data.corners[0], 1]] }, boston).length);
-  const london = { id: "gb/london", name: "London", center: [51.68, -0.1], reach: 6000 };
-  const mixed = { ...file, style: "london", nodes: [1, 2], names: [["One"], ["Two"], ["Αθηνάς", "Athinas"]],
-    corners: [[...london.center, 0, 90, 1, 0], [51.7, -0.1, 0, 90, 2, 0, 1]] };
-  assert.deepEqual(checkSigns(mixed, london), []);
-  assert.ok(checkSigns({ ...mixed, green: true }, london).length);
-  assert.ok(checkSigns({ ...mixed, corners: [mixed.corners[0].with(4, 2), mixed.corners[1]] }, london).length);
-  assert.ok(checkSigns({ ...mixed, names: [["One"], ["Two"], ["Athinas", "Αθηνάς"]] }, london).length);
+  const berlin = { id: "de/berlin", name: "Berlin", center: [52.67, 13.4], reach: 6000 };
+  const mixed = { ...file, style: "berlin", nodes: [1, 2], names: [["One"], ["Two"], ["Αθηνάς", "Athinas"]],
+    corners: [[...berlin.center, 0, 90, 1, 0], [52.69, 13.4, 0, 90, 2, 0, 1]] };
+  assert.deepEqual(checkSigns(mixed, berlin), []);
+  assert.ok(checkSigns({ ...mixed, green: true }, berlin).length);
+  assert.ok(checkSigns({ ...mixed, corners: [mixed.corners[0].with(4, 2), mixed.corners[1]] }, berlin).length);
+  assert.ok(checkSigns({ ...mixed, names: [["One"], ["Two"], ["Athinas", "Αθηνάς"]] }, berlin).length);
   assert.equal(signStyle({ id: "us/los-angeles", center: [34.09, -118.2] }, [34.09, -118.14]), "generic");
 });
 
@@ -202,7 +219,7 @@ test("the check rejects bad names, nodes, coordinates, indexes and bearings", ()
 const flat = () => 0, roads = roadsOf([[12, -400, 0, 400, 0], [10, 0, -400, 0, 400]]), world = worldOf([], flat, []);
 const yes = () => true;
 test("diagonally opposite posts carry the same two real-size blades, readable from either side", () => {
-  const [{ plates, post }, opposite] = mountSigns(file, corner, [0, 0], world, roads, yes, yes);
+  const [{ plates, post }, opposite] = mountSigns(file, corner, [0, 0], world, roads, yes);
   assert.ok(post.x * opposite.post.x < 0 && post.z * opposite.post.z < 0);
   assert.deepEqual(opposite.plates.map((p) => p.index), plates.map((p) => p.index));
   assert.ok(roads.edge(post.x, post.z) >= 0.5 && Math.abs(post.x) > 5 && Math.abs(post.z) > 6);
@@ -210,7 +227,7 @@ test("diagonally opposite posts carry the same two real-size blades, readable fr
   for (const [i, p] of plates.entries()) {
     const size = measure(file.style, { name: file.names[i][0] });
     assert.equal(p.tall, size.height);
-    const front = faceOf(p, 1, false), back = faceOf(p, -1, false);
+    const front = faceOf(p, 1), back = faceOf(p, -1);
     assert.equal(front.nx, -back.nx); assert.equal(front.nz, -back.nz);
     for (const { ax, az, bx, bz, nx, nz } of [front, back]) {
       const dx = bx - ax, dz = bz - az;
@@ -222,7 +239,7 @@ test("diagonally opposite posts carry the same two real-size blades, readable fr
 
 test("posts avoid lights, trees, walls and overhead roads and keep the other collisions", () => {
   const things = thingsOf(flat, roads), lights = signalsNear(roads, 0, 0, 100).map((s) => ({ ...s, r: 0.1, tall: 4.4 }));
-  const place = (w) => mountSigns(file, corner, [0, 0], w, roads, things.clear, yes)[0];
+  const place = (w) => mountSigns(file, corner, [0, 0], w, roads, things.clear)[0];
   const first = place(world).post;
   things.plant(new Int16Array([Math.round(first.x * 2), Math.round(-first.z * 2), 100]));
   things.stand(lights);
@@ -243,42 +260,13 @@ test("posts avoid lights, trees, walls and overhead roads and keep the other col
 test("walks supply curbs but neither walks, cycle lanes nor blue crossings can take a post", () => {
   const walk = [[8, 0, -200, 0, 200]], cycles = [[2, -200, 14, 200, 14]], blue = [[2, -200, -14, 200, -14]];
   const paths = { net: roadsOf([...walk, ...cycles, ...blue]), walks: walk.length }, road = roadsOf([[12, -200, 0, 200, 0]]);
-  const pair = mountSigns(file, corner, [0, 0], world, road, yes, yes, paths);
+  const pair = mountSigns(file, corner, [0, 0], world, road, yes, paths);
   assert.equal(pair.length, 2);
   for (const { post } of pair) assert.ok(paths.net.edge(post.x, post.z) >= 0.3 && Math.abs(post.x) > 4 && Math.abs(post.z) > 8);
-  assert.equal(mountSigns(file, corner, [0, 0], world, roads, (x, z) => x > 0 && z > 0, yes).length, 1);
+  assert.equal(mountSigns(file, corner, [0, 0], world, roads, (x, z) => x > 0 && z > 0).length, 1);
 });
 
 const walls = solidsOf({ buildings: [["w1", 24, 14, 16, 60, 16, 60, 60, 14, 60]] }, flat, true);
-for (const style of ["london", "paris"]) test(`${style} plates stay flush with the two street walls and give shops priority`, () => {
-  const here = worldOf(walls, flat, []), place = (w, free) => mountSigns({ ...file, style }, corner, [0, 0], w, roads, yes, free)[0];
-  const { plates, post } = place(here, yes);
-  assert.equal(post, undefined);
-  assert.equal(plates.length, 2);
-  assert.ok(plates[0].z === -8 && plates[0].nz === 1);
-  assert.ok(plates[1].x === 7 && plates[1].nx === -1);
-  for (const p of plates) assert.ok(p.y === 4.08 && Math.hypot(p.x, p.z) <= 12);
-  assert.deepEqual(place(here, (s) => s.nz === 0).plates, [plates[1]]);
-  assert.equal(place(here, () => false), undefined);
-  const low = mountSigns({ ...file, style }, corner, [0, 0], world, roads, yes, yes);
-  assert.equal(low.length, 2);
-  for (const { plates: [p], legs } of low) {
-    assert.equal(p.y, 0.72);
-    assert.ok(Math.abs(p.index ? p.nz : p.nx) < 1e-8);
-    assert.ok(p.nx * p.x + p.nz * p.z < 0);
-    assert.equal(legs.length, 2);
-    for (const l of legs) {
-      assert.ok(Math.abs(Math.hypot(l.x - p.x, l.z - p.z) - p.wide * 0.4) < 1e-8);
-      assert.equal(l.tall, p.y - p.tall / 2);
-    }
-    assert.ok(roads.edge(p.x, p.z) >= 0.5 + p.wide / 2);
-  }
-  const [a, b] = low.map((m) => m.plates[0]);
-  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > (a.wide + b.wide) / 2);
-  assert.deepEqual(mountSigns({ ...file, style }, corner, [0, 0], world, roads, () => false, yes), []);
-  assert.deepEqual(mountSigns({ ...file, style }, corner, [0, 0], world, roads, yes, yes, { net: roadsOf([[40, -200, 0, 200, 0]]), walks: 0 }), []);
-});
-
 function drawing(t) {
   t.mock.method(performance, "now", () => 0);
   const fonts = new Set(), loaded = Promise.withResolvers(), copies = [];
@@ -295,97 +283,24 @@ function drawing(t) {
   return { renderer, scene, fonts, copies, loaded, pen };
 }
 
-test("a low plate leaves the door clear, avoids obstacles at its ends and moves when a lamp arrives", async (t) => {
-  const { renderer, scene, loaded } = drawing(t), things = thingsOf(flat, roads), solids = [];
-  const london = { ...file, style: "london" };
-  const [first] = mountSigns(london, corner, [0, 0], world, roads, yes, yes);
-  const [p] = first.plates, end = { x: p.x + p.wide / 2, z: p.z, r: 0.1, tall: 4 };
-  const gate = { ax: end.x, az: end.z - 2, bx: end.x, bz: end.z + 2, half: 1, top: 3 };
-  const door = { ...world, near: () => [{ ...walls[0], rough: true, gates: [gate] }] };
-  assert.notDeepEqual(mountSigns(london, corner, [0, 0], door, roads, yes, yes)[0], first);
-  const stood = t.mock.method(things, "stand");
-  const signs = streetSigns(scene, world, roads, things, london, () => [0, 0], {}, true, "/viewer/");
-  const follow = () => signs.follow(renderer, 0, 0, solids, null);
-  follow();
-  loaded.resolve();
-  await new Promise((resolve) => setImmediate(resolve));
-  follow();
-  assert.equal(scene.children[0].geometry.drawRange.count, 36 * 6);
-  // Street furniture keeps clear of these, so each of the four legs is listed.
-  const [posts, names] = stood.mock.calls.at(-1).arguments;
-  assert.ok(names && posts.length === 4 && posts.every((l) => [l.x, l.z, l.r, l.tall].every(Number.isFinite)));
-  const hits = (x, radius) => things.push({ x, y: 0, z: p.z }, radius, 1.4);
-  for (const radius of [0.35, 0.95]) for (const x of [p.x, end.x, first.legs[0].x]) assert.ok(hits(x, radius));
-  things.stand([end]);
-  follow();
-  things.stand([]);
-  assert.ok(!hits(p.x, 0.35));
-  follow();
-  assert.ok(hits(p.x, 0.35));
-  signs.dispose();
-  assert.ok(!hits(p.x, 0.35));
-});
-
-test("one street can have both a wall plate and a plain blade without sharing their pictures", async (t) => {
+test("one street can have both a district and a plain blade without sharing their pictures", async (t) => {
   const { renderer, scene, loaded, copies, pen, fonts } = drawing(t), here = worldOf(walls, flat, []);
   const roadsNear = roadsOf([[12, -400, 0, 400, 0], [10, 0, -400, 0, 400], [10, -180, -400, -180, 400]]);
-  const mixed = { ...file, style: "london", corners: [[0, 0, 0, 90, 1, 0], [-90, 0, 0, 90, 1, 0, 1]] };
+  const mixed = { ...file, style: "waikiki", corners: [[0, 0, 0, 90, 1, 0], [-90, 0, 0, 90, 1, 0, 1]] };
   const things = thingsOf(flat, roadsNear), stand = t.mock.method(things, "stand"), text = t.mock.method(pen, "fillText");
   const signs = streetSigns(scene, here, roadsNear, things, mixed, (p) => p, {}, true, "/viewer/");
-  const follow = () => signs.follow(renderer, 0, 0, walls, null);
+  const follow = () => signs.follow(renderer, 0, 0, walls);
   follow();
-  assert.deepEqual([...fonts].map((f) => f.family).sort(), ["SMS Archivo Narrow", "SMS Overpass"]);
+  assert.deepEqual([...fonts].map((f) => f.family).sort(), ["SMS Libre Baskerville", "SMS Overpass"]);
   loaded.resolve();
   await new Promise((resolve) => setImmediate(resolve));
   follow(); follow();
   assert.equal(copies.length, 4);
-  assert.equal(stand.mock.calls.at(-1).arguments[0].length, 2);
-  assert.equal(scene.children[0].geometry.drawRange.count, 26 * 6);
+  assert.equal(stand.mock.calls.at(-1).arguments[0].length, 4);
+  assert.equal(scene.children[0].geometry.drawRange.count, 48 * 6);
   const labels = text.mock.calls.map((c) => c.arguments[0]);
   assert.ok(labels.includes("Market Street") && labels.includes("MARKET"));
   signs.dispose();
-});
-
-function cornerShop(t, blocks = walls) {
-  const { renderer, scene } = drawing(t), here = worldOf(blocks, flat, []);
-  const shop = { id: "n1", name: "Nero", kind: "cafe", at: [7, -9] };
-  const shops = shopsOf(scene, here, roads, { timeZone: "Europe/London", shops: [shop] }, (at) => at, {}, true);
-  t.after(() => shops.dispose());
-  shops.follow(renderer, 0, 0);
-  assert.equal(shops.count(), 1);
-  const place = (z, free = shops.free) => mountSigns({ ...file, style: "london" }, corner, [0, z], here, roads, yes, free)[0].plates;
-  return { place, shops };
-}
-
-test("a shop around the corner leaves the nearest plate in place unless the boards touch", (t) => {
-  const { place, shops } = cornerShop(t);
-  const [nearest, occupied] = place(0, yes);
-  assert.ok(!shops.free(occupied));
-  assert.deepEqual(place(0)[0], nearest);
-  // The cafe sign starts 35 cm from the corner and stands 14 cm out from the wall.
-  assert.ok(!shops.free({ ...nearest, x: 7 + nearest.wide / 2 - 0.05, z: -8.36 }));
-});
-
-test("a plate slides past the shop on the same wall before moving to a different house or higher up", (t) => {
-  const opposite = solidsOf({ buildings: [["w2", 24, -16, 16, -16, 60, -60, 60, -60, 16]] }, flat, true);
-  const { place } = cornerShop(t, [...walls, ...opposite]);
-  const [, beside] = place(-3);
-  assert.equal(beside.x, 7);
-  assert.equal(beside.y, 4.08);
-  const gap = -beside.z - beside.wide / 2 - (8 + 0.35 + 2.2);
-  assert.ok(Math.abs(gap - 0.25) < 1e-6);
-  // Back at the crossing, the gap after the shop is now more than 12 m away.
-  const [, across] = place(0);
-  assert.equal(across.x, -8);
-  assert.equal(across.y, 4.08);
-});
-
-test("only a full band of shop signs sends the plate up, never down over the window", (t) => {
-  const { place } = cornerShop(t);
-  const [, above] = place(0);
-  assert.equal(above.y, 5);
-  assert.equal(above.z, place(0, yes)[1].z);
-  assert.ok(Math.hypot(above.x, above.z) <= 12);
 });
 
 test("the nearest crossings win, with two posts per crossing but only one picture per name", async (t) => {
@@ -395,9 +310,9 @@ test("the nearest crossings win, with two posts per crossing but only one pictur
   const things = thingsOf(flat, net), signs = streetSigns(scene, world, net, things, { ...file, corners }, (p) => p, {}, true, "/viewer/");
   t.after(() => signs.dispose());
   const stand = t.mock.method(things, "stand");
-  signs.follow(renderer, 0, 0, solids, null);
+  signs.follow(renderer, 0, 0, solids);
   await new Promise((resolve) => setImmediate(resolve));
-  signs.follow(renderer, 0, 0, solids, null);
+  signs.follow(renderer, 0, 0, solids);
   const [posts] = stand.mock.calls.at(-1).arguments;
   assert.equal(posts.length, 50);
   assert.ok(posts.some((p) => Math.hypot(p.x, p.z) < 6));
@@ -416,7 +331,7 @@ test("the phone sheet fills by distinct faces, then reuses them without overflow
   const things = thingsOf(flat, net), stand = t.mock.method(things, "stand");
   const signs = streetSigns(scene, world, net, things, { ...file, style: "los-angeles", names, corners }, (p) => p, {}, true, "/viewer/");
   t.after(() => signs.dispose());
-  const follow = () => signs.follow(renderer, 1, 2.3, solids, null);
+  const follow = () => signs.follow(renderer, 1, 2.3, solids);
   follow();
   await new Promise((resolve) => setImmediate(resolve));
   for (let i = 0; i < 20; i++) follow();
@@ -437,7 +352,7 @@ test("a busy frame leaves nearby corners for the next frame without losing their
   const spot = () => { clock += 0.7; return [0, 0]; };
   const signs = streetSigns(scene, world, roads, things, file, spot, {}, false, "/viewer/");
   t.after(() => signs.dispose());
-  const follow = () => signs.follow(renderer, 0, 0, solids, null);
+  const follow = () => signs.follow(renderer, 0, 0, solids);
   follow();
   assert.ok(clock <= 2);
   assert.equal(copies.length, 0);
@@ -452,9 +367,23 @@ test("a busy frame leaves nearby corners for the next frame without losing their
   assert.equal(scene.children[0].geometry.drawRange.count, 24 * 6);
 });
 
+test("New York plate posts reserve space even when their list arrives after the first frame", (t) => {
+  const things = thingsOf(flat, roads);
+  const posts = postsOf(new THREE.Scene(), roads, world, {}, [], () => {}, false, things.stand);
+  t.after(() => posts.dispose());
+  posts.follow(0, 0, 0.1);
+  assert.ok(things.clear(10, 10));
+  const before = things.revision;
+  posts.named(() => [{ x: 10, z: 10 }]);
+  posts.follow(0, 0, 0.1);
+  assert.ok(things.revision > before);
+  assert.equal(things.clear(10, 10), false);
+  assert.ok(things.push({ x: 10, y: 0, z: 10 }, 0.35, 1.8));
+});
+
 test("walking past a crossing keeps both posts through lamp updates unless their spots fill", async (t) => {
   const { renderer, scene, copies } = drawing(t), things = thingsOf(flat, roads), solids = [];
-  const [preferred] = mountSigns(file, corner, [0, 0], world, roads, yes, yes);
+  const [preferred] = mountSigns(file, corner, [0, 0], world, roads, yes);
   let extra = [preferred.post], current = [], changes = 0;
   const lights = postsOf(scene, roads, world, {}, [], () => {}, false, (list) => {
     changes++;
@@ -464,7 +393,7 @@ test("walking past a crossing keeps both posts through lamp updates unless their
   t.mock.method(things, "stand", (list, names) => { if (names) current = list; stand(list, names); });
   const signs = streetSigns(scene, world, roads, things, file, () => [0, 0], {}, true, "/viewer/");
   t.after(() => { signs.dispose(); lights.dispose(); });
-  const follow = (x) => { lights.follow(x, 0, 0.1); signs.follow(renderer, x, 0, solids, null); };
+  const follow = (x) => { lights.follow(x, 0, 0.1); signs.follow(renderer, x, 0, solids); };
   follow(-100);
   await new Promise((resolve) => setImmediate(resolve));
   follow(-100);
@@ -488,20 +417,20 @@ test("walking past a crossing keeps both posts through lamp updates unless their
 
 test("only nearby signs load fonts, wait for them, and release the sheet and fonts on leaving", async (t) => {
   const { renderer, scene, fonts, copies, loaded } = drawing(t);
-  const signs = streetSigns(scene, worldOf(walls, flat, []), roads, thingsOf(flat, roads), { ...file, style: "london" }, () => [0, 0], {}, true, "https://maps.example/places/../viewer/");
-  const follow = (x) => signs.follow(renderer, x, 0, walls, null);
+  const signs = streetSigns(scene, worldOf(walls, flat, []), roads, thingsOf(flat, roads), { ...file, style: "berlin" }, () => [0, 0], {}, true, "https://maps.example/places/../viewer/");
+  const follow = (x) => signs.follow(renderer, x, 0, walls);
   follow(500);
   assert.equal(fonts.size, 0);
   follow(0);
   assert.equal(fonts.size, 1);
-  assert.match([...fonts][0].url, /maps\.example\/viewer\/archivo-narrow-.*\.woff2/);
+  assert.match([...fonts][0].url, /maps\.example\/viewer\/overpass-.*\.woff2/);
   assert.equal(copies.length, 0);
   loaded.resolve();
   await new Promise((resolve) => setImmediate(resolve));
   follow(0);
   assert.equal(copies.length, 2);
   assert.equal(copies[0], copies[1]);
-  assert.equal(scene.children[0].geometry.drawRange.count, 12);
+  assert.equal(scene.children[0].geometry.drawRange.count, 24 * 6);
   let released = false;
   copies[0].addEventListener("dispose", () => { released = true; });
   signs.dispose();
@@ -517,7 +446,7 @@ test("San Francisco's corners fit its map and put posts on its sidewalks", () =>
   let standing = 0;
   for (const c of file.corners.slice(0, 100)) {
     const [x, y] = project(c);
-    for (const { post } of mountSigns(file, c, [x / 2, -y / 2], world, roads, yes, yes)) {
+    for (const { post } of mountSigns(file, c, [x / 2, -y / 2], world, roads, yes)) {
       assert.ok(roads.edge(post.x, post.z) >= 0.5);
       assert.ok(!world.push({ ...post }, post.r, post.tall));
       standing++;

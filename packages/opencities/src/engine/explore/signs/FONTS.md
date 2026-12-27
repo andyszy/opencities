@@ -5,10 +5,6 @@ both the copyright notice above the license and the font's name records.
 
 | Family / weight | Version | Source | License | Reserved font name | Changes | Size |
 | --- | --- | --- | --- | --- | --- | ---: |
-| Archivo Narrow 700 | Version 3.002 | [@fontsource/archivo-narrow 5.3.1](https://www.npmjs.com/package/@fontsource/archivo-narrow/v/5.3.1) | [OFL 1.1](fonts/archivo-narrow-OFL.txt) | None | latin, unchanged | 11,776 |
-| Archivo Narrow 700 | Version 3.002 | [@fontsource/archivo-narrow 5.3.1](https://www.npmjs.com/package/@fontsource/archivo-narrow/v/5.3.1) | [OFL 1.1](fonts/archivo-narrow-OFL.txt) | None | latin-ext, unchanged | 10,852 |
-| Barlow Condensed 600 | Version 1.408 | [@fontsource/barlow-condensed 5.3.1](https://www.npmjs.com/package/@fontsource/barlow-condensed/v/5.3.1) | [OFL 1.1](fonts/barlow-condensed-OFL.txt) | None | latin, unchanged | 22,308 |
-| Barlow Condensed 600 | Version 1.408 | [@fontsource/barlow-condensed 5.3.1](https://www.npmjs.com/package/@fontsource/barlow-condensed/v/5.3.1) | [OFL 1.1](fonts/barlow-condensed-OFL.txt) | None | latin-ext, unchanged | 14,516 |
 | Gothic A1 700 | Version 2.50 | [@fontsource/gothic-a1 5.3.1](https://www.npmjs.com/package/@fontsource/gothic-a1/v/5.3.1) | [OFL 1.1](fonts/gothic-a1-OFL.txt) | None | KS X 1001 syllables, ASCII digits, space and punctuation; unhinted | 108,376 |
 | Libre Baskerville 700 | Version 2.005 | [@fontsource/libre-baskerville 5.3.1](https://www.npmjs.com/package/@fontsource/libre-baskerville/v/5.3.1) | [OFL 1.1](fonts/libre-baskerville-OFL.txt) | None | latin, unchanged | 20,436 |
 | Libre Baskerville 700 | Version 2.005 | [@fontsource/libre-baskerville 5.3.1](https://www.npmjs.com/package/@fontsource/libre-baskerville/v/5.3.1) | [OFL 1.1](fonts/libre-baskerville-OFL.txt) | None | latin-ext, unchanged | 21,708 |

@@ -1,22 +1,20 @@
 /*! sheetmetalsigns, MIT, (c) 2026 andyszy: https://github.com/william-wei-zhu/opencities/blob/main/packages/opencities/src/engine/explore/signs/LICENSE */
 import * as THREE from "three";
-import { inGate, type Solid } from "../pick.ts";
+import { type Solid } from "../pick.ts";
 import type { World } from "./collide.ts";
 import type { Roads } from "./roads.ts";
-import { type Board, flush, PLATE_DEPTH, type PlateFits, SHOP_BAND, type shopsOf, signFragment, signVertex, stretches, touchesPlate } from "./shops.ts";
+import { signFragment, signVertex } from "./shops.ts";
 import { draw, fontsFor, measure, type Sign, type StyleId } from "./signs/index.js";
 import type { Post, thingsOf } from "./things.ts";
 
 type Corner = [lat: number, lon: number, a: number, bearingA: number, b: number, bearingB: number, generic?: 1];
 export type SignFile = { style: StyleId; green?: true; names: [name: string, name2?: string][]; corners: Corner[] };
-type Plate = Board & { index: number; style: StyleId };
-type Mount = { plates: Plate[]; post?: Post & { y: number; side: number }; legs?: (Post & { y: number })[] };
+type Plate = { x: number; y: number; z: number; nx: number; nz: number; wide: number; tall: number; index: number; style: StyleId };
+type Mount = { plates: Plate[]; post: Post & { y: number; side: number } };
 type Paths = { net: Roads; walks: number };
 type Street = { index: number; style: StyleId; dx: number; dz: number; wide: number; tall: number };
 type Things = ReturnType<typeof thingsOf>;
-type Shops = ReturnType<typeof shopsOf>;
 const SEEN = 110, CELL = 60, W = 384, H = 96, COLS = 4, RADIUS = 0.036;
-const onWall = (style: StyleId) => style === "london" || style === "paris";
 const sided = (style: StyleId) => style === "korea" || style === "tokyo" || style === "hong-kong" || style === "los-angeles";
 const nameOf = ({ names, green }: SignFile, i: number): Sign => ({ name: names[i][0], name2: names[i][1], green });
 const street = (file: SignFile, style: StyleId, index: number, bearing: number): Street => {
@@ -43,14 +41,13 @@ function curbs(roads: Roads, x: number, z: number, { dx, dz }: Street, paths?: P
 }
 
 /** Two bits choose the curb of each street. Flipping both gives the opposite corner. */
-function* sidewalks(roads: Roads, px: number, pz: number, a: Street, b: Street, paths?: Paths, half = 0) {
+function* sidewalks(roads: Roads, px: number, pz: number, a: Street, b: Street, paths?: Paths) {
   const det = a.dx * b.dz - a.dz * b.dx;
   if (Math.abs(det) < 0.2) return;
   const first = curbs(roads, px, pz, a, paths), second = curbs(roads, px, pz, b, paths);
   if (!Number.isFinite(first[0]) || !Number.isFinite(second[0])) return;
   for (const gap of paths ? [0.95, 1.65, 2.4, 3.4] : [0.95, 1.65, 2.4]) for (const side of [0, 3, 1, 2]) {
-    const margin = gap + half;
-    const u = side & 1 ? first[1] + margin : first[0] - margin, v = side & 2 ? second[1] + margin : second[0] - margin;
+    const u = side & 1 ? first[1] + gap : first[0] - gap, v = side & 2 ? second[1] + gap : second[0] - gap;
     const x = px + (b.dx * u - a.dx * v) / det, z = pz + (b.dz * u - a.dz * v) / det;
     if (Math.hypot(x - px, z - pz) <= 30) yield { x, z, side };
   }
@@ -58,9 +55,9 @@ function* sidewalks(roads: Roads, px: number, pz: number, a: Street, b: Street, 
 
 function standing(world: World, roads: Roads, px: number, pz: number, a: Street, b: Street, clear: Things["clear"], paths?: Paths, keep?: Mount): Mount[] {
   const found: Mount[] = [], tall = 2.9 + a.tall + b.tall + 0.1;
-  if (keep?.post) found[keep.post.side] = keep;
+  if (keep) found[keep.post.side] = keep;
   for (const { x, z, side } of sidewalks(roads, px, pz, a, b, paths)) {
-    if (found[side] || (keep?.post && side !== 3 - keep.post.side) || !clear(x, z)) continue;
+    if (found[side] || (keep && side !== 3 - keep.post.side) || !clear(x, z)) continue;
     const edge = roads.edge(x, z), path = paths?.net.edge(x, z) ?? Infinity, y = world.ground(x, z);
     if (edge < 0.5 || path < 0.3 || Math.min(edge, path) > 3.5 || world.bridge(x, Infinity, z) > y || world.push({ x, y, z }, 0.15, tall)) continue;
     const plates: Plate[] = [];
@@ -85,90 +82,15 @@ function standing(world: World, roads: Roads, px: number, pz: number, a: Street,
   return single ? [single] : [];
 }
 
-function hanging(world: World, px: number, pz: number, { index, style, dx, dz, wide, tall }: Street, free: PlateFits) {
-  const room = wide / 2 + 0.25, options = [];
-  for (const wall of world.near(px, pz, 12)) {
-    if (wall.rough) continue;
-    for (const { a, long, ux, uz, nx, nz, near, away } of stretches(wall, px, pz, room)) {
-      if (away > 12 || Math.abs(nx * dx + nz * dz) > 0.35) continue;
-      const x = a.x + ux * near, z = -a.y + uz * near;
-      const off = (px - x) * nx + (pz - z) * nz;
-      if (off < 1) continue;
-      // Where the wall meets the circle 12 m around the crossing.
-      const along = (px - x) * ux + (pz - z) * uz, span = Math.sqrt(Math.max(0, 144 - off * off));
-      const left = Math.min(near - room, span - along), right = Math.min(long - room - near, span + along);
-      options.push({ wall, away, x, z, ux, uz, nx, nz, left, right });
-    }
-  }
-  options.sort((a, b) => a.away - b.away);
-  // Try the whole band above the shop windows before going up a row.
-  for (const height of [SHOP_BAND, 5]) for (const w of options) {
-    const { nx, nz, wall } = w;
-    let left = 0, right = 0;
-    // Jump straight to the ends of a sign on this wall, nearer end first.
-    const skip = (b: Board, gap: number) => {
-      const along = (b.x - w.x) * w.ux + (b.z - w.z) * w.uz;
-      left = Math.max(left, gap - along); right = Math.max(right, gap + along);
-    };
-    while (left <= w.left || right <= w.right) {
-      const t = right > w.right || (left <= w.left && left < right) ? -left : right;
-      const x = w.x + w.ux * t, z = w.z + w.uz * t, y = world.ground(x + nx, z + nz) + height;
-      const p = { index, style, x, y, z, nx, nz, wide, tall };
-      if (y - tall / 2 < wall.low || y + tall / 2 > wall.high || !flush(world, p) || Math.hypot(p.x - x, p.z - z) > 0.12) {
-        if (t === 0) break;
-        if (t < 0) left = Infinity; else right = Infinity;
-        continue;
-      }
-      if (Math.hypot(p.x - px, p.z - pz) <= 12 && free(p, skip)) return p;
-      // A sign on a return wall can jut into the way.
-      if (t <= 0 && left === -t) left += 0.05;
-      if (t >= 0 && right === t) right += 0.05;
-    }
-  }
-}
-
-/** Leave a full step between the ends and any doorway. */
-function lowSign(world: World, roads: Roads, px: number, pz: number, a: Street, b: Street, clear: Things["clear"], free: PlateFits, paths?: Paths): Mount | undefined {
-  const { index, style, dx, dz, wide, tall } = a, half = wide / 2;
-  for (const { x, z, side } of sidewalks(roads, px, pz, a, b, paths, half)) {
-    if (!clear(x, z, half) || !clear(x - dx * half, z - dz * half) || !clear(x + dx * half, z + dz * half)) continue;
-    const edge = roads.edge(x, z), path = paths?.net.edge(x, z) ?? Infinity, y = world.ground(x, z);
-    if (edge < half + 0.5 || path < half + 0.3 || Math.min(edge, path) > 3.5 || world.push({ x, y, z }, half + 1, 2)) continue;
-    if (world.near(x, z, half + 1).some((w) => w.gates?.some((g) => Math.abs(inGate(g, x, y, z)?.side ?? Infinity) < g.half + half + 1))) continue;
-    const way = side & 1 ? -1 : 1;
-    const p = { index, style, x, y: y + 0.72, z, nx: -dz * way, nz: dx * way, wide, tall };
-    if (!free(p)) continue;
-    const covered = (d: number) => world.bridge(x + d * dx, Infinity, z + d * dz) > y;
-    if (covered(-half) || covered(0) || covered(half)) continue;
-    const legs = [-0.4, 0.4].map((s) => {
-      const ax = x + s * wide * dx, az = z + s * wide * dz, base = world.ground(ax, az);
-      return { x: ax, z: az, y: base, r: RADIUS, tall: p.y - tall / 2 - base };
-    });
-    if (legs.every((l) => l.tall > 0.15)) return { plates: [p], legs };
-  }
-}
-
-export function mountSigns(file: SignFile, corner: Corner, [x, z]: readonly [number, number], world: World, roads: Roads, clear: Things["clear"], free: PlateFits, paths?: Paths, keep?: Mount): Mount[] {
+export function mountSigns(file: SignFile, corner: Corner, [x, z]: readonly [number, number], world: World, roads: Roads, clear: Things["clear"], paths?: Paths, keep?: Mount): Mount[] {
   const style = corner[6] ? "generic" : file.style;
   const a = street(file, style, corner[2], corner[3]), b = street(file, style, corner[4], corner[5]);
-  if (!onWall(style)) return standing(world, roads, x, z, a, b, clear, paths, keep);
-  const plates: Plate[] = [], low: Mount[] = [];
-  const fits: PlateFits = (p, blocked) => free(p, blocked) && !plates.some((o) => touchesPlate(p, o, blocked));
-  for (const line of [a, b]) {
-    const s = hanging(world, x, z, line, fits);
-    if (s) plates.push(s);
-    else {
-      const room = (cx: number, cz: number, half = 0) => clear(cx, cz, half) && low.every(({ plates: [o] }) => Math.hypot(cx - o.x, cz - o.z) >= half + o.wide / 2 + 1.2);
-      const mount = lowSign(world, roads, x, z, line, line === a ? b : a, room, fits, paths);
-      if (mount) low.push(mount);
-    }
-  }
-  return plates.length ? [{ plates }, ...low] : low;
+  return standing(world, roads, x, z, a, b, clear, paths, keep);
 }
 
 /** Left to right as seen from this side. Turn the sheet over, not the lettering. */
-export function faceOf(s: Plate, side: number, wall: boolean) {
-  const nx = s.nx * side, nz = s.nz * side, x = s.x + nx * (wall ? PLATE_DEPTH : 0.008), z = s.z + nz * (wall ? PLATE_DEPTH : 0.008);
+export function faceOf(s: Plate, side: number) {
+  const nx = s.nx * side, nz = s.nz * side, x = s.x + nx * 0.008, z = s.z + nz * 0.008;
   return { ax: x - nz * s.wide / 2, az: z + nx * s.wide / 2, bx: x + nz * s.wide / 2, bz: z - nx * s.wide / 2, nx, nz };
 }
 
@@ -183,7 +105,7 @@ export function streetSigns(scene: THREE.Scene, world: World, roads: Roads, thin
   for (let i = 0; i < quads * 4; i += 4) indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   g.setIndex(indices); g.setDrawRange(0, 0);
   for (const [name, a, n] of [["position", at, 3], ["aAt", uv, 2], ["aOut", out, 3]] as const) g.setAttribute(name, new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage));
-  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ defines: { STREET_NAMES: 1 }, vertexShader: signVertex, fragmentShader: signFragment(SEEN), uniforms: { ...uniforms, uSheet: { value: sheet } } }));
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ defines: { STREET_NAMES: 1 }, vertexShader: signVertex, fragmentShader: signFragment(SEEN, 0.35), uniforms: { ...uniforms, uSheet: { value: sheet } } }));
   mesh.frustumCulled = false; mesh.renderOrder = 12;
   scene.add(mesh);
 
@@ -219,7 +141,7 @@ export function streetSigns(scene: THREE.Scene, world: World, roads: Roads, thin
     uv.set([u, bottom, right, bottom, right, v, u, v], 8 * k);
     for (let i = 12 * k; i < 12 * k + 12; i += 3) { out[i] = nx; out[i + 2] = nz; }
   };
-  const front = [1], both = [1, -1], sides = (m: Mount) => m.post || m.legs ? both : front;
+  const faces = [1, -1];
   let mounted = new Map<Corner, Mount[]>();
   const pole = ({ x, y, z, r, tall }: Post & { y: number }) => {
     for (let i = 0; i < 8; i++) {
@@ -231,19 +153,12 @@ export function streetSigns(scene: THREE.Scene, world: World, roads: Roads, thin
     count = 0;
     const posts: Post[] = [];
     for (const group of mounted.values()) for (const m of group) {
-      const faces = sides(m);
       if (m.plates.some((p) => faces.some((s) => !pictures.get(key(p, s))?.painted))) continue;
       for (const p of m.plates) for (const side of faces) {
-        const { ax, az, bx, bz, nx, nz } = faceOf(p, side, faces === front);
+        const { ax, az, bx, bz, nx, nz } = faceOf(p, side);
         quad(ax, az, bx, bz, p.y - p.tall / 2, p.y + p.tall / 2, nx, nz, pictures.get(key(p, side))!.slot);
       }
-      if (m.post) { posts.push(m.post); pole(m.post); }
-      if (m.legs) {
-        for (const leg of m.legs) pole(leg);
-        // Each leg is a post of its own, as high as the plate they carry.
-        const tall = 0.72 + m.plates[0].tall / 2, [a, b] = m.legs;
-        posts.push({ x: a.x, z: a.z, r: RADIUS, tall, to: { x: b.x, z: b.z } }, { x: b.x, z: b.z, r: RADIUS, tall });
-      }
+      posts.push(m.post); pole(m.post);
     }
     things.stand(posts, true);
     g.setDrawRange(0, count * 6);
@@ -252,23 +167,18 @@ export function streetSigns(scene: THREE.Scene, world: World, roads: Roads, thin
 
   const cells = new Map<string, Corner[]>(), cell = (x: number) => Math.floor(x / CELL);
   const point = (c: Corner) => spot([c[0], c[1]]);
-  let indexed = 0, lastX = Infinity, lastZ = 0, revision = -1, shopRevision = -1, lastWalls: Solid[] | undefined;
+  let indexed = 0, lastX = Infinity, lastZ = 0, revision = -1, lastWalls: Solid[] | undefined;
   let todo: Corner[] = [], next = new Map<Corner, Mount[]>(), usedQuads = 0;
   const wanted = new Map<number, Plate>();
-  const free: PlateFits = (s, blocked) => {
-    for (const group of next.values()) for (const m of group) if (m.plates.some((o) => touchesPlate(s, o, blocked))) return false;
-    return true;
-  };
-  const clear = (x: number, z: number, half = 0) => {
-    if (!things.clear(x, z, half)) return false;
-    for (const group of next.values()) for (const { post, legs, plates: [p] } of group) {
-      if (post && Math.hypot(x - post.x, z - post.z) < 1.2 + half) return false;
-      if (legs && Math.hypot(x - p.x, z - p.z) < 1.2 + half + p.wide / 2) return false;
+  const clear = (x: number, z: number) => {
+    if (!things.clear(x, z)) return false;
+    for (const group of next.values()) for (const { post } of group) {
+      if (Math.hypot(x - post.x, z - post.z) < 1.2) return false;
     }
     return true;
   };
   return {
-    follow(renderer: THREE.WebGLRenderer, x: number, z: number, walls: Solid[], shops: Shops | null) {
+    follow(renderer: THREE.WebGLRenderer, x: number, z: number, walls: Solid[]) {
       // Leave time in the two milliseconds to finish the last corner and update the mesh.
       const until = performance.now() + 2, startBy = until - 0.75;
       while (indexed < file.corners.length) {
@@ -277,11 +187,11 @@ export function streetSigns(scene: THREE.Scene, world: World, roads: Roads, thin
         if (indexed % 64 === 0 && performance.now() >= startBy) return;
       }
       if (performance.now() >= startBy) return;
-      const shopsNow = onWall(file.style) ? shops?.revision ?? 0 : 0, wallsChanged = walls !== lastWalls;
-      const changed = wallsChanged || things.revision !== revision || shopsNow !== shopRevision;
+      const wallsChanged = walls !== lastWalls;
+      const changed = wallsChanged || things.revision !== revision;
       const moved = Math.hypot(x - lastX, z - lastZ);
       if (moved > SEEN || (mounted === next && (changed || moved > 12))) {
-        lastX = x; lastZ = z; lastWalls = walls; revision = things.revision; shopRevision = shopsNow;
+        lastX = x; lastZ = z; lastWalls = walls; revision = things.revision;
         const near: [number, Corner][] = [];
         const reach = Math.ceil((SEEN + 40) / CELL);
         for (let i = cell(x) - reach; i <= cell(x) + reach; i++) for (let j = cell(z) - reach; j <= cell(z) + reach; j++) for (const c of cells.get(`${i},${j}`) ?? []) {
@@ -291,13 +201,10 @@ export function streetSigns(scene: THREE.Scene, world: World, roads: Roads, thin
         todo = near.sort(([a], [b]) => b - a).map(([, c]) => c);
         next = new Map(); wanted.clear(); usedQuads = 0;
         if (changed) for (const [c, group] of mounted) {
-          if (!group[0]?.post) mounted.delete(c);
-          else {
-            // Lamps are listed anew every 70 m. Keep each post unless its own spot is taken.
-            const still = group.filter(({ post, plates }) => post && things.clear(post.x, post.z) && (!wallsChanged ||
-              (!world.push({ ...post }, 0.15, post.tall) && plates.every((p) => !world.push({ x: p.x, y: p.y - p.tall / 2, z: p.z }, p.wide / 2 + 0.04, p.tall)))));
-            if (still.length) mounted.set(c, still); else mounted.delete(c);
-          }
+          // Lamps are listed anew every 70 m. Keep each post unless its own spot is taken.
+          const still = group.filter(({ post, plates }) => things.clear(post.x, post.z) && (!wallsChanged ||
+            (!world.push({ ...post }, 0.15, post.tall) && plates.every((p) => !world.push({ x: p.x, y: p.y - p.tall / 2, z: p.z }, p.wide / 2 + 0.04, p.tall)))));
+          if (still.length) mounted.set(c, still); else mounted.delete(c);
         }
       }
       // Keep the old sheet visible while finding room for the nearest crossings.
@@ -305,16 +212,16 @@ export function streetSigns(scene: THREE.Scene, world: World, roads: Roads, thin
         if (performance.now() >= startBy) return;
         const c = todo.pop()!;
         let group = mounted.get(c);
-        if (group?.some(({ post, legs, plates: [p] }) => post ? !clear(post.x, post.z) : legs ? !clear(p.x, p.z, p.wide / 2) : false)) group = undefined;
-        if (!group || (group.length === 1 && group[0].post)) {
-          group = mountSigns(file, c, point(c), world, roads, clear, (s, blocked) => free(s, blocked) && (!shops || shops.free(s, blocked)), paths, group?.[0]);
+        if (group?.some(({ post }) => !clear(post.x, post.z))) group = undefined;
+        if (!group || group.length === 1) {
+          group = mountSigns(file, c, point(c), world, roads, clear, paths, group?.[0]);
         }
         if (!group.length) continue;
         const extra = new Map<number, Plate>();
         let cost = 0;
         for (const m of group) {
-          cost += m.plates.length * sides(m).length + (m.post ? 8 : m.legs ? 16 : 0);
-          for (const p of m.plates) for (const side of sides(m)) {
+          cost += m.plates.length * faces.length + 8;
+          for (const p of m.plates) for (const side of faces) {
             const k = key(p, side);
             if (!wanted.has(k)) extra.set(k, p);
           }

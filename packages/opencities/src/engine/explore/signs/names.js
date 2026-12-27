@@ -3,12 +3,9 @@ export function outerRight(sign) {
 }
 const cities = {
     'san-francisco': ['san francisco', 'sf'],
-    'new-york': ['new york', 'new york city', 'nyc', 'manhattan', 'brooklyn', 'queens', 'bronx', 'staten island'],
     'los-angeles': ['los angeles', 'la'],
-    london: ['london', 'city of london', 'westminster'],
     'new-orleans': ['french quarter', 'vieux carre', 'new orleans french quarter'],
     korea: ['seoul', '서울', '서울특별시', 'busan', 'incheon', 'gimpo', 'south korea', 'korea'],
-    paris: ['paris'],
     berlin: ['berlin'],
     tokyo: ['tokyo', '東京', '東京都'],
     'hong-kong': ['hong kong', '香港', 'kowloon'],
@@ -16,33 +13,20 @@ const cities = {
     chicago: ['chicago'],
 };
 const countries = {
-    'san-francisco': 'us', 'new-york': 'us', 'los-angeles': 'us', 'new-orleans': 'us',
-    chicago: 'us', waikiki: 'us', london: 'gb', korea: 'kr', paris: 'fr', berlin: 'de',
+    'san-francisco': 'us', 'los-angeles': 'us', 'new-orleans': 'us',
+    chicago: 'us', waikiki: 'us', korea: 'kr', berlin: 'de',
     tokyo: 'jp', 'hong-kong': 'hk',
 };
 // South, west, north, east. These are lookup hints, not municipal boundaries.
 const boxes = {
     'san-francisco': [37.707, -122.52, 37.834, -122.35],
     'los-angeles': [33.70, -118.67, 34.34, -118.15],
-    london: [51.28, -0.51, 51.69, 0.34],
     korea: [33.1, 126.1, 38.62, 129.7],
-    paris: [48.81, 2.22, 48.91, 2.48],
     berlin: [52.33, 13.08, 52.68, 13.77],
     tokyo: [35.51, 139.55, 35.9, 139.93],
     'hong-kong': [22.15, 113.82, 22.56, 114.44],
     chicago: [41.64, -87.95, 42.03, -87.52],
 };
-// Follow the Hudson past Manhattan; keep Staten Island separate across the harbour.
-const newYork = [
-    [40.698, -74.023], [40.750, -74.011], [40.805, -73.982], [40.883, -73.929],
-    [40.915, -73.910], [40.882, -73.782], [40.838, -73.765], [40.805, -73.790],
-    [40.755, -73.700], [40.725, -73.730], [40.650, -73.725], [40.611, -73.765],
-    [40.592, -73.740], [40.540, -73.945], [40.570, -74.015], [40.640, -74.045],
-];
-const statenIsland = [
-    [40.496, -74.256], [40.550, -74.248], [40.640, -74.205], [40.650, -74.085],
-    [40.603, -74.047], [40.545, -74.118], [40.500, -74.222],
-];
 // Canal, Rampart, Esplanade and the bend of the Mississippi.
 const quarter = [
     [29.9490, -90.0624], [29.9569, -90.0730], [29.9666, -90.0639],
@@ -73,10 +57,6 @@ function localStyle(place, lat, lon) {
             return 'new-orleans';
         if (inside(lat, lon, waikiki))
             return 'waikiki';
-        if (inside(lat, lon, newYork) || inside(lat, lon, statenIsland))
-            return 'new-york';
-        if (cities['new-york'].includes(place))
-            return;
         if (['new orleans', 'nola', 'honolulu', ...cities['new-orleans'], ...cities.waikiki].includes(place))
             return;
         for (const id of Object.keys(boxes)) {
@@ -108,7 +88,7 @@ const endings = {
 export function abbreviate(style, input) {
     let name = input.normalize('NFC').trim().replace(/\s+/g, ' ');
     let prefix = '', suffix = '';
-    if (['san-francisco', 'new-york', 'los-angeles', 'chicago', 'waikiki', 'new-orleans'].includes(style)) {
+    if (['san-francisco', 'los-angeles', 'chicago', 'waikiki', 'new-orleans'].includes(style)) {
         const words = name.split(' ');
         const last = words[words.length - 1].toUpperCase().replace(/\.$/, '');
         const type = Object.entries(endings).find(([, list]) => list.includes(last))?.[0];
@@ -126,15 +106,9 @@ export function abbreviate(style, input) {
             name = [name.toUpperCase(), suffix].filter(Boolean).join(' ');
             suffix = '';
             break;
-        case 'new-york':
         case 'chicago': {
             name = name.toUpperCase().replace(/^(NORTH|SOUTH|EAST|WEST)(?= )/, d => directions[d]);
-            if (style === 'new-york') {
-                name = name.replace(/\b(\d+)(ST|ND|RD|TH)\b/g, '$1');
-                if (suffix === 'AVE')
-                    suffix = 'AV';
-            }
-            else if (/^[NSEW]\.? /.test(name)) {
+            if (/^[NSEW]\.? /.test(name)) {
                 prefix = name[0];
                 name = name.slice(name.indexOf(' ') + 1);
             }
@@ -160,9 +134,6 @@ export function abbreviate(style, input) {
             name = name.replace(/^(?:st\.?|saint) /i, 'St. ').replace(/^(?:gov\.?|governor) Nicholls$/i, 'Gov. Nicholls');
             suffix = '';
             break;
-        case 'paris':
-        case 'london':
-            name = name.toUpperCase();
     }
     return { name, prefix, suffix };
 }

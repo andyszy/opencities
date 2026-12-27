@@ -1,6 +1,6 @@
 import { metrics, syllables } from './advances.js';
 const capRatio = {
-    'Archivo Narrow': .686, 'Barlow Condensed': .7, 'Gothic A1': .8,
+    'Gothic A1': .8,
     'Libre Baskerville': .77, Overpass: .7, Tinos: .655, Japanese: .85, Chinese: .85,
 };
 // Separate CSS names prevent a late Latin-ext load from replacing the base face.

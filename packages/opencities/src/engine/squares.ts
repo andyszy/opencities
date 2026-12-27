@@ -80,7 +80,7 @@ export function cut(data: SceneData, center: [lat: number, lon: number], tiles?:
       spot.box = [Math.min(spot.box[0], t.box[0]), Math.min(spot.box[1], t.box[1]), Math.max(spot.box[2], t.box[2]), Math.max(spot.box[3], t.box[3])];
       spot.high = Math.ceil(Math.max(spot.high, t.high));
     }
-    for (const id of [...own.b.map((r) => r[1]), ...own.p.map((r) => r[9]), ...own.t.map((r) => r[9]), ...(own.m ?? []).map(([, m]) => m.id ?? 0)]) { const k = known(id); if (k) (own.k ??= {})[id] = k; }
+    for (const id of [...own.b.map((r) => r[1]), ...own.p.map((r) => r[9]), ...own.t.map((r) => r[9]), ...(own.m ?? []).flatMap(([, m]): (string | 0)[] => m.houses?.map(([id]) => id) ?? [m.id ?? 0])]) { const k = known(id); if (k) (own.k ??= {})[id] = k; }
     spots.push(spot);
     rows.set(spot.key, own);
   };

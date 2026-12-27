@@ -8,11 +8,13 @@ import { ROADS } from "./roads.mjs";
 const streets = [...Object.keys(ROADS).filter((k) => !k.startsWith("motorway") && k !== "access"), "service", "road"];
 const raised = (v) => v && v !== "no";
 const districts = { "us/honolulu": "Waikiki", "us/new-orleans": "French Quarter" };
+// The standalone builder runs without TypeScript. The tests compare this with PLATED.
+export const plated = new Set(["fr/paris", "gb/london", "nl/amsterdam", "us/new-york"]);
 export const twoLines = (style) => ["generic", "new-orleans", "hong-kong", "korea", "tokyo"].includes(style);
 
 // A district with its own signs need not contain the center of the map.
 export function signStyle({ center, id, name, kind }, at) {
-  if (kind === "park") return;
+  if (kind === "park" || plated.has(id)) return;
   const country = id?.split("/")[0];
   const own = districts[id] ? styleFor({ city: districts[id], country }) : styleFor({ lat: center[0], lon: center[1], city: name, country });
   if (!own || (at && styleFor({ lat: at[0], lon: at[1], country }) !== own)) return "generic";
@@ -210,7 +212,7 @@ export function cornersFrom(ways, place) {
 
 export async function addSigns(folder, say, building = false) {
   const place = JSON.parse(readFileSync(join(folder, "place.json"), "utf8")), style = signStyle(place);
-  if (!style) return say(`No street signs for parks: ${place.name}.`);
+  if (!style) return say(plated.has(place.id) ? `${place.name} uses street plates from road-facts.json.` : `No street signs for parks: ${place.name}.`);
   const [lat, lon] = place.center, up = place.reach / METERS, side = up / Math.cos(lat * Math.PI / 180);
   const box = [lat - up, lon - side, lat + up, lon + side].map((n) => n.toFixed(7)).join(",");
   const query = `[out:json][timeout:180];way["name"]["highway"~"^(${streets.join("|")})$"](${box});out body geom;`;

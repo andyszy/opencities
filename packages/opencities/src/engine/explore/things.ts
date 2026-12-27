@@ -4,7 +4,7 @@ import { OPEN, shapeIn, PALM, SPREADING, tallOf } from "../tree-shapes.mjs";
 import type { Roads } from "./roads.ts";
 
 /** An upright post: a trunk, a lamp, a traffic light or a street sign. */
-export type Post = { x: number; z: number; r: number; tall: number; /** A plate at knee height reaches from this post to here. */ to?: { x: number; z: number } };
+export type Post = { x: number; z: number; r: number; tall: number };
 /** A hydrant, bin, bench or planter. Before it turns, its front faces -z. */
 export type Furnishing = { kind: "hydrant" | "bin" | "bench" | "planter"; x: number; y: number; z: number; turn: number; posts: Post[] };
 /** A car in traffic. `sin` and `cos` point where it goes. */
@@ -39,7 +39,7 @@ export function thingsOf(ground: Ground, roads: Roads) {
         put(trees, { x: east / 2, z: -north / 2, r: radius, tall: height * (shape === PALM ? 0.87 : shape === SPREADING || shape === OPEN ? 0.56 : 0.45) });
       }
     },
-    /** Street signs change more often than lamps and lights. Neither replaces the other. */
+    /** New York plate posts arrive with lamps and lights. Generated signs have their own revision. */
     stand(list: Post[], names = false) {
       const into = names ? signs : posts;
       if (names) { namesAt = list; signRevision++; } else { lamps = list; revision++; }
@@ -54,20 +54,11 @@ export function thingsOf(ground: Ground, roads: Roads) {
     /** The street furniture within about 150 m, farther than it is drawn, so people can plan their way around it. */
     furnish(list: Furnishing[]) { furnishings = list; furniture.clear(); for (const { posts } of list) for (const p of posts) put(furniture, p); },
     get furniture() { return furnishings; },
-    /** Signs get first choice of a corner. Leave room across the face of a low sign too. */
+    /** Signs get first choice of a corner. */
     room(x: number, z: number) {
-      if (!this.clear(x, z)) return false;
-      for (const a of namesAt) {
-        const u = x - a.x, v = z - a.z;
-        if (u * u + v * v < 1.44) return false;
-        if (!a.to) continue;
-        // Between the legs, or within 1 m of the plate they carry.
-        const dx = a.to.x - a.x, dz = a.to.z - a.z, d = dx * dx + dz * dz, along = u * dx + v * dz;
-        if (along >= 0 && along <= d && (u * dz - v * dx) ** 2 <= d) return false;
-      }
-      return true;
+      return this.clear(x, z) && !namesAt.some((p) => (x - p.x) ** 2 + (z - p.z) ** 2 < 1.44);
     },
-    /** Leave room for the real lamp and signal positions, and for tree trunks. */
+    /** Leave room for lamps, signals, street plate posts and tree trunks. */
     clear(x: number, z: number, half = 0) {
       const room = 1.2 + half;
       for (let i = Math.floor((x - room) / CELL); i <= Math.floor((x + room) / CELL); i++) for (let j = Math.floor((z - room) / CELL); j <= Math.floor((z + room) / CELL); j++) for (const from of [trees, posts]) {
@@ -82,20 +73,12 @@ export function thingsOf(ground: Ground, roads: Roads) {
       let touched = false;
       const reach = Math.max(2, radius + 1.3);
       for (let i = Math.floor((p.x - reach) / CELL); i <= Math.floor((p.x + reach) / CELL); i++) for (let j = Math.floor((p.z - reach) / CELL); j <= Math.floor((p.z + reach) / CELL); j++) for (const from of [trees, posts, signs, furniture]) for (const t of from.get(square(i, j)) ?? []) {
-        let x = t.x, z = t.z;
-        // Nobody walks through the plate between two legs.
-        const ex = t.to ? t.to.x - x : 0, ez = t.to ? t.to.z - z : 0, long = Math.hypot(ex, ez);
-        if (long) {
-          const along = Math.max(0, Math.min(1, ((p.x - x) * ex + (p.z - z) * ez) / long ** 2));
-          x += along * ex; z += along * ez;
-        }
-        const dx = p.x - x, dz = p.z - z, far = Math.hypot(dx, dz), room = radius + t.r;
+        const dx = p.x - t.x, dz = p.z - t.z, far = Math.hypot(dx, dz), room = radius + t.r;
         if (far >= room) continue;
         const base = ground(t.x, t.z);
         if (p.y > base + t.tall || p.y + tall < base || (from === trees && skip(t))) continue;
         const k = far > 1e-6 ? room / far : 0;
-        p.x = k ? x + dx * k : x + (long ? -ez / long : 1) * room;
-        p.z = k ? z + dz * k : z + (long ? ex / long : 0) * room;
+        p.x = k ? t.x + dx * k : t.x + room; p.z = k ? t.z + dz * k : t.z;
         touched = true;
       }
       for (const c of cars) {
