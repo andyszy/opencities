@@ -682,7 +682,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
   let streetItems: Promise<FurnitureFile> | undefined;
   const furniture = place.furniture ? { id: place.id, land: data, read: () => streetItems ??= large<FurnitureFile>("furniture.json").catch((e) => { streetItems = undefined; throw e; }) } : undefined;
   let names: Promise<SignFile> | undefined;
-  const signs = place.signs ? { fonts: `${base}/../viewer/`, read: () => names ??= large<SignFile>("signs.json").catch((e) => { names = undefined; throw e; }) } : undefined;
+  const signs = place.signs ? { fonts: `${base}/../viewer/`, read: () => names ??= large<SignFile>("signs.json").then(file => ({ ...file, id: place.id })).catch((e) => { names = undefined; throw e; }) } : undefined;
   /** The shops, for whoever walks past them or looks one up. */
   const shopsLoaded = () => (shops ??= large<ShopFile | null>("street.json", null).catch(() => null));
   // Landmarks with a detailed version show it when the view comes close.

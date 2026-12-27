@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { area, inside, METERS, project } from "./builder/geo.mjs";
 import { KINDS as FURNITURE, mayFill, PAINTS } from "./builder/furniture.mjs";
-import { latin, signStyle, twoLines } from "./builder/signs.mjs";
+import { latin, signPlace, signStyle, twoLines } from "./builder/signs.mjs";
 import { addSites } from "./builder/sites.mjs";
 import { groundOf } from "./engine/hills.ts";
 import { systemsIn } from "./builder/stations.mjs";
@@ -223,8 +223,9 @@ export function checkSigns({ source, license, read, style, green, names, nodes, 
   const bad = [], [lat, lon] = place.center, wide = METERS * Math.cos(lat * Math.PI / 180);
   if (!Array.isArray(nodes) || nodes.length !== corners.length || !nodes.every((n) => Number.isSafeInteger(n) && n > 0) || new Set(nodes).size !== nodes.length) bad.push("each corner needs its own map node");
   for (const [i, n] of names.entries()) {
-    if (!Array.isArray(n) || ![1, 2].includes(n.length) || !n.every((s) => text(s, 255)) || n[0] === n[1]) bad.push(`street ${i} needs a name and at most one other name`);
-    else if (n.length === 2 && !latin(n[1])) bad.push(`street ${i} needs a second name in Latin letters`);
+    if (!Array.isArray(n) || n.length < 1 || n.length > (style === "jerusalem" ? 3 : 2) || !n.every((s) => text(s, 255)) || new Set(n).size !== n.length) bad.push(`street ${i} needs distinct local names`);
+    else if (n.length >= 2 && !latin(n[1])) bad.push(`street ${i} needs a second name in Latin letters`);
+    else if (n.length === 3 && !(/\p{Script=Hebrew}/u.test(n[0]) && /\p{Script=Arabic}/u.test(n[2]) || /\p{Script=Arabic}/u.test(n[0]) && /\p{Script=Hebrew}/u.test(n[2]))) bad.push(`street ${i} needs Hebrew and Arabic names`);
   }
   const index = (i) => Number.isInteger(i) && i >= 0 && i < names.length, bearing = (a) => Number.isFinite(a) && a >= 0 && a < 360;
   const systems = systemsIn(place.id);
@@ -254,7 +255,7 @@ export function checkSigns({ source, license, read, style, green, names, nodes, 
     else for (const j of [a, b]) {
       used.add(j);
       const n = names[j];
-      if (n?.length === 2 && (!twoLines(look) || (look === "generic" && latin(n[0])))) bad.push(`street ${j} has a second name that ${look} signs don't show`);
+      if (n?.length >= 2 && (!twoLines(look) || (look === "generic" && latin(n[0])) || (n.length === 3 && look !== "jerusalem"))) bad.push(`street ${j} has a name that ${look} signs don't show`);
     }
     if (!bearing(u) || !bearing(v)) bad.push(`corner ${i} needs bearings in degrees from 0 to less than 360`);
   }
@@ -642,7 +643,7 @@ export function checkPlace(folder) {
   const about = { center: place.center, reach: scene.reach, outlines: outlinesOf(scene), low: lowestOf(scene.hills) }, drawn = new Set(about.outlines.keys()), shapes = (Array.isArray(place.landmarks) ? place.landmarks : []).filter((l) => l?.shape && !checkBlocks(l.shape));
   // A bridge isn't a building, but its facts are kept like one's.
   for (const l of shapes) { if (drawn.has(l.id)) say("place.json", `landmark ${l.name} is already a building on this map, so it needs no "shape"`); else about.outlines.set(l.id, []); if (!read("facts.json")[l.id]?.name) say("facts.json", `needs an entry with the "name" of ${l.name}, ${l.id}, because it has a "shape"`); }
-  for (const [f, test] of [["street.json", checkStreet], ["furniture.json", (s) => checkFurniture(s, { ...place, reach: scene.reach })], ["signs.json", (s) => checkSigns(s, { ...place, reach: scene.reach })], ["road-facts.json", (file) => checkRoadFacts(file, scene)], ["about.json", checkAbout], ["sights.json", checkSights], ["border.json", checkBorder], ["christmas.json", checkChristmas], ["rails.json", checkRails], ["postboxes.json", (file, about) => checkPostboxes(file, { ...about, id: place.id })], ["gardens.json", checkGardens]]) if (existsSync(join(folder, f))) try { for (const m of test(read(f), about).slice(0, 20)) say(f, m); } catch (e) { say(f, `can't be read: ${e.message}`); }
+  for (const [f, test] of [["street.json", checkStreet], ["furniture.json", (s) => checkFurniture(s, { ...place, reach: scene.reach })], ["signs.json", (s) => checkSigns(s, signPlace(folder, { ...place, reach: scene.reach }))], ["road-facts.json", (file) => checkRoadFacts(file, scene)], ["about.json", checkAbout], ["sights.json", checkSights], ["border.json", checkBorder], ["christmas.json", checkChristmas], ["rails.json", checkRails], ["postboxes.json", (file, about) => checkPostboxes(file, { ...about, id: place.id })], ["gardens.json", checkGardens]]) if (existsSync(join(folder, f))) try { for (const m of test(read(f), about).slice(0, 20)) say(f, m); } catch (e) { say(f, `can't be read: ${e.message}`); }
   const shaped = existsSync(join(folder, "buildings")) ? readdirSync(join(folder, "buildings")).filter((f) => f.endsWith(".json")).flatMap((f) => { try { const b = read(`buildings/${f}`); return b.sections?.length ? [b.id] : []; } catch { return []; } }) : [];
   let sights = [];
   try { sights = Object.keys(read("sights.json").sights); } catch { /* a city has none */ }

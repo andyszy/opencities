@@ -20,6 +20,7 @@ import { ceilingOf, CITY, diveOf, FALL, HIGH, hoverOf, launch, liftOf, steerOf }
 import { clearSight } from "./sight.ts";
 import { PLATED } from "./plate-styles.ts";
 import { outsideOf, platesOf } from "./plates.ts";
+import { projectedDistricts } from "./signs/districts.js";
 import { type GardenFile, gardenOf } from "./garden.ts";
 import { type BoxFile, postboxesOf } from "./postboxes.ts";
 import { postsOf } from "./posts.ts";
@@ -244,7 +245,12 @@ export async function explorer({ furniture, signs, tunnels = [], pits, city, ren
     // Plates first, so that shop signs leave them room.
     if (facts && plated) {
       const { style, not, other } = plated, usual = outsideOf(areas?.map((ring) => ring.map(spot)));
-      plates = platesOf(city.scene, walls, roads, (i) => facts.road(i)?.name, outsideOf(not?.map((ring) => ring.map(spot))), (p) => (other && !usual(p) ? other.style : style), style, net, surface, city.closeUp.small);
+      const district = projectedDistricts(id, spot);
+      plates = platesOf(city.scene, walls, roads, (i) => facts.road(i)?.name, outsideOf(not?.map((ring) => ring.map(spot))), (p, name) => {
+        const local = district(p, name);
+        if (local && signs) return { ...style, inscription: { ...local, base: signs.fonts } };
+        return other && !usual(p) ? other.style : style;
+      }, style, net, surface, city.closeUp.small);
       if (style.post) posts.named(plates.posts);
     }
     if (!f) return;

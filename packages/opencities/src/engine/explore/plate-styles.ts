@@ -2,6 +2,7 @@
 
 /** What a plate looks like. Lengths are parts of its height, unless they say meters. */
 export type Style = {
+  inscription?: { style: import("./signs/index.js").StyleId; name2: string; base: string };
   /** The name as it is written, one entry for each line. The first may be the kind of street, which is smaller. */
   lines: (name: string) => string[]; small?: boolean;
   /** Its height in meters, with one line and with more. A little larger than the real ones, so it can be read from the middle of the street. */
