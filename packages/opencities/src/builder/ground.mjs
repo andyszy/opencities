@@ -13,6 +13,7 @@ import { FUJI, FUJI_PHOTO, fujiPhoto } from "./japan.mjs";
 import { getBytes } from "./net.mjs";
 import { MILFORD, milfordPhoto, PHOTO } from "./newzealand.mjs";
 import { nrwPaths } from "./nrw.mjs";
+import { DUTCH_PHOTO } from "./netherlands.mjs";
 import { PRAGUE_PHOTO } from "./prague.mjs";
 import { HOLSTEIN_PHOTO } from "./schleswigholstein.mjs";
 import { TURKU_PHOTO } from "./turku.mjs";
@@ -155,6 +156,9 @@ export const PHOTOS = {
   },
   // Only around the Grand Canyon, where low sun hides the red walls in the photo above. Treetops still come from its infrared.
   canyon: { country: "us", area: CANYON, leaves: true, snowy: true, read: (box, size) => canyonPhoto(box, size, { space: satellite(CANYON_DAY, CANYON_CURVE), air: PHOTOS.us.at }), source: CANYON_PHOTO },
+  // Only around Las Vegas, where the survey's photo was taken through haze. Its darkest shade reads 62, 76 and 86 in red, green and blue, and its white roofs about 219 in all three.
+  // Taking most of that veil off again brings the desert's own color back. `sharp` keeps more detail in the widest photo, because the streets of houses reach the edge.
+  vegas: { country: "us", area: [35.9, -115.42, 36.36, -114.88], leaves: true, sharp: true, read: async (box, size) => clearHaze(await getBytes(PHOTOS.us.at(box, size), { timeout: 90_000 }), [50, 64, 75], 219), get source() { return PHOTOS.us.source; } },
   // Only around Dallas, where the photo above was taken in a drought.
   dallas: { country: "us", area: DALLAS, leaves: true, read: (box, size) => dallasPhoto(box, size, { space: satellite(DALLAS_DAY, { range: "1000,6000", gamma: 1, bands: ["B08", "B04", "B03"] }), air: PHOTOS.us.at }), source: DALLAS_PHOTO },
   // `year` picks an older photo, because the newest may show a building site or a passing event.
@@ -200,6 +204,8 @@ export const PHOTOS = {
   },
   // Dublin's center from a plane, and the rest from a satellite. June 4, 2023 had no clouds over the city.
   ie: { area: DUBLIN, read: dublinPhoto(satellite(["S2B_MSIL2A_20230604T114349_R123_T29UPV_20240926T153613"], { range: "1000,5000", gamma: 1.6 })), source: DUBLIN_PHOTO },
+  // The whole country, in summer.
+  nl: DUTCH_PHOTO,
   // Only Turku's own.
   fi: TURKU_PHOTO,
   // Only around Geisenfeld so far. Bavaria shares its photos for the whole state.
@@ -245,6 +251,12 @@ export const PHOTOS = {
     source: { name: "Contains modified Copernicus Sentinel data 2020", license: "Copernicus Sentinel data terms (free, full and open)", url: "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice" },
   },
 };
+
+/** Takes an even haze out of a photo: `veil` is what it added to red, green and blue, and `white` stays as it is. */
+export async function clearHaze(photo, veil, white) {
+  const gain = veil.map((v) => white / (white - v));
+  return sharp(photo).removeAlpha().linear(gain, veil.map((v, c) => -v * gain[c])).png({ compressionLevel: 1 }).toBuffer();
+}
 
 /** Paints roads into a photo that spans `half` meters to each side of `middle`, so they stay clear under trees and where a pixel is as wide as a lane. Each road is its width in meters and then its points in half meters east and north of the map's center, as in `scene.json`. `paths` are areas, each a list of rings of such points, and go under the roads. */
 export async function paintRoads(photo, roads, { half, middle: [mx, my] = [0, 0], color = "#6d6d6e", strength = 0.75, paths = [], pathColor = "#b8b0a2", pathStrength = 0.55 }) {
@@ -313,11 +325,11 @@ export async function photosFor([lat0, lon0], reach, folder, { country = "us", y
   const kx = METERS * Math.cos((lat0 * Math.PI) / 180), widths = [reach * 0.2, reach * 0.46, reach * 1.05].map(Math.round);
   // Meters east and north of the map's center.
   const middles = ["near", "mid", "far"].map((name) => (at[name] ? [(at[name][1] - lon0) * kx, (at[name][0] - lat0) * METERS] : [0, 0]));
-  const { snowy = false } = PHOTOS[country];
+  const { snowy = false, sharp: fine = false } = PHOTOS[country];
   let brighter = 1;
   const shots = await Promise.all(["near", "mid", "far"].map(async (name, k) => {
     // The widest photo of a large map needs more detail.
-    const wide = PHOTOS[country].fine || (name === "far" && (reach > 6000 || country === "fr")) || (name === "mid" && Boolean(beyond)), size = wide ? 4096 : 2048;
+    const wide = PHOTOS[country].fine || (name === "far" && (reach > 6000 || country === "fr" || fine)) || (name === "mid" && Boolean(beyond)), size = wide ? 4096 : 2048;
     // x and y count pieces from the left and the top, when the photo is asked for in several.
     const w = widths[k], [mx, my] = middles[k], ask = (net, size, across = 1, x = 0, y = 0) => photoOf(country, [lon0 + (mx - w + (2 * w * x) / across) / kx, lat0 + (my + w - (2 * w * (y + 1)) / across) / METERS, lon0 + (mx - w + (2 * w * (x + 1)) / across) / kx, lat0 + (my + w - (2 * w * y) / across) / METERS], size, { year }, net);
     const get = (tries, ...what) => ask({ timeout: 45_000, tries }, ...what);

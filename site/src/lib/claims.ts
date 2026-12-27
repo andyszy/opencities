@@ -31,3 +31,28 @@ export function claimsFrom(open: Open[], added: Record<number, string[]>, now: n
   });
   return [...pulls, ...issues];
 }
+
+/** Read open issues and the places added by open pull requests, one GitHub page at a time. */
+export async function readClaims(ask: <T>(path: string) => Promise<T>, now: number): Promise<Claim[]> {
+  const seen = new Map<number, Open>();
+  for (let page = 1; page <= 20; page++) {
+    const some = await ask<Open[]>(`issues?state=open&per_page=100&page=${page}`);
+    for (const o of some) if (!seen.has(o.number)) seen.set(o.number, o);
+    if (some.length < 100) break;
+  }
+  const open = [...seen.values()];
+  const added = await Promise.all(open.filter((o) => o.pull_request && o.user?.type === "User").map(async (o) => {
+    const places = new Set<string>();
+    for (let page = 1; page <= 30; page++) {
+      // The time of the last change is in the address, so an unchanged pull request isn't read again.
+      const some = await ask<{ filename: string; status: string }[]>(`pulls/${o.number}/files?per_page=100&page=${page}&v=${o.updated_at}`);
+      for (const f of some) {
+        const id = f.status === "added" ? f.filename.match(/^places\/([^/]+\/[^/]+)\/place\.json$/)?.[1] : undefined;
+        if (id) places.add(id);
+      }
+      if (some.length < 100) break;
+    }
+    return [o.number, [...places]] as [number, string[]];
+  }));
+  return claimsFrom(open, Object.fromEntries(added), now);
+}

@@ -13,6 +13,10 @@ test("Poland's grid becomes longitude and latitude", () => {
   close(fromGrid(630893.52, 500435.54), [20.92253843, 52.35422442]);
 });
 
+test("longitude and latitude become Poland's grid again", () => {
+  for (const [e, n] of [[500000, 0], [637000, 487000], [566900, 244200], [200000, 600000]]) toGrid(fromGrid(e, n)).forEach((v, i) => assert.ok(Math.abs(v - [e, n][i]) < 0.02, `${v} is not ${[e, n][i]}`));
+});
+
 test("a block gives its height, outline and year", () => {
   const [b, ...rest] = readBlocks(block(23.4) + block(1.2) + block(9999));
   assert.equal(rest.length, 0);

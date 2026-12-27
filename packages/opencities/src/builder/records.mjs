@@ -34,6 +34,8 @@ export const roofedIn = (center) => cityAt(center)?.roofed ?? [];
 
 /** Whether small houses are joined into blocks as soon as there are more buildings than can be drawn, for a city where mappers drew every house of each terrace. Leaving the smallest out would empty those streets. */
 export const joinsHouses = (center) => Boolean(cityAt(center)?.joins);
+/** Whether the smallest of those blocks keep four corners. Without it, some come out as thin triangles. */
+export const squareBlocks = (center) => Boolean(cityAt(center)?.square);
 
 /** How many mapped trees are drawn, where that is more than usual. */
 export const mostTreesIn = (center) => cityAt(center)?.mostTrees;
@@ -54,6 +56,14 @@ export const greeneryIn = (center) => cityAt(center)?.greenery;
 export function riversIn(center) {
   const own = cityAt(center)?.rivers;
   return own ? { ways: own.lines.map(({ name, width, line }, i) => ({ type: "way", id: -1 - i, tags: { waterway: "river", name, width: String(width) }, geometry: line.map(([lat, lon]) => ({ lat, lon })) })), source: own.source } : null;
+}
+
+/** Woods the map lacks at a place, with their credit, or null. `ground` keeps them off bare rock, steeper than about 60 degrees. */
+export async function cityWoods(center, box, say, ground) {
+  const city = cityAt(center), D = 15 / METERS;
+  if (!city?.woods) return null;
+  const wall = ground ? (lat, lon) => Math.hypot(ground(lat + D, lon) - ground(lat - D, lon), ground(lat, lon + D) - ground(lat, lon - D)) > 52 : undefined;
+  return { ways: await city.woods(box, say, wall), source: city.woodsSource };
 }
 
 /** Whether cemeteries here are bare stone, without grass. */
