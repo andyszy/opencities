@@ -1,7 +1,7 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { type CityView, type Landmark, mountCity, type Options, type Picked, type Region, type Shown, type Time } from "opencities/engine";
+import { type CityView, type Landmark, mountCity, type Options, type Picked, type Region, type ShopCard, type Shown, type Time } from "opencities/engine";
 import { Music } from "./music";
 import { NearButton, type OnNear, remember } from "./near";
 import { track } from "@/lib/analytics";
@@ -10,6 +10,7 @@ import { Divider, WIDTH } from "./divider";
 import { Footer, Header } from "./header";
 import { ContributePanel, PickedPanel, UsePanel } from "./panels";
 import { Contributors, Explorers } from "./explorers";
+import type { Here, Target } from "./finds";
 import { Search } from "./search";
 import { addressIn, pathOf, readAddress } from "@/lib/language";
 import { Back, usePlaces, useText } from "./text";
@@ -17,7 +18,7 @@ import { Handle, type Height, HEIGHTS } from "./sheet";
 import { badgeOf, landmarkIn, nextOf, seenOf } from "@/lib/tour";
 import { type Burst, Confetti } from "./confetti";
 import { Cheer, progress, TourButton, TourNext, useProgress } from "./tour";
-import { MapButton, type Ridden, type Voyage, Walk, WalkButton, VR } from "./walk";
+import { MapButton, type Ridden, Shop, type Voyage, Walk, WalkButton, VR } from "./walk";
 import { ClickHint, FreeHint, JumpHint, Spot, useGuide } from "./guide";
 import { type Sky, TimeOfDay, Weather } from "./weather";
 import { useHeadset } from "@/lib/headset";
@@ -71,7 +72,7 @@ export function Home({ places: all, id, page, building, touring, onGo }: { place
   said.current = t("map.label", { place: place.name });
   /** They pressed the headset button on the map, so roaming starts right in VR. */
   const [intoVr, setIntoVr] = useState(false);
-  const stroll = (to: "walk" | null) => { setIntoVr(false); if (!to) { setAgain(false); setStop(null); setArrive(null); setAim(null); setCheer(null); setBoarding(false); } if (to) track("roam started", { place: id });
+  const stroll = (to: "walk" | null) => { setIntoVr(false); if (!to) { setFound(null); setAgain(false); setStop(null); setArrive(null); setAim(null); setCheer(null); setBoarding(false); } if (to) track("roam started", { place: id });
     setWalk(to);
   };
   // The first hints: the roam button, then jumping, then a building, then the city is theirs.
@@ -153,6 +154,8 @@ export function Home({ places: all, id, page, building, touring, onGo }: { place
   const [seen, setSeen] = useState(!away);
   if (!away && !seen) setSeen(true);
 
+  /** Where a search leads: what is still to be reached, the latest one, whether someone is on their way to its city, and the page of a shop. */
+  const sought = useRef<Target | null>(null), seek = useRef(0), sailing = useRef<object | null>(null), [moored, setMoored] = useState(0), [found, setFound] = useState<ShopCard | null>(null);
   const listenNow = useRef<(node: HTMLElement) => Partial<Options>>(() => ({})), dressNow = useRef<(c: CityView) => void>(() => {});
   /** The map of the city next door, while it opens behind the one on the screen. */
   const ahead = useRef<{ id: string; stop: () => void } | null>(null), crossNow = useRef<(to: Region, shown: Shown) => void>(() => {});
@@ -259,6 +262,7 @@ export function Home({ places: all, id, page, building, touring, onGo }: { place
       const same = Boolean(p) && p!.type !== "business" && p!.id === had.current;
       setPicked(p);
       if (p) setBoarding(false);
+      seek.current++; setFound(null);
       if (p && guideNow.current === "click") setGuide("free");
       // Clicking empty ground changes the page only if it closes a building.
       if (p || had.current !== null) changed.current(idNow.current, { building: p && p.type !== "business" ? p.id : undefined });
@@ -275,11 +279,13 @@ export function Home({ places: all, id, page, building, touring, onGo }: { place
     if (passed.current === id) { passed.current = null; return close; }
     // Someone in avatar mode goes there from the map on the screen, which stays until they arrive.
     const way = courseNow.current(id);
-    if (way === "stay") { voyage.current?.stay(); return close; }
+    if (way === "stay") { sailing.current = null; voyage.current?.stay(); return close; }
     if (way === "travel") {
-      void voyage.current!.go(id).then((there) => { if (!there && strolling.current && idNow.current === id && landed.current !== id) changed.current(landed.current, { replace: true }); });
+      const trip = (sailing.current = {});
+      void voyage.current!.go(id).then((there) => { if (sailing.current === trip) { sailing.current = null; if (there) setMoored((n) => n + 1); else if (landed.current !== id) sought.current = null; } if (!there && strolling.current && idNow.current === id && landed.current !== id) changed.current(landed.current, { replace: true }); });
       return close;
     }
+    sailing.current = null;
     setLoad({ id, state: "loading", tileError: false });
     setArea(null);
     const node = document.createElement("div");
@@ -354,10 +360,45 @@ export function Home({ places: all, id, page, building, touring, onGo }: { place
   }, [id]);
   const add = useCallback((name: string) => { setSubject(name); show("contribute"); }, [show]);
   const close = useCallback(() => onGo(id), [id, onGo]);
-  const buildings = useCallback(() => city.current?.facts ?? {}, []);
-  const sights = useCallback(() => city.current?.sights ?? {}, []);
-  const select = useCallback((b: string) => city.current?.select(b), []);
-  const find = (className: string) => <Search className={className} places={places} place={place} buildings={buildings} sights={sights} onPlace={go} onBuilding={select} onAdd={add} />;
+  const here = useMemo<Here>(() => ({ buildings: () => city.current?.facts ?? {}, sights: () => city.current?.sights ?? {}, streets: () => city.current?.namedStreets() ?? null, spot: () => city.current?.pass()?.at ?? city.current?.gaze().goal.at ?? null }), []);
+  /** Goes to what someone searched for: on the map the view moves there, and whoever roams goes there themselves. */
+  const reach = (to: Target) => {
+    const c = city.current;
+    if (!c) return;
+    if (to.kind === "page") {
+      const stop = landmarkOf(c, to);
+      // Their avatar is still on its way into a city that just opened, so it starts beside the landmark.
+      if (walk === "pick" && again && stop.at) return setStop(stop);
+      if (!strolling.current) return c.select(to.id);
+      setAim(null); setCheer(null);
+      if (beside() || !stop.at) c.open(stop); else c.select(null);
+      if (stop.at) void fly(stop);
+      return;
+    }
+    if (strolling.current) void c.visit(to.at, to.kind === "shop"); else c.point(to.name, to.at, to.kind === "shop" ? 260 : 420);
+    // Moving the map closes what was open, so this counts from here.
+    const turn = ++seek.current;
+    if (to.kind === "shop") void c.shop(to.name, to.at).then((card) => { if (seek.current === turn) setFound(card); }, () => {});
+  };
+  const reachNow = useRef(reach);
+  reachNow.current = reach;
+  const visit = useCallback((to: Target) => {
+    setFound(null);
+    sought.current = to;
+    if (to.place === id && !away) { sought.current = null; return reachNow.current(to); }
+    setPicked(null); had.current = null;
+    onGo(to.place, { building: to.kind === "page" ? to.id : undefined });
+  }, [id, away, onGo]);
+  // A shop's page belongs to its city.
+  useEffect(() => { seek.current++; setFound(null); }, [id]);
+  // What someone searched for waits until its city is on the screen, and until they have landed there.
+  useEffect(() => {
+    const to = sought.current;
+    if (!to || away || to.place !== id || sailing.current || load.state !== "ready" || city.current?.place.id !== to.place) return;
+    sought.current = null;
+    reachNow.current(to);
+  }, [id, away, load, moored]);
+  const find = (className: string) => <Search className={className} places={places} place={place} here={here} onPlace={go} onFind={visit} onAdd={add} />;
 
   return (
     <div className="flex h-dvh flex-col">
@@ -405,7 +446,8 @@ export function Home({ places: all, id, page, building, touring, onGo }: { place
           {/* Hidden while a globe shows, so only one 3D view runs at a time. */}
           <div ref={box} onPointerDown={(e) => { if (e.pointerType === "touch") setHint(!e.isPrimary ? "done" : hint === "new" ? "shown" : hint); }} className={away ? "hidden" : "absolute inset-0 isolate"} />
           {arrived && <p role="status" className="pointer-events-none absolute inset-x-3 top-[22%] z-20 mx-auto w-fit glass rounded-lg px-6 py-3 text-center text-3xl font-semibold tracking-tight max-lg:top-[30%] max-lg:px-4 max-lg:py-2 max-lg:text-lg">{arrived}</p>}
-          {walk && <Walk key={roamed} places={places} area={area?.id ?? (walk === "walk" ? load.id : id)} box={box} layer={layer} listen={listen} dress={dress} onCross={cross} city={city} ready={state === "ready"} step={walk} reading={chosen} guided={guide} onJump={() => { if (guideNow.current === "jump") setGuide("click"); }} stop={stop} arrive={arrive} again={again} intoVr={intoVr} mingles={mingles} ridden={ridden} voyage={voyage} paused={away} starred={Boolean(tour.stops) && seenOf(told, tour.id, tour.stops).length === tour.stops!.length} full={full} onFull={() => fill(false)} onCities={() => show("explore")} onSwap={redress} headset={headset} vrSlot={vrSlot} onAir={(up) => { flying.current = up; }} onWorn={setWorn} onClose={() => city.current?.select(null)} onStep={(to) => { if (to) stroll(to); else toMap(); }} />}
+          {found && !walk && state === "ready" && <Shop key={found.id} shop={found} over onClose={() => { setFound(null); city.current?.select(null); }} />}
+          {walk && <Walk key={roamed} places={places} found={found} area={area?.id ?? (walk === "walk" ? load.id : id)} box={box} layer={layer} listen={listen} dress={dress} onCross={cross} city={city} ready={state === "ready"} step={walk} reading={chosen} guided={guide} onJump={() => { if (guideNow.current === "jump") setGuide("click"); }} stop={stop} arrive={arrive} again={again} intoVr={intoVr} mingles={mingles} ridden={ridden} voyage={voyage} paused={away} starred={Boolean(tour.stops) && seenOf(told, tour.id, tour.stops).length === tour.stops!.length} full={full} onFull={() => fill(false)} onCities={() => show("explore")} onSwap={redress} headset={headset} vrSlot={vrSlot} onAir={(up) => { flying.current = up; }} onWorn={setWorn} onClose={() => city.current?.select(null)} onStep={(to) => { if (to) stroll(to); else toMap(); }} />}
           {note && !walk && <p role="status" className="pointer-events-none absolute inset-x-3 bottom-10 z-10 mx-auto w-fit glass rounded-lg px-3.5 py-2 text-center text-[15px] leading-snug">{note.place ? t("near.found", { place: note.place }) : t("near.failed")}</p>}
           {hint === "shown" && !note && !cheer && !tileError && <p role="note" className="pointer-events-none absolute inset-x-3 bottom-10 mx-auto w-fit glass rounded-lg px-3.5 py-2 text-center text-[15px] leading-snug">{t("map.tilt2")}<br />{t("map.twist")}</p>}
           {state !== "ready" && <div className="pointer-events-none absolute inset-x-6 top-1/2 grid justify-items-center gap-2 text-center text-white">
@@ -451,10 +493,12 @@ export function Home({ places: all, id, page, building, touring, onGo }: { place
       <Spot show={guide === "roam" && panel === "home" && !walk && !away && state === "ready" && !party} target={roam} onSkip={() => setGuide(null)} onAway={() => setGuide("wait")} />
       {burst && <Confetti burst={burst} />}
       {party && <Celebrate place={places.find((p) => p.id === party.id) ?? place} party={party.fresh} onClose={() => setParty(null)} onExplore={() => { setParty(null); show("explore"); }} />}
-      {exploring && <Explore places={places} current={place} onPick={go} onNear={near} onAdd={add} onClose={close} />}
+      {exploring && <Explore places={places} current={place} here={here} onFind={visit} onPick={go} onNear={near} onAdd={add} onClose={close} />}
     </div>
   );
 }
+/** What someone searched for as a stop to fly to. A tour's landmark brings everything that is known about it. */
+const landmarkOf = (c: CityView, { id, name }: { id: string; name: string }): Landmark => c.place.landmarks?.find((s) => s.id === id) ?? { id, name, at: c.spotOf(id) ?? undefined };
 /** The three main choices. Colors come from the globe: ocean, land and city lights. */
 const Action = ({ icon, color, onClick, children }: { icon: string; color: string; onClick: () => void; children: React.ReactNode }) => (
   <button onClick={onClick} className={`group flex min-h-14 items-center gap-3.5 rounded-lg px-4 text-start text-lg font-semibold tracking-tight hover:brightness-110 lg:text-[clamp(1rem,4.7cqi,1.125rem)] max-sm:gap-4 max-sm:px-5 ${color}`}>

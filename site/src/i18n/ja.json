@@ -14,7 +14,7 @@
   "back": "{place}に戻る",
   "unnamed": "名前のない建物",
   "search": "場所を検索",
-  "search.all": "街、公園、建物を検索",
+  "search.all": "街、公園、建物、お店を検索",
   "search.hint": "あなたの街はありますか？",
   "near": "現在地の近く",
   "near.found": "地図の中でいちばん近い街は{place}です。",

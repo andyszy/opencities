@@ -9,10 +9,14 @@ export const CITIES = (await Promise.all(readdirSync(new URL("./cities/", import
 const cityAt = ([lat, lon]) => CITIES.find(({ box: [s, w, n, e] }) => lat > s && lat < n && lon > w && lon < e);
 
 /** The city's own list of trees inside a box, or null if it doesn't publish one we know of. One that is `whole` has every tree, so none are added in woods and parks. One that is `measured` holds every treetop in the built-up land, so typical trees only fill the woods beyond it. */
-export async function cityTrees(center, box) {
+export async function cityTrees(center, box, shapesOnly = false) {
   const trees = cityAt(center)?.trees;
-  return trees ? { list: await trees.read(box), source: trees.source, whole: Boolean(trees.whole), measured: Boolean(trees.measured) } : null;
+  if (!trees || (shapesOnly && trees.positionsOnly)) return null;
+  return { list: await trees.read(box), source: trees.source, shapeSource: trees.shapeSource, whole: Boolean(trees.whole), measured: Boolean(trees.measured) };
 }
+
+/** A survey that names trees already on the map, without planting new ones. */
+export const treeSurveyIn = (center) => cityAt(center)?.survey;
 
 /** Whether mountains stand inside this city, so it needs finer ground and the country around it. */
 export const hasMountains = (center) => Boolean(cityAt(center)?.mountains);
@@ -34,6 +38,8 @@ export const roofedIn = (center) => cityAt(center)?.roofed ?? [];
 
 /** Whether small houses are joined into blocks as soon as there are more buildings than can be drawn, for a city where mappers drew every house of each terrace. Leaving the smallest out would empty those streets. */
 export const joinsHouses = (center) => Boolean(cityAt(center)?.joins);
+/** Whether the smallest of those blocks keep four corners. Without it, some come out as thin triangles. */
+export const squareBlocks = (center) => Boolean(cityAt(center)?.square);
 
 /** How many mapped trees are drawn, where that is more than usual. */
 export const mostTreesIn = (center) => cityAt(center)?.mostTrees;
@@ -54,6 +60,14 @@ export const greeneryIn = (center) => cityAt(center)?.greenery;
 export function riversIn(center) {
   const own = cityAt(center)?.rivers;
   return own ? { ways: own.lines.map(({ name, width, line }, i) => ({ type: "way", id: -1 - i, tags: { waterway: "river", name, width: String(width) }, geometry: line.map(([lat, lon]) => ({ lat, lon })) })), source: own.source } : null;
+}
+
+/** Woods the map lacks at a place, with their credit, or null. `ground` keeps them off bare rock, steeper than about 60 degrees. */
+export async function cityWoods(center, box, say, ground) {
+  const city = cityAt(center), D = 15 / METERS;
+  if (!city?.woods) return null;
+  const wall = ground ? (lat, lon) => Math.hypot(ground(lat + D, lon) - ground(lat - D, lon), ground(lat, lon + D) - ground(lat, lon - D)) > 52 : undefined;
+  return { ways: await city.woods(box, say, wall), source: city.woodsSource };
 }
 
 /** Whether cemeteries here are bare stone, without grass. */

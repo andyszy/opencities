@@ -54,12 +54,13 @@ const HELP = `OpenCities: build our cities in 3D, together.
       --at "lat, lon"                     Where the model's own origin goes (the building's middle if left out)
       --turn 30  --scale 1                Turn it clockwise in degrees, or resize it
       --replaces w1,w2  --partly          Other blocks it stands in for, or that it covers only one wing
+      --open                             People walk through it, such as a canopy over a street
       --hollow                            Other buildings stand inside its outline, so only the shape itself is clicked
       --gate "4, 4.5, lat, lon, lat, lon"   A way through it on foot: width and height in meters, then its two ends. Repeat it for more
       --credit "Project name"  --notes "What was estimated"
   opencities check [places/us/portland]   Check one place, or all of them
 `;
-const { values, positionals: [command, target, file] } = parseArgs({ allowPositionals: true, options: { at: { type: "string" }, reach: { type: "string" }, extract: { type: "string" }, approved: { type: "string" }, near: { type: "string" }, mid: { type: "string" }, most: { type: "string" }, "photo-year": { type: "string" }, name: { type: "string" }, ...Object.fromEntries(["building", "by", "source", "license", "turn", "scale", "replaces", "credit", "notes"].map((k) => [k, { type: "string" }])), partly: { type: "boolean" }, hollow: { type: "boolean" }, gate: { type: "string", multiple: true }, help: { type: "boolean", short: "h" } } });
+const { values, positionals: [command, target, file] } = parseArgs({ allowPositionals: true, options: { at: { type: "string" }, reach: { type: "string" }, extract: { type: "string" }, approved: { type: "string" }, near: { type: "string" }, mid: { type: "string" }, most: { type: "string" }, "photo-year": { type: "string" }, name: { type: "string" }, ...Object.fromEntries(["building", "by", "source", "license", "turn", "scale", "replaces", "credit", "notes"].map((k) => [k, { type: "string" }])), partly: { type: "boolean" }, hollow: { type: "boolean" }, open: { type: "boolean" }, gate: { type: "string", multiple: true }, help: { type: "boolean", short: "h" } } });
 const say = (...m) => console.log(...m);
 
 async function create(query) {
@@ -117,6 +118,9 @@ async function create(query) {
   if (looked.length) looked.push(...models.flatMap((m) => (m.at ? [m.at] : [])));
   const park = place.kind === "park", mountains = park || hasMountains(center), aerial = photosAt(place.code, center);
   const known = await cityGround(center, box, say, map.ground.filter((e) => e.tags?.highway)).catch((e) => (say(`The country's own ground heights couldn't be read, so coarser ones are used: ${e.message}`), null)), surveyor = (known || settles(center)) && groundCredit(center);
+  const { cityWoods } = await import("../src/builder/records.mjs");
+  const forest = await cityWoods(center, box, say, known).catch((e) => (say(`Woods that the map lacks couldn't be read: ${e.message}`), null));
+  if (forest) map.ground.push(...forest.ways);
   // Summits whose height the map knows, for ground heights that blur them.
   const raise = raisesPeaks(center), peaks = park || raise ? map.ground.filter((e) => e.type === "node" && e.tags?.natural === "peak" && Number(e.tags.ele) > 0).map((e) => ({ lat: e.lat, lon: e.lon, height: Number(e.tags.ele) })) : [];
   const { hills, relief, survey, flat } = await hillsFor(center, halfOf(reach), stepFor(halfOf(reach), groundStep(center) ?? (mountains ? 20 : 32)), { keep: keepsHills(center), forceFlat: isFlat(center), level: isLevel(center), survey: park && place.code === "us", say, known, peaks, raise, settle: settles(center), tall: needsBare(center) ? tallSpots([...map.buildings, ...map.parts], needsBare(center) === true ? undefined : needsBare(center)) : null, lakes: needsBare(center) || needsCalm(center) ? wideWater(map.ground, center) : [] });
@@ -157,6 +161,7 @@ async function create(query) {
       ...(survey ? [{ name: "US Geological Survey 3DEP", license: "Public domain", url: "https://www.usgs.gov/3d-elevation-program", used: "Ground heights" }] : []),
       ...(surveyor ? [surveyor] : []),
       ...(records ? [records.source] : []),
+      ...(forest ? [forest.source] : []),
       ...(own ? [own.source] : []),
       ...(rivers ? [rivers.source] : []),
       ...(map.greenery?.plots ? [greeneryIn(center).source] : []),

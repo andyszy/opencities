@@ -28,7 +28,8 @@ The order matters: when two of them pull against each other, the higher one wins
 
 **Is it legal, free of anything private, and may everyone use it, with the right credit?** If not, leave it out, or use a simple shape.
 
-- [ ] No names, addresses or phone numbers of private people
+- [ ] No names or phone numbers of private people, and no home shown with the name of who lives there
+- [ ] An address without a person's name is fine when it comes from OpenStreetMap or other open data, homes included. It is no reason to hold or change a place, however many there are
 - [ ] Every source has an open license and its credit
 - [ ] Nothing is copied or traced from Google, Apple, Bing, Yelp or Tripadvisor
 - [ ] No business names or logos on buildings, except where the signs themselves are the landmark, as "No ads or logos" in [STYLE.md](../STYLE.md) says

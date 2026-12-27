@@ -25,6 +25,7 @@ import { thingsOf } from "./things.ts";
 import { streetNear } from "./street-near.ts";
 import type { SignFile, streetSigns } from "./street-signs.ts";
 import type { Furniture, streetFurniture } from "./street-furniture.ts";
+import { leavesOf } from "./leaves.ts";
 import { streetsOf } from "./streets.ts";
 import { PACE, type Roam, strideOf } from "./headset.ts";
 
@@ -219,7 +220,7 @@ export async function explorer({ signs, furniture, tunnels = [], pits, city, ren
   avatar.group.position.copy(at);
   addTraveler(city.scene, avatar.group, avatar.jets, lamp.group, bubble.sprite, label.sprite);
   const streets = streetsOf(city.scene, roads, green, city.ground, city.skin, city.country, pits), surface = { ...city.skin.uniforms, ...city.light }, posts = postsOf(city.scene, net, walls, surface, city.spots, city.dim, left, things.stand, city.country);
-  const who: Body[] = [];
+  const leaves = leavesOf(city, renderer), who: Body[] = [];
   // Traffic follows the same lights that people see.
   const met = net.crossings(net.pieces), long = new Map(net.pieces.map((p) => [p.road, p.from + p.long]));
   city.obey({ stops: streetsNow.map((_, i) => (met.has(i) && !city.country ? stopsOf(met.get(i)!, long.get(i)!) : [])), round: posts.round, who });
@@ -293,6 +294,8 @@ export async function explorer({ signs, furniture, tunnels = [], pits, city, ren
       from = at.y; air = pack = soaring = high = true; diving = false; rising = jumps = onward = 0; speed = 1;
       return new Promise<boolean>((end) => { trip = { look, end, last: false, long: 0 }; say(); });
     },
+    /** Turns whoever is on foot toward a spot. */
+    face(x: number, z: number) { if (!driving && !roam && !aboard && Math.hypot(x - at.x, z - at.z) > 1) { yaw = Math.atan2(at.x - x, at.z - z); turn = yaw + Math.PI; drive.set(0, turn); } },
     /** Goes to a spot in the air and hovers there. */
     async soar(to: { x: number; z: number; high: number; facing: number }) { if (roam || aboard || !await go(to.x, to.z, true)) return false; aloft(to.high, to.facing); return true; },
     /** Where the person looks: 0 is north, and it grows toward the west. */
@@ -534,7 +537,8 @@ export async function explorer({ signs, furniture, tunnels = [], pits, city, ren
         poseAvatar(0);
       }
       if (dt > 0) swift += (Math.min(1000, Math.hypot(at.x - wasX, at.z - wasZ) / dt) - swift) * Math.min(1, dt * 4);
-      streets.follow(at.x, at.z);
+      streets.follow(at.x, at.z, contact);
+      leaves.follow(at, dt);
       posts.follow(at.x, at.z, dt);
       shops?.follow(renderer, at.x, at.z, street ? contact : undefined);
       names?.follow(renderer, at.x, at.z, contact, shops);
@@ -599,7 +603,7 @@ export async function explorer({ signs, furniture, tunnels = [], pits, city, ren
       bubble.step(dt, head, eye);
       return aim;
     },
-    leave() { if (gone) return; finish(false); gone = true; moving++; asked++; city.obey(null); others?.dispose(); bubble.dispose(); label.dispose(); lamp.dispose(); avatar.dispose(); car?.dispose(); streets.dispose(); posts.dispose(); shops?.dispose(); names?.dispose(); items?.dispose(); },
+    leave() { if (gone) return; finish(false); gone = true; moving++; asked++; city.obey(null); others?.dispose(); bubble.dispose(); label.dispose(); lamp.dispose(); avatar.dispose(); car?.dispose(); leaves.dispose(); streets.dispose(); posts.dispose(); shops?.dispose(); names?.dispose(); items?.dispose(); },
   };
 }
 

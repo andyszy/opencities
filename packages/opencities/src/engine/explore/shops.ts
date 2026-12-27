@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Solid } from "../pick.ts";
 import type { World } from "./collide.ts";
-import { nowIn, openNow, readHours, type State, type Week } from "./hours.ts";
+import { cardOf, readHours, type State, type Week } from "./hours.ts";
 import type { Paths } from "./streets.ts";
 import type { Roads } from "./roads.ts";
 
@@ -266,10 +266,10 @@ export function shopsOf(scene: THREE.Scene, world: World, roads: Roads, file: Sh
         best = s; near = t;
       }
       if (!best || blocked(near - 0.5)) return null;
-      const { shop } = best, now = nowIn(file.timeZone);
+      const { shop } = best;
       let week = weeks.get(shop);
       if (week === undefined) weeks.set(shop, (week = readHours(shop.hours)));
-      return { ...shop, week, now: week && openNow(week, now), day: now[0] };
+      return cardOf(shop, file.timeZone, week);
     },
     /** How many signs are up, for tests. */
     count: () => shown.filter(Boolean).length,

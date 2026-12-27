@@ -14,7 +14,7 @@
   "back": "Back to {place}",
   "unnamed": "Unnamed building",
   "search": "Search places",
-  "search.all": "Search a city, park or building",
+  "search.all": "Search a city, park, building or shop",
   "search.hint": "Is your city here?",
   "near": "Closest to me",
   "near.found": "{place} is the closest city on the map.",

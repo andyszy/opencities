@@ -292,14 +292,26 @@ const sand = /* glsl */ `
   vec3 sandy(vec3 color, vec3 real) { return color * clamp(0.62 + 0.6 * dot(real, vec3(0.3, 0.5, 0.2)), 0.7, 1.04); }
 `;
 
+/** Rain on the ground as seen from farther off: everything a little darker, and streets most, with the sky on them when they are seen from low down. A steep one sheds the water, so it shines less. */
+const rained = /* glsl */ `
+  vec3 rained(vec3 c, float street, float up, vec3 at, float far) {
+    float rain = uStorm * (1.0 - uSnow);
+    if (rain < 0.01) return c;
+    float low = 1.0 - clamp(normalize(cameraPosition - at).y, 0.0, 1.0);
+    c *= 1.0 - rain * mix(0.2, 0.34, street);
+    return mix(c, uHorizon * 0.8, rain * street * 0.6 * low * low * low * low * low * smoothstep(0.985, 1.0, up));
+  }
+`;
+
 export const flatFragment = /* glsl */ `
   ${fog}
   ${water}
   ${photo}
   #ifdef LEVEL
   ${sunlight}
-  uniform float uStorm;
   #endif
+  uniform float uStorm;
+  ${rained}
   uniform vec3 uColor; uniform float uWater; uniform float uLamp; uniform float uTime;
   varying vec3 vPos; varying float vDist;
   #ifdef SHORE
@@ -345,6 +357,7 @@ export const flatFragment = /* glsl */ `
       c = mix(c, vec3(0.13, 0.16, 0.24), uDark * (1.0 - uStorm * 0.8) * (1.0 - reached(vPos, vec3(0.0, 1.0, 0.0))));
       #endif
       c *= uGround;
+      c = rained(c, uLamp, 1.0, vPos, vDist);
       c += uLamp * uNight * vec3(0.30, 0.17, 0.07);
     } else {
       // Broad, faint variation, so open ground doesn't look like one sheet of paper.
@@ -380,6 +393,7 @@ export const terrainFragment = /* glsl */ `
   uniform vec4 uPit[PITS], uPitBox[PIT_BOXES]; uniform int uPitEnd[PIT_BOXES];
   #endif
   uniform sampler2D uPaint; uniform vec3 uWaterColor; uniform vec3 uRoadColor; uniform float uHalf; uniform float uStorm;
+  ${rained}
   varying vec3 vPos; varying vec3 vNormal2; varying float vDist;
   #ifdef ROCK
   uniform vec3 uRock;
@@ -514,9 +528,10 @@ export const terrainFragment = /* glsl */ `
     float facing = dot(n, uSun) / uSun.y;
     c *= mix(1.0, clamp(facing, 0.45, 1.4), 0.55 * (1.0 - uStorm * 0.6));
     c = mix(c, vec3(0.13, 0.16, 0.24), uDark * (1.0 - uStorm * 0.8) * (1.0 - reached(vPos, n))) * uGround;
-    c = mix(mirrored(c, vPos, vDist), c, dry);
+    float street = 1.0 - smoothstep(0.015, 0.05, distance(plain.rgb, uRoadColor));
+    c = mix(mirrored(c, vPos, vDist), rained(c, street, n.y, vPos, vDist), dry);
     #ifndef COUNTRY
-    c += (1.0 - smoothstep(0.015, 0.05, distance(plain.rgb, uRoadColor))) * uNight * vec3(0.30, 0.17, 0.07);
+    c += street * uNight * vec3(0.30, 0.17, 0.07);
     #endif
     gl_FragColor = vec4(haze(c, vDist), 1.0);
   }
@@ -647,13 +662,47 @@ export const shadowVertex = /* glsl */ `
  */
 const tree = /* glsl */ `
   attribute vec4 aTree;
+  attribute float aLeaf;
   attribute vec3 aGround; // the ground's height there, and its slope east and south
   uniform float uGrown;
   float shapeOf() { return floor(aTree.z / 100.0); }
+  // The same seed picks a ponderosa, cedar, fir or young fir in every draw.
+  float coniferForm() {
+    #ifdef CONIFERS
+    if (shapeOf() != 0.0) return -1.0;
+    #else
+    if (shapeOf() != 2.0) return -1.0;
+    #endif
+    return floor(fract(aTree.w * 19.0) * 4.0);
+  }
+  // Move a whole whorl by its attachment, not each needle by its height.
+  vec3 whorl(vec3 p, float root, float form) {
+    float t = clamp((root - 0.12) / 0.88, 0.0, 1.0);
+    float lift = (fract(aTree.w * 31.3) - 0.5) * 0.08;
+    if (form == 0.0) {
+      lift += 0.30 + 0.31 * t;
+      p.xz *= 0.79 + t * (1.85 + 0.6 * t);
+    } else if (form == 1.0) {
+      lift += 0.025;
+      p.xz *= 0.77 + 0.12 * t;
+    } else if (form == 2.0) {
+      lift += 0.12;
+    } else {
+      lift = -0.087 + 0.32 * lift;
+      p.xz *= 1.11 - 0.16 * t;
+    }
+    p.y = clamp(p.y + lift * (1.0 - root), 0.01, 1.0);
+    return p;
+  }
   vec3 shaped(vec3 p) {
     float shape = shapeOf(), up = clamp((p.y - 0.25) / 0.74, 0.02, 1.0);
+    // A named cone in a mixed street shares the distant round mesh. The usual
+    // conifer already has its own much smaller mesh and needs no conversion.
+    if (shape == 2.0) {
+      if (aLeaf < 0.5) return vec3(p.x * 0.72, p.y * 1.25, p.z * 0.72);
+      return vec3(p.x, 0.1 + 0.9 * up, p.z) * vec2(min(0.95, 0.27 * sqrt((1.0 - up) / up)), 1.0).xyx;
+    }
     if (shape < 1.5 || p.y < 0.24) return p;
-    if (shape < 2.5) return vec3(p.x, 0.1 + 0.9 * up, p.z) * vec2(min(0.95, 0.27 * sqrt((1.0 - min(up, 0.98)) / up)), 1.0).xyx;
     if (shape < 3.5) return vec3(p.x * 0.72, 0.86 + (p.y - 0.62) * 0.3, p.z * 0.72);
     if (shape < 4.5) return vec3(p.x * 0.3, 0.06 + 0.94 * up, p.z * 0.3);
     if (shape < 5.5) return vec3(p.x * 0.64, 0.26 + 0.74 * up, p.z * 0.64);
@@ -661,56 +710,114 @@ const tree = /* glsl */ `
     if (shape < 7.5) return vec3(p.x * 0.78, 0.17 + 0.83 * up, p.z * 0.78);
     if (shape < 8.5) return vec3(p.x * 1.3, 0.6 + 0.4 * up, p.z * 1.3);
     if (shape < 9.5) return vec3(p.x * 0.85, 0.54 + 0.46 * up, p.z * 0.85);
-    return vec3(p.x, 0.26 + 0.73 * up, p.z);
+    if (shape < 10.5) return vec3(p.x, 0.26 + 0.73 * up, p.z);
+    if (aLeaf < 0.5) return vec3(p.x, shape < 11.5 ? 0.74 : shape < 12.5 ? 0.91 : 0.6, p.z);
+    if (shape < 11.5) return vec3(p.x * 2.65, 0.58 + 0.42 * up * up, p.z * 2.65);
+    if (shape < 12.5) return vec3(p.x * 1.12, 0.76 + 0.24 * up * up, p.z * 1.12);
+    if (shape < 13.5) return vec3(p.x * 2.0, 0.26 + 0.74 * up, p.z * 2.0);
+    return vec3(p.x * 2.38, 0.23 + 0.77 * up * up, p.z * 2.38);
   }
   vec3 stand(vec3 p, out mat2 turn) {
     float a = aTree.w * 43.0, wide = 0.85 + 0.4 * fract(aTree.w * 17.3);
     turn = mat2(cos(a), sin(a), -sin(a), cos(a));
+    if (coniferForm() >= 0.0) p.x += (fract(aTree.w * 7.1) - 0.5) * 0.09 * p.y;
     p.xz = turn * p.xz * wide;
+    if (shapeOf() == 13.0 && p.y < 0.01) p.y += dot(aGround.yz, p.xz);
     return p * (aTree.z - 100.0 * shapeOf()) * uGrown + vec3(aTree.x, aGround.x, aTree.y);
   }
 `;
 
-export const treeVertex = /* glsl */ `
+export const treeTop = /* glsl */ `
   ${tree}
-  attribute float aLeaf;
-  uniform float uSimple;
+  uniform vec4 uWalker;
+  flat varying float vTwigs;
+  flat varying float vForm;
   varying vec3 vPos; varying vec3 vNormal2; varying float vDist; varying float vLeaf; varying float vUp; varying float vSeed; varying float vShape;
-  void main() {
+  void plant(vec3 p, vec3 offset, vec3 direction, float leaf) {
     mat2 turn;
-    vec3 p = uSimple > 0.5 ? shaped(position) : position;
     vPos = stand(p, turn);
-    vNormal2 = normal; vNormal2.xz = turn * normal.xz;
-    vLeaf = aLeaf; vUp = p.y; vShape = shapeOf(); vSeed = fract(aTree.w * 91.7);
+    vPos += vec3(turn * offset.xz, offset.y).xzy * uGrown;
+    vTwigs = uWalker.w > 0.0 ? smoothstep(0.0, min(14.0, uWalker.w * 0.22), uWalker.w - distance(uWalker.xyz, vec3(aTree.x, aGround.x, aTree.y))) : 0.0;
+    vNormal2 = direction; vNormal2.xz = turn * direction.xz;
+    vLeaf = leaf; vUp = p.y; vShape = shapeOf(); vSeed = fract(aTree.w * 91.7); vForm = coniferForm();
     vec4 mv = modelViewMatrix * vec4(vPos, 1.0);
     vDist = -mv.z;
     gl_Position = projectionMatrix * mv;
   }
 `;
 
-export const treeFragment = /* glsl */ `
+export const treeVertex = /* glsl */ `
+  ${treeTop}
+  uniform float uSimple;
+  varying float vSpray;
+  void main() {
+    vec3 p = uSimple > 0.5 ? shaped(position) : position;
+    float form = coniferForm();
+    vSpray = 0.0;
+    if (form >= 0.0 && aLeaf > 0.5) {
+      vSpray = smoothstep(0.16, 0.27, length(p.xz) / max(0.14, 1.0 - p.y));
+      p = whorl(p, p.y, form);
+    }
+    plant(p, vec3(0.0), normal, aLeaf);
+  }
+`;
+
+export const treeLight = /* glsl */ `
   ${fog}
   ${sunlight}
+  flat varying float vTwigs;
+  flat varying float vForm;
+  float treeGrain() { return fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }
+  bool twigsHere() { return vTwigs > 0.0 && treeGrain() < vTwigs; }
   uniform float uStorm;
   #ifdef FESTIVE
   uniform float uFestive; uniform float uTime; uniform vec3 uMiddle;
   #endif
   varying vec3 vPos; varying vec3 vNormal2; varying float vDist; varying float vLeaf; varying float vUp; varying float vSeed; varying float vShape;
+  #ifndef TWIGS
+  varying float vSpray;
+  #endif
   bool is(float shape) { return abs(vShape - shape) < 0.5; }
   float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
   float noise(vec3 p) {
     vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
   }
-  void main() {
-    vec3 n = normalize(vNormal2), eye = normalize(cameraPosition - vPos);
-    float close = 1.0 - smoothstep(350.0, 1100.0, vDist), clump = noise(vPos * 1.5);
+  vec3 treeColor(vec3 tint, float through, vec3 n) {
+    vec3 eye = normalize(cameraPosition - vPos);
+    bool needles = vForm >= 0.0;
+    vec3 scale = needles ? vec3(1.7, 3.8, 1.7) : vec3(1.5);
+    if (vForm == 0.0 && vLeaf < 0.5) scale = vec3(5.2, 2.1, 5.2);
+    float close = 1.0 - smoothstep(350.0, 1100.0, vDist), clump = noise(vPos * scale);
     // Leaves end raggedly, so the outline never looks like a ball.
-    if (vLeaf > 0.5 && !is(3.0) && close > 0.0 && noise(vPos * 2.6 + 7.0) > 0.42 + 1.5 * abs(dot(n, eye)) + (1.0 - close)) discard;
+    #ifndef TWIGS
+    if (vLeaf > 0.5 && !is(3.0) && close > 0.0) {
+      float edge = abs(dot(n, eye)), cut = 0.42 + 1.5 * edge;
+      if (needles) {
+        // The normal points up at the spire. Measure the edge across the
+        // trunk instead, so the sky breaks through the sides, not the centre.
+        float side = abs(dot(n.xz, eye.xz)) / max(0.01, length(n.xz));
+        cut = 0.06 + 0.88 * side + 0.93 * (clump - 0.5) - 0.17 * vSpray + 0.42 * abs(eye.y);
+        cut -= 0.16 * smoothstep(0.71, 0.98, vUp);
+        if (vForm == 0.0) cut -= 0.08;
+      }
+      cut += 1.0 - close;
+      // Noise never passes 1, so most of a crown needs no look at it.
+      if (cut < 1.0 && noise(vPos * (needles ? vec3(4.6, 8.4, 4.6) : vec3(2.6)) + 7.0) > cut) discard;
+    }
+    #endif
     vec3 green = mix(vec3(0.22, 0.28, 0.15), vec3(0.34, 0.37, 0.21), vSeed);
     vec3 bark = vec3(0.34, 0.29, 0.24);
-    if (is(2.0)) green *= vec3(0.72, 0.84, 0.92);
-    else if (is(3.0)) { green *= vec3(1.02, 1.08, 0.88); bark = vec3(0.45, 0.40, 0.33); }
+    if (needles) {
+      if (is(2.0)) green *= vec3(0.72, 0.84, 0.92);
+      green *= mix(vec3(0.89, 0.94, 1.02), vec3(1.12, 1.06, 0.97), vSeed);
+      if (vForm == 0.0) {
+        bark = vec3(0.52, 0.31, 0.18) * (0.66 + 0.44 * smoothstep(0.01, 0.08, abs(clump - 0.5)));
+      } else if (vForm == 1.0) bark = vec3(0.45, 0.265, 0.17);
+      #ifndef TWIGS
+      green *= (vForm == 0.0 ? 0.89 : vForm == 2.0 ? 0.82 : 0.77) + 0.32 * vSpray;
+      #endif
+    } else if (is(3.0)) { green *= vec3(1.02, 1.08, 0.88); bark = vec3(0.45, 0.40, 0.33); }
     else if (is(4.0)) green *= vec3(0.70, 0.82, 0.80);
     else if (is(5.0)) { green *= vec3(1.22, 1.20, 1.02); bark = mix(vec3(0.80, 0.79, 0.75), vec3(0.20, 0.19, 0.18), close * step(0.70, noise(vPos * vec3(2.0, 9.0, 2.0)))); }
     else if (is(6.0)) { green *= vec3(1.20, 1.16, 0.96); bark = mix(vec3(0.66, 0.64, 0.52), vec3(0.42, 0.40, 0.31), close * smoothstep(0.45, 0.6, noise(vPos * vec3(5.0, 3.0, 5.0)))); }
@@ -718,9 +825,13 @@ export const treeFragment = /* glsl */ `
     else if (is(8.0)) green *= vec3(1.20, 1.28, 0.88);
     else if (is(9.0)) { green = mix(green, vec3(0.37, 0.42, 0.34), 0.75); bark = vec3(0.70, 0.64, 0.56); }
     else if (is(10.0)) green = mix(vec3(0.27, 0.12, 0.14), vec3(0.36, 0.16, 0.18), vSeed);
-    vec3 c = vLeaf > 0.5 ? green * (1.0 + close * (clump - 0.5) * 0.75) : bark;
+    else if (is(11.0)) green *= vec3(1.09, 1.23, 0.89);
+    else if (is(12.0)) { green *= vec3(0.56, 0.72, 0.69); bark = vec3(0.42, 0.29, 0.22); }
+    else if (is(13.0)) { green *= vec3(0.78, 0.99, 0.78); bark = vec3(0.49, 0.44, 0.38); }
+    else if (is(14.0)) green *= vec3(0.76, 0.85, 0.73);
+    vec3 c = (vLeaf > 0.5 ? green * (1.0 + close * (clump - 0.5) * 0.75) : bark) * tint;
     c = mix(c, vec3(0.93, 0.95, 0.98), uSnow * smoothstep(-0.1, 0.6, n.y + (clump - 0.5) * 0.6) * 0.85);
-    float sun = max(dot(n, uSun) * 0.75 + 0.25, 0.0) * (1.0 - uStorm * 0.75) * reached(vPos, n);
+    float sun = (max(dot(n, uSun) * 0.75 + 0.25, 0.0) + through) * (1.0 - uStorm * 0.75) * reached(vPos, n);
     c *= uShade * mix(vec3(0.50, 0.54, 0.62), vec3(0.64, 0.68, 0.75), 0.5 + 0.5 * n.y) + uBeam * sun * 0.72;
     c *= mix(0.62, 1.05, smoothstep(0.25, 0.85, vUp));
     #ifdef FESTIVE
@@ -742,7 +853,15 @@ export const treeFragment = /* glsl */ `
       }
     }
     #endif
-    gl_FragColor = vec4(haze(c, vDist), 1.0);
+    return haze(c, vDist);
+  }
+`;
+
+export const treeFragment = /* glsl */ `
+  ${treeLight}
+  void main() {
+    if (twigsHere()) discard;
+    gl_FragColor = vec4(treeColor(vec3(1.0), 0.0, normalize(vNormal2)), 1.0);
   }
 `;
 
@@ -752,7 +871,10 @@ export const treeShadowVertex = /* glsl */ `
   varying float vDist;
   void main() {
     mat2 turn;
-    vec3 p = stand(shaped(position), turn);
+    vec3 p = shaped(position);
+    float form = coniferForm();
+    if (form >= 0.0 && aLeaf > 0.5) p = whorl(p, p.y, form);
+    p = stand(p, turn);
     // Slide along the sunlight until it meets the slope.
     vec2 ray = uSun.xz / uSun.y, off = p.xz - aTree.xy;
     p.xz -= ray * (p.y - aGround.x - dot(aGround.yz, off)) / max(0.3, 1.0 - dot(aGround.yz, ray));
@@ -770,11 +892,119 @@ export const shadowFragment = /* glsl */ `
 `;
 
 /** Streets around a person. `aRoad` is how far across, how far from the nearest crossing, half the road's width, and how far along. */
+/**
+ * Rain on a street up close. A damp film darkens it everywhere. Water stands only where the ground is level or sunken, and mirrors the sky, the buildings around and, after dark, the street lamps. On a slope it runs down in threads and mirrors little.
+ * Which ground holds water, and the rings of the drops, are adapted from Jetpack City, scene/ground.ts. Copyright (c) 2026 dannomayernotabot, MIT (see DATA-LICENSE.md).
+ */
+const wet = /* glsl */ `
+  uniform sampler2D uRoofs; uniform vec3 uRoofsAt; uniform float uTime;
+  varying vec3 vLie; varying vec3 vWay;
+  /** The sky while it rains, in the same colors as skyFragment. */
+  vec3 clouds(float up) { return mix(mix(uHorizon, uHorizon * 0.88, smoothstep(-0.01, 0.12, up)), uHorizon * 0.68, smoothstep(0.08, 0.4, up)); }
+  float roofAt(vec2 p) { return texture2D(uRoofs, (p - uRoofsAt.xy) / (2.0 * uRoofsAt.z) + 0.5).r; }
+  /** What still water mirrors: the sky, and the real outlines of the buildings around, with made-up windows. r is where the light comes from. */
+  vec3 around(vec3 at, vec3 r) {
+    vec3 c = clouds(r.y);
+    vec2 way = r.xz / max(length(r.xz), 0.001);
+    float climb = max(r.y, 0.0) / max(length(r.xz), 0.001), far = 3.0, before = 0.0;
+    // Follows the light until it meets a building.
+    for (int i = 0; i < 10; i++) {
+      if (roofAt(at.xz + way * far) > at.y + climb * far) {
+        // Finds the wall more exactly, or its windows would lean.
+        for (int k = 0; k < 7; k++) { float mid = (before + far) * 0.5; if (roofAt(at.xz + way * mid) > at.y + climb * mid) far = mid; else before = mid; }
+        // Most walls run along the street or across it.
+        vec2 street = vWay.z > 0.0 ? vWay.xy : vec2(1.0, 0.0), wide = vec2(-street.y, street.x);
+        float up = climb * far, side = dot(at.xz + way * far, abs(dot(way, wide)) > 0.3 ? street : wide);
+        // Shop windows are wider than the ones above them.
+        vec2 pane = up < 4.0 ? vec2(side / 5.2, up / 4.0) : vec2(side / 2.6, up / 3.3), in_ = abs(fract(pane) - 0.5) * (up < 4.0 ? vec2(0.62, 0.85) : vec2(1.0));
+        float glass = (1.0 - smoothstep(0.2, 0.34, in_.x)) * (1.0 - smoothstep(0.24, 0.38, in_.y)) * (1.0 - smoothstep(35.0, 90.0, far));
+        vec3 lit = up < 4.0 ? vec3(1.0, 0.80, 0.56) : step(0.55, hash(floor(pane) + 7.0)) * vec3(1.0, 0.72, 0.42);
+        // By day the air and the water take the color out of a wall, more so higher up and farther away.
+        vec3 wall = mix(vec3(0.45, 0.46, 0.48), vec3(0.26, 0.29, 0.33), glass * 0.8) * uShade * 0.8;
+        return mix(wall, c, (1.0 - uNight) * (0.22 + 0.4 * smoothstep(0.0, 1.8, climb) + 0.25 * smoothstep(20.0, 120.0, far))) + uNight * glass * lit;
+      }
+      before = far;
+      far *= 1.5;
+    }
+    return c;
+  }
+  /** What damp asphalt mirrors: only a blur of the sky, and of a row of houses along the street. */
+  vec3 blurred(vec3 r) {
+    float climb = max(r.y, 0.0) / max(length(r.xz), 0.001), side = abs(r.x * vWay.y - r.z * vWay.x) / max(length(r.xz), 0.001);
+    float house = vWay.z > 0.0 ? 1.0 - smoothstep(0.2, 1.6, climb / max(side, 0.08)) : 0.0;
+    return mix(clouds(r.y), vec3(0.42, 0.40, 0.385) * uShade * 0.8 + uNight * vec3(1.0, 0.76, 0.48) * (0.10 + 0.40 * exp(-climb * 4.0)), house * 0.8);
+  }
+  /** Street lamps in the water: long streaks toward whoever looks, longest where the surface is rough. They stand where build.ts puts them. */
+  vec3 lamplight(float across, float along, float half_, vec3 r, float still) {
+    vec2 to = vec2(r.x * vWay.x + r.z * vWay.y, r.x * vWay.y - r.z * vWay.x);
+    to /= max(length(to), 0.001);
+    float apart = half_ >= 5.5 ? 26.0 : 38.0, first = floor((along - 20.0) / apart) + (to.x > 0.0 ? 1.0 : 0.0), climb = r.y / max(length(r.xz), 0.001), sum = 0.0;
+    for (int i = 0; i < 4; i++) {
+      float n = first + float(i) * (to.x > 0.0 ? 1.0 : -1.0), stands = 20.0 + n * apart;
+      if (n < 0.0 || stands > vWay.z) continue;
+      vec2 lamp = vec2(stands - along, (mod(n, 2.0) < 0.5 ? half_ : -half_) - across);
+      float away = dot(lamp, to);
+      if (away < 0.5) continue;
+      float beside = (lamp.x * to.y - lamp.y * to.x) / (0.16 + away * mix(0.045, 0.02, still)), rise = (climb - 8.0 / away) / mix(0.55, 0.22, still);
+      sum += exp(-beside * beside - rise * rise) / (1.0 + away * 0.012);
+    }
+    return vec3(1.0, 0.66, 0.32) * sum;
+  }
+  /** x: how damp it is, y: how much water stands there, z: how much runs down. */
+  vec3 rainOn(float across, float along, float half_, float rain) {
+    float slope = length(vLie.xy), level = 1.0 - smoothstep(0.018, 0.045, slope);
+    // The top of a rise is level too, but nothing gathers there.
+    level *= smoothstep(-0.12, 0.0, vLie.z);
+    float dips = soft(vPos.xz * 0.17 + 60.0) * 0.72 + soft(vPos.xz * 0.61 + 4.0) * 0.2 + soft(vPos.xz * 2.3) * 0.08;
+    // The middle of a street is a little higher than its edges.
+    if (uWalk < 0.5) dips += 0.12 * smoothstep(half_ * 0.45, half_, abs(across));
+    else dips -= 0.06;
+    dips += 0.25 * smoothstep(0.02, 0.2, vLie.z);
+    float stands = level * smoothstep(0.58, 0.64, dips - 0.3 * (1.0 - rain));
+    return vec3(rain, stands * rain, smoothstep(0.02, 0.07, slope) * rain);
+  }
+  /** Rings where drops fall. */
+  vec2 rings(vec2 at) {
+    vec2 sum = vec2(0.0);
+    for (int i = 0; i < 2; i++) {
+      vec2 p = at * (i == 0 ? 2.1 : 3.3) + float(i) * 0.37, cell = floor(p), d = fract(p) - 0.5;
+      float own = hash(cell), clock = uTime * 1.4 + own * 9.0, t = fract(clock);
+      d += (vec2(hash(cell + floor(clock)), hash(cell - floor(clock) + 5.0)) - 0.5) * 0.5;
+      float far = length(d) - t * 0.42;
+      sum += normalize(d + 0.001) * sin(far * 60.0) * exp(-far * far * 700.0) * (1.0 - t);
+    }
+    return sum;
+  }
+  vec3 mirror(vec3 c, vec3 rain, float across, float along, float half_) {
+    vec3 eye = normalize(cameraPosition - vPos), n = normalize(vec3(-vLie.x, 1.0, -vLie.y));
+    float near = 1.0 - smoothstep(8.0, 26.0, vDist), damp = rain.x * (1.0 - rain.y);
+    n.xz += rings(vPos.xz) * 0.055 * rain.y * near;
+    // Falling rain never leaves a puddle quite still, so the edges of what it mirrors waver.
+    n.xz += (vec2(soft(vPos.xz * 3.1 + uTime * 0.7), soft(vPos.xz * 3.1 + 30.0 - uTime * 0.6)) - 0.5) * 0.035 * rain.y * near;
+    // Water runs down along the street, and changes sides at the top of a hill, where there is none of it.
+    float fall = dot(vLie.xy, vec2(vWay.x, vWay.y)), bend = across + 0.5 * soft(vec2(along * 0.25, 3.0)), thread = soft(vec2(bend * 5.0, along * 0.1 + sign(fall) * uTime * 0.45)) * 0.65 + soft(vec2(bend * 11.0, along * 0.3 + sign(fall) * uTime * 0.9)) * 0.35;
+    float runs = rain.z * smoothstep(0.02, 0.06, abs(fall)) * smoothstep(0.52, 0.72, thread) * (1.0 - smoothstep(14.0, 45.0, vDist));
+    // Asphalt keeps its grain under a thin film, so that mirrors softly.
+    n.xz += (vec2(soft(vPos.xz * 6.0), soft(vPos.xz * 6.0 + 40.0)) - 0.5) * 0.07 * damp * (1.0 - smoothstep(6.0, 22.0, vDist));
+    n = normalize(n);
+    float bare = 1.0 - clamp(dot(eye, n), 0.0, 1.0), much = 0.03 + 0.97 * bare * bare * bare * bare;
+    float shine = much * mix((0.28 + 0.2 * uNight) * damp + 0.35 * runs, 0.95, rain.y);
+    if (shine < 0.004) return c;
+    vec3 r = reflect(-eye, n);
+    r.y = abs(r.y);
+    vec3 seen = blurred(r);
+    if (rain.y > 0.01) seen = mix(seen, around(vPos, r), rain.y);
+    c = mix(c, seen, shine);
+    if (uNight > 0.05 && vWay.z > 0.0) c += uNight * lamplight(across, along, half_, r, rain.y) * mix(0.45 * damp + 0.2 * runs, 1.0, rain.y) * (0.12 + 0.88 * much);
+    return c;
+  }
+`;
+
 export const streetVertex = /* glsl */ `
-  attribute vec4 aRoad;
-  varying vec4 vRoad; varying vec3 vPos; varying float vDist;
+  attribute vec4 aRoad; attribute vec3 aLie; attribute vec3 aWay;
+  varying vec4 vRoad; varying vec3 vPos; varying float vDist; varying vec3 vLie; varying vec3 vWay;
   void main() {
-    vRoad = aRoad; vPos = position;
+    vRoad = aRoad; vLie = aLie; vWay = aWay; vPos = position;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vDist = -mv.z;
     gl_Position = projectionMatrix * mv;
@@ -788,6 +1018,7 @@ export const streetFragment = /* glsl */ `
   varying vec4 vRoad; varying vec3 vPos; varying float vDist;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
+  ${wet}
   // 1 between a and b, with edges one pixel soft.
   float within(float x, float a, float b) { float w = max(fwidth(x), 0.001); return smoothstep(a - w, a + w, x) * (1.0 - smoothstep(b - w, b + w, x)); }
   float stroke(vec2 p, vec2 a, vec2 b) {
@@ -843,12 +1074,16 @@ export const streetFragment = /* glsl */ `
       c = mix(c, vec3(0.80, 0.80, 0.77), line * worn * 0.85);
     }
     c = mix(c, vec3(0.90, 0.92, 0.95), uSnow * (uWalk > 0.5 ? 0.85 : 0.55));
-    c *= 1.0 - 0.18 * uStorm * (1.0 - uSnow);
+    float rain = uStorm * (1.0 - uSnow);
+    vec3 water = rain > 0.01 ? rainOn(across, along, half_, rain) : vec3(0.0);
+    // What soaks up water turns darker.
+    c *= mix(1.0, uWalk > 0.5 ? 0.66 : 0.58, water.x) * mix(1.0, 0.8, water.y);
     #ifdef HILLS
     c = mix(c, c * vec3(0.62, 0.64, 0.69), (1.0 - uStorm * 0.8) * (1.0 - reached(vPos, vec3(0.0, 1.0, 0.0))) * smoothstep(0.0, 0.3, uDark));
     #endif
     // Lamplight pools on the street after dark.
     c = c * uGround + c * uNight * vec3(0.62, 0.42, 0.22) * (0.6 + 0.4 * cos(along * 0.2417));
+    if (rain > 0.01) c = mirror(c, water, across, along, half_);
     gl_FragColor = vec4(haze(c, vDist), 1.0 - smoothstep(210.0, 270.0, vDist));
   }
 `;

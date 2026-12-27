@@ -3,9 +3,10 @@
 // So a file without shapes, as every place had at first, holds only the first one, and takes the same room.
 
 /** `usual` is what the place's style says: round crowns, or `conifers`. Never move one, because the files count on the order. */
-export const SHAPES = ["usual", "round", "cone", "palm", "column", "slender", "spreading", "oval", "layered", "open", "red"];
+export const SHAPES = ["usual", "round", "cone", "palm", "column", "slender", "spreading", "oval", "layered", "open", "red", "umbrella", "parasol", "banyan", "liveoak"];
 const STEP = 1000;
 export const USUAL = 0, ROUND = 1, CONE = 2, PALM = 3, COLUMN = 4, SLENDER = 5, SPREADING = 6, OVAL = 7, LAYERED = 8, OPEN = 9, RED = 10;
+export const UMBRELLA = 11, PARASOL = 12, BANYAN = 13, LIVEOAK = 14;
 
 /** A tree's third number, from its height in tenths of a meter. */
 export const withShape = (tall, shape = USUAL) => Math.min(STEP - 1, tall) + STEP * shape;
@@ -30,8 +31,10 @@ export function shapeOf(name) {
   if (!genus || /^(unknown|other|non|not|vacant|tree|n)$/.test(genus)) return USUAL;
   if (PALMS.test(genus)) return PALM;
   if ((genus === "cupressus" && /sempervirens/.test(all)) || (genus === "populus" && /italica|pyramidalis/.test(all)) || (genus === "quercus" && /fastigiat/.test(all))) return COLUMN;
-  // Stone pines spread like an umbrella.
-  if (genus === "pinus" && /pinea/.test(all)) return ROUND;
+  if (/^(?:(?:samanea|saminea|albizia|pithecellobium|mimosa|acacia) saman|enterolobium|monkey[ -]?pod|rain tree)\b/.test(all)) return UMBRELLA;
+  if (/^(?:(?:pinus|p\.) pinea|(?:italian |roman )?(?:stone|umbrella|parasol) pine)\b/.test(all)) return PARASOL;
+  if (/^(?:ficus (?:bengh?alensis|microcarpa|macrophylla|retusa|nitida|rubiginosa|benjamina)|(?:indian |chinese )?banyan|moreton bay fig)\b/.test(all)) return BANYAN;
+  if (/^(?:quercus (?:virginiana|agrifolia)|(?:southern |coast )?live oak)\b/.test(all)) return LIVEOAK;
   if (CONIFERS.test(genus)) return CONE;
   // The river birch has brown bark.
   if (genus === "betula") return /nigra/.test(all) ? ROUND : SLENDER;
@@ -40,6 +43,14 @@ export function shapeOf(name) {
   if (AIRIES.test(genus)) return LAYERED;
   if (GUMS.test(genus)) return OPEN;
   return genus === "platanus" ? SPREADING : ROUND;
+}
+
+/** Some species columns also hold a genus alone, an empty planting site or a family. */
+export function speciesShape(name, cultivar) {
+  const full = name?.trim();
+  if (!full || /^(?:na|unknown|other|tree|planting|potential|stump|shrub|landscape|pave\w*|basin)\b|\b(?:sp|spp|sps|spec|unknown)\b|\?/i.test(full)) return USUAL;
+  if (!full.includes(" ") && !/^(monkey-?pod|banyan)$/i.test(full)) return USUAL;
+  return shapeOf(cultivar ? `${full} ${cultivar}` : full);
 }
 
 const LEAVES = { needleleaved: CONE, broadleaved: ROUND, palm: PALM, palms: PALM };

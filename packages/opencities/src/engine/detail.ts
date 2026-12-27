@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { aside } from "./aside.ts";
+import { sender } from "./send.ts";
 import type { Ground } from "./hills.ts";
 import { sceneryStream, type Scenery } from "./scenery.ts";
 import { treeVariation } from "./scenery-format.mjs";
-import { LAYERED, SLENDER, COLUMN, CONE, OPEN, OVAL, PALM, SPREADING, RED, ROUND, USUAL } from "./tree-shapes.mjs";
+import { BANYAN, LAYERED, SLENDER, COLUMN, CONE, LIVEOAK, OPEN, OVAL, PALM, PARASOL, SPREADING, RED, ROUND, UMBRELLA, USUAL } from "./tree-shapes.mjs";
 import { treeFragment, treeShadowVertex, treeVertex } from "./shaders.ts";
 export type { Scenery } from "./scenery.ts";
 
@@ -13,19 +14,67 @@ export type Extras = { /** Pines and firs instead of trees with round crowns. */
 const SHADED = 1750;
 /** The same for the wider map that hilly cities use. */
 const WIDE = 6300;
-const CELL = 800;
+export const CELL = 800;
 /** How many trees are sorted into those squares in one step. */
 const SORTED = 5000;
 
 type Uniforms = Record<string, THREE.IUniform>;
 type Cell = { middle: THREE.Vector3; near: THREE.Mesh[]; far: THREE.Mesh[]; shadow: THREE.Mesh[] };
 
+const edgeOf = (v: THREE.Vector3, seed: number) => 1 + 0.16 * Math.sin(v.x * 5 + seed) * Math.sin(v.y * 4 + seed * 2) + 0.1 * Math.sin(v.z * 7 + seed * 3);
+
+/** Each part of a crown: middle, radius, half its height, seed and how finely to draw it. */
+export function crownOf(shape: number) {
+  if (shape === COLUMN) return [[0, 0.3, 0, 0.088, 0.23, 1], [0.012, 0.52, -0.01, 0.094, 0.26, 2], [-0.008, 0.76, 0.008, 0.066, 0.24, 3]];
+  if (shape === SLENDER) return [[0, 0.83, 0, 0.11, 0.17, 1], [0.06, 0.68, 0.05, 0.14, 0.17, 2], [-0.08, 0.63, 0.04, 0.14, 0.17, 3], [0.01, 0.6, -0.09, 0.14, 0.17, 4], [0.09, 0.47, -0.02, 0.13, 0.14, 5], [-0.05, 0.45, 0.07, 0.14, 0.14, 6]];
+  if (shape === SPREADING) return [[0, 0.8, 0, 0.25, 0.2, 1], [0.21, 0.66, 0.06, 0.19, 0.17, 2], [-0.17, 0.69, 0.14, 0.2, 0.17, 3], [0.03, 0.64, -0.22, 0.2, 0.17, 4], [-0.17, 0.57, -0.08, 0.17, 0.14, 5], [0.09, 0.56, 0.2, 0.17, 0.14, 6, 0]];
+  if (shape === OVAL) return [[0, 0.75, 0, 0.19, 0.25, 1], [0.04, 0.6, 0.05, 0.22, 0.27, 2], [-0.05, 0.54, -0.03, 0.23, 0.26, 3], [0.03, 0.38, -0.06, 0.22, 0.18, 4], [-0.02, 0.35, 0.07, 0.21, 0.17, 5]];
+  if (shape === LAYERED) return [[0.02, 0.9, 0, 0.24, 0.09, 1], [0.25, 0.77, 0.04, 0.23, 0.085, 2], [-0.23, 0.79, 0.09, 0.24, 0.085, 3], [0.04, 0.73, -0.26, 0.23, 0.08, 4], [-0.04, 0.67, 0.24, 0.22, 0.08, 5]];
+  if (shape === OPEN) return [[0.01, 0.91, 0, 0.13, 0.09, 1], [0.19, 0.76, -0.05, 0.14, 0.09, 2], [-0.12, 0.77, -0.16, 0.13, 0.08, 3], [-0.1, 0.72, 0.17, 0.14, 0.09, 4], [0.13, 0.64, 0.18, 0.11, 0.07, 5]];
+  if (shape === RED) return [[0, 0.75, 0, 0.23, 0.24, 1], [0.16, 0.58, 0.07, 0.2, 0.2, 2], [-0.15, 0.6, 0.1, 0.21, 0.2, 3], [0.01, 0.56, -0.17, 0.21, 0.2, 4], [0, 0.42, 0.04, 0.21, 0.17, 5]];
+  if (shape >= UMBRELLA) {
+    // A cap and six lower lobes. Give every other lobe fewer corners to leave room for the limbs.
+    const [reach, wide, y, high, cap] = shape === UMBRELLA ? [0.48, 0.39, 0.746, 0.16, 0.21]
+      : shape === PARASOL ? [0.19, 0.17, 0.851, 0.091, 0.12]
+      : shape === BANYAN ? [0.32, 0.34, 0.576, 0.31, 0.33] : [0.43, 0.36, 0.495, 0.24, 0.31];
+    const parts = [[0, 1 - cap, 0, wide * 1.26, cap, 1]];
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3 + 0.07 * Math.sin(i * 4);
+      parts.push([Math.cos(a) * reach, y + Math.sin(i * 2) * high * 0.1, Math.sin(a) * reach, wide, high, i + 2, i % 2]);
+    }
+    return parts;
+  }
+  return [[0, 0.74, 0, 0.25, 1], [0.17, 0.58, 0.06, 0.21, 2], [-0.15, 0.6, 0.11, 0.21, 3], [0.02, 0.56, -0.18, 0.2, 4], [-0.08, 0.46, -0.04, 0.2, 5], [0.08, 0.47, 0.17, 0.17, 6]].map(([x, y, z, r, k]) => [x, y, z, r, r * 0.92, k]);
+}
+
+/** Height of the fork and radius of the trunk at its foot. */
+export function trunkOf(shape: number) {
+  if (shape === UMBRELLA) return [0.2, 0.043];
+  if (shape === PARASOL) return [0.69, 0.023];
+  if (shape === BANYAN) return [0.26, 0.061];
+  if (shape === LIVEOAK) return [0.19, 0.052];
+  if (shape === PALM) return [0.87, 0.019];
+  if (shape === CONE) return [0.97, 0.02];
+  if (shape === SLENDER) return [0.37, 0.015];
+  if (shape === COLUMN) return [0.14, 0.016];
+  if (shape === SPREADING) return [0.36, 0.03];
+  if (shape === OVAL) return [0.24, 0.026];
+  if (shape === LAYERED || shape === OPEN) return [0.39, 0.024];
+  return [0.31, 0.028];
+}
+
+export function frondAt(i: number, k: number, side = 0) {
+  const turn = i * 2.4, rise = [0.13, 0.05, -0.04][i % 3], [c, s] = [Math.cos(turn), Math.sin(turn)], out = [0, 0.1, 0.2, 0.27][k];
+  const y = 0.87 + rise * (k / 1.5) - 0.024 * k * k - Math.abs(side) * 0.35;
+  return [out * c - side * s, Math.min(1, y), out * s + side * c];
+}
+
 /** A ball pushed in and out, so a crown isn't round. */
 function lump(detail: number, seed: number) {
   const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
-    v.multiplyScalar(1 + 0.16 * Math.sin(v.x * 5 + seed) * Math.sin(v.y * 4 + seed * 2) + 0.1 * Math.sin(v.z * 7 + seed * 3));
+    v.multiplyScalar(edgeOf(v, seed));
     p.setXYZ(i, v.x, v.y, v.z);
   }
   return g;
@@ -53,21 +102,36 @@ export function treeGeometry(fine: boolean, shape: number = ROUND) {
     }
   };
   if (shape === CONE) {
-    // Tiers of branches that narrow to a point, each a little out of round.
-    if (fine) add(new THREE.CylinderGeometry(0.008, 0.02, 0.4, 5, 1, true).translate(0, 0.2, 0), 0);
-    const tiers = fine ? 6 : 2;
+    if (fine) trunk(0.02, 0.01, 0.65);
+    // Join staggered tips instead of stacking skirts. A broad pine can then
+    // round out in the middle without opening gaps between the tiers.
+    const tiers = fine ? 6 : 2, sides = fine ? 5 : 4;
+    const tips: number[] = [], outward: number[] = [], faces: number[] = [];
     for (let i = 0; i < tiers; i++) {
-      const low = 0.14 + (0.66 * i) / tiers, high = Math.min(1, low + (fine ? 0.32 : 0.62)), g = new THREE.ConeGeometry(0.17 * (1 - (0.78 * i) / tiers), high - low, fine ? 9 : 6, 1, true).rotateY(i * 1.3).translate(0, (low + high) / 2, 0), p = g.attributes.position;
-      if (fine) for (let k = 0; k < p.count; k++) if (p.getY(k) < low + 0.01) { const w = 0.82 + 0.3 * Math.abs(Math.sin(Math.atan2(p.getZ(k), p.getX(k)) * 2.5 + i)); p.setXYZ(k, p.getX(k) * w, low - 0.03 * w, p.getZ(k) * w); }
-      add(g, 1);
+      const t = i / tiers, wide = (fine ? 0.18 : 0.209) * (1 - t) ** 0.93;
+      for (let j = 0; j < sides; j++) {
+        const a = (2 * j + i) * Math.PI / sides, k = i * sides + j, next = i * sides + (j + 1) % sides;
+        const r = wide * (1 + 0.14 * Math.sin(4.7 * j + 8.9 * i));
+        tips.push(r * Math.cos(a), 0.12 + 0.88 * t + 0.042 * Math.sin(k * 8.3), r * Math.sin(a));
+        outward.push(Math.cos(a), 0.36, Math.sin(a));
+        if (i + 1 < tiers) faces.push(k, k + sides, next, next, k + sides, next + sides);
+        else faces.push(k, tiers * sides, next);
+        if (fine && !i) faces.push(k, next, tiers * sides + 1);
+      }
     }
+    tips.push(0, 1, 0, 0, 0.105, 0);
+    outward.push(0, 1, 0, 0, -1, 0);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(tips, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(outward, 3));
+    g.setIndex(faces);
+    add(g, 1);
   } else if (fine && shape === PALM) {
     trunk(0.019, 0.012, 0.87);
     // Each leaf arches out and hangs, folded along its middle. It is seen from both sides.
-    const LEAVES = 18, OUT = [0, 0.1, 0.2, 0.27], WIDE = [0.014, 0.048, 0.042, 0.004];
+    const LEAVES = 18, WIDE = [0.014, 0.048, 0.042, 0.004];
     for (let i = 0; i < LEAVES; i++) {
-      const turn = i * 2.4, rise = [0.13, 0.05, -0.04][i % 3], [c, s] = [Math.cos(turn), Math.sin(turn)], corners: number[] = [];
-      const at = (k: number, side: number) => { const y = 0.87 + rise * (k / 1.5) - 0.024 * k * k - Math.abs(side) * 0.35; return [OUT[k] * c - side * s, Math.min(1, y), OUT[k] * s + side * c]; };
+      const corners: number[] = [], at = (k: number, side: number) => frondAt(i, k, side);
       for (let k = 0; k < 3; k++) for (const side of [-1, 1]) {
         const a = at(k, 0), b = at(k, side * WIDE[k]), d = at(k + 1, 0), e = at(k + 1, side * WIDE[k + 1]);
         for (const q of [a, b, d, b, e, d, a, d, b, b, d, e]) corners.push(...q);
@@ -79,32 +143,48 @@ export function treeGeometry(fine: boolean, shape: number = ROUND) {
     }
   } else if (fine && shape === COLUMN) {
     trunk(0.016, 0.014, 0.14);
-    crown([[0, 0.3, 0, 0.088, 0.23, 1], [0.012, 0.52, -0.01, 0.094, 0.26, 2], [-0.008, 0.76, 0.008, 0.066, 0.24, 3]]);
   } else if (fine && shape === SLENDER) {
     trunk(0.015, 0.006, 0.8);
-    crown([[0, 0.83, 0, 0.11, 0.17, 1], [0.06, 0.68, 0.05, 0.14, 0.17, 2], [-0.08, 0.63, 0.04, 0.14, 0.17, 3], [0.01, 0.6, -0.09, 0.14, 0.17, 4], [0.09, 0.47, -0.02, 0.13, 0.14, 5], [-0.05, 0.45, 0.07, 0.14, 0.14, 6]]);
   } else if (fine && shape === SPREADING) {
     trunk(0.03, 0.02, 0.56);
     branches(0.36, 0.34, [[0.4, 0.55], [2.5, 0.6], [4.5, 0.5]]);
-    crown([[0, 0.8, 0, 0.25, 0.2, 1], [0.21, 0.66, 0.06, 0.19, 0.17, 2], [-0.17, 0.69, 0.14, 0.2, 0.17, 3], [0.03, 0.64, -0.22, 0.2, 0.17, 4], [-0.17, 0.57, -0.08, 0.17, 0.14, 5], [0.09, 0.56, 0.2, 0.17, 0.14, 6, 0]]);
   } else if (fine && shape === OVAL) {
     trunk(0.026, 0.02, 0.3);
-    crown([[0, 0.75, 0, 0.19, 0.25, 1], [0.04, 0.6, 0.05, 0.22, 0.27, 2], [-0.05, 0.54, -0.03, 0.23, 0.26, 3], [0.03, 0.38, -0.06, 0.22, 0.18, 4], [-0.02, 0.35, 0.07, 0.21, 0.17, 5]]);
   } else if (fine && shape === LAYERED) {
     trunk(0.024, 0.008, 0.86);
     branches(0.34, 0.48, [[-0.15, 0.57], [-2.75, 0.52], [1.43, 0.64], [-1.72, 0.69]]);
-    crown([[0.02, 0.9, 0, 0.24, 0.09, 1], [0.25, 0.77, 0.04, 0.23, 0.085, 2], [-0.23, 0.79, 0.09, 0.24, 0.085, 3], [0.04, 0.73, -0.26, 0.23, 0.08, 4], [-0.04, 0.67, 0.24, 0.22, 0.08, 5]]);
   } else if (fine && shape === OPEN) {
     trunk(0.024, 0.01, 0.84);
     branches(0.4, 0.4, [[0.26, 0.5], [2.21, 0.5], [-2.1, 0.55], [-0.96, 0.71]]);
-    crown([[0.01, 0.91, 0, 0.13, 0.09, 1], [0.19, 0.76, -0.05, 0.14, 0.09, 2], [-0.12, 0.77, -0.16, 0.13, 0.08, 3], [-0.1, 0.72, 0.17, 0.14, 0.09, 4], [0.13, 0.64, 0.18, 0.11, 0.07, 5]]);
   } else if (fine && shape === RED) {
     trunk(0.026, 0.018, 0.34);
-    crown([[0, 0.75, 0, 0.23, 0.24, 1], [0.16, 0.58, 0.07, 0.2, 0.2, 2], [-0.15, 0.6, 0.1, 0.21, 0.2, 3], [0.01, 0.56, -0.17, 0.21, 0.2, 4], [0, 0.42, 0.04, 0.21, 0.17, 5]]);
+  } else if (fine && shape >= UMBRELLA) {
+    const [fork, r] = trunkOf(shape), parts = crownOf(shape);
+    const limb = (a: THREE.Vector3, b: THREE.Vector3, foot: number, top: number) => {
+      const way = b.clone().sub(a), g = new THREE.CylinderGeometry(top, foot, way.length(), 4, 1, true);
+      g.translate(0, way.length() / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.normalize()));
+      add(g.translate(a.x, a.y, a.z), 0);
+    };
+    trunk(r, r * 0.73, fork);
+    for (const [x, y, z, , , k] of parts.slice(1)) {
+      const start = new THREE.Vector3(0, fork - 0.015 * (k % 3), 0), end = new THREE.Vector3(x, y, z);
+      if (shape === LIVEOAK) {
+        const elbow = new THREE.Vector3(x * 0.79, fork + 0.06, z * 0.79);
+        limb(start, elbow, r * 0.58, r * 0.38);
+        limb(elbow, end, r * 0.38, 0.008);
+      } else {
+        limb(start, end, r * 0.55, 0.007);
+        if (shape === BANYAN) {
+          const root = start.lerp(end, 0.5 + (k % 3) * 0.19);
+          limb(new THREE.Vector3(root.x, 0, root.z), root, 0.011, 0.007);
+        }
+      }
+    }
+    crown(parts);
   } else if (fine) {
     add(new THREE.CylinderGeometry(0.014, 0.028, 0.45, 5, 1, true).translate(0, 0.22, 0), 0);
-    for (const [x, y, z, r, k] of [[0, 0.74, 0, 0.25, 1], [0.17, 0.58, 0.06, 0.21, 2], [-0.15, 0.6, 0.11, 0.21, 3], [0.02, 0.56, -0.18, 0.2, 4], [-0.08, 0.46, -0.04, 0.2, 5], [0.08, 0.47, 0.17, 0.17, 6]]) add(lump(1, k).scale(r, r * 0.92, r).translate(x, y, z), 1);
   } else add(lump(1, 2).scale(0.33, 0.37, 0.33).translate(0, 0.62, 0), 1);
+  if (fine && shape !== PALM && shape !== CONE && shape < UMBRELLA) crown(crownOf(shape));
   if (!fine) add(new THREE.CylinderGeometry(0.014, 0.028, 0.45, 3, 1, true).translate(0, 0.22, 0), 0);
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
@@ -174,7 +254,10 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
   const ready = { value: 0 }, shaded = { value: 0 }, trees = { value: 0 };
   const uniforms: Uniforms = { uPhotoNear: { value: blank }, uPhotoMid: { value: blank }, uPhotoFar: { value: blank }, uPhoto: ready, uTown: { value: town }, uOpen: { value: open }, uWidth: { value: new THREE.Vector3(...(photos ?? [1, 2, 3])) }, uNearAt: { value: new THREE.Vector2(...(spots?.near ?? [0, 0])) }, uMidAt: { value: new THREE.Vector2(...(spots?.mid ?? [0, 0])) }, uSunMap: { value: blank }, uSunView: { value: new THREE.Matrix4() }, uShaded: shaded, ...(hilly && { uWideMap: { value: blank }, uWideView: { value: new THREE.Matrix4() } }) };
   const defines: Record<string, number> = { PHOTO: 1, ...(hilly && { HILLS: 1 }), ...(christmas && { FESTIVE: 1 }) };
-  const owned: { dispose: () => void }[] = [blank], cells = new Set<Cell>();
+  const cells = new Set<Cell>();
+  /** What the shadows are drawn with. It is kept, because making it again waits for everything the graphics chip still has to do. */
+  const plain = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), sending = sender(plain), owned: { dispose: () => void }[] = [blank, plain, sending];
+  const grove = { cells, change: 0, usual: conifers ? CONE : ROUND, uWalker: { value: new THREE.Vector4(0, 0, 0, 0) }, uGrown: trees };
   let loaded = false, grown = false, gone = false, planted: Int16Array | null = null;
 
   const maps = new Map<string, THREE.WebGLRenderTarget>();
@@ -187,14 +270,12 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
     camera.position.copy(light.uSun.value).multiplyScalar(back);
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
-    const plain = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     for (const g of blocks()) { const m = new THREE.Mesh(g, plain); m.frustumCulled = false; only.add(m); }
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     renderer.clear();
     aside(renderer, () => renderer.render(only, camera));
     renderer.setRenderTarget(before);
-    plain.dispose();
     uniforms[mapName].value = target.depthTexture;
     uniforms[viewName].value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     shaded.value = 1;
@@ -222,6 +303,7 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
     if (hilly) castShadows(drawer, WIDE, "uWideMap", "uWideView");
   };
 
+  const treeStyle = conifers ? "#define CONIFERS\n" : "";
   let brush: { shapes: ReturnType<typeof treeShapes>; materials: THREE.ShaderMaterial[] } | undefined;
   /** Plants a list of trees in short steps, and says how to take them away again. */
   const planting = (list: Int16Array) => {
@@ -235,7 +317,7 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
       groups.get(key)!.push(x, z, list[i + 2] / 10, variation);
     } };
     if (!brush) {
-      brush = { shapes: treeShapes(conifers), materials: [0, 1].map((simple) => new THREE.ShaderMaterial({ defines, vertexShader: treeVertex, fragmentShader: treeFragment, uniforms: { ...light, ...uniforms, uGrown: trees, uSimple: { value: simple } } })) };
+      brush = { shapes: treeShapes(conifers), materials: [0, 1].map((simple) => new THREE.ShaderMaterial({ defines, vertexShader: treeStyle + treeVertex, fragmentShader: treeFragment, uniforms: { ...light, ...uniforms, uGrown: trees, uWalker: grove.uWalker, uSimple: { value: simple } } })) };
       owned.push(brush.shapes, ...brush.materials);
     }
     const { shapes, materials } = brush;
@@ -260,10 +342,11 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
         return m;
       }));
       for (const m of far) m.geometry.setDrawRange(0, m.userData.crown);
-      const shadow = far.map((m) => shadowOf(treeShadowVertex, m.geometry));
+      const shadow = far.map((m) => shadowOf(treeStyle + treeShadowVertex, m.geometry));
       const cell = { middle: new THREE.Vector3(cx, middle + 10, cz), near, far, shadow };
       own.push(cell);
       cells.add(cell);
+      grove.change++;
     };
     const steps = function* () {
       for (let i = 0; i < list.length; i += SORTED * 3) yield sort(i);
@@ -272,6 +355,7 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
     return { steps, remove: () => {
       for (const c of own) {
         cells.delete(c);
+        grove.change++;
         scene.remove(...c.near, ...c.far, ...c.shadow);
         for (const m of [...c.near, ...c.far]) m.geometry.dispose();
         for (const m of c.shadow) for (const material of [m.material].flat()) material.dispose();
@@ -294,6 +378,7 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
     uniforms,
     defines,
     small,
+    grove,
     trees: () => streaming ? streaming.trees() : planted,
     sceneryStatus: () => streaming?.status() ?? { active: [], pending: [], failed: [], bytes: 0 },
     retryScenery: () => streaming?.retry(),
@@ -301,6 +386,7 @@ export function buildDetail({ base, photos, spots, focus = [[0, 0]], conifers, c
     treesFailed: (x: number, z: number) => streaming?.treesFailed(x, z) ?? false,
     cancelTreesPrep: () => streaming?.cancelTreesPrep(),
     shade,
+    send() { if (drawer && !gone) sending.send(drawer, blocks()); },
     load(renderer: THREE.WebGLRenderer, done: () => void, rest: () => Promise<void>) {
       drawer = renderer;
       shade();

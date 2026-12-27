@@ -14,7 +14,7 @@
   "back": "Takaisin: {place}",
   "unnamed": "Nimetön rakennus",
   "search": "Hae paikkoja",
-  "search.all": "Hae kaupunkia, puistoa tai rakennusta",
+  "search.all": "Hae kaupunkia, puistoa, rakennusta tai kauppaa",
   "search.hint": "Onko kaupunkisi täällä?",
   "near": "Lähimpänä minua",
   "near.found": "Lähin kaupunki kartalla: {place}.",

@@ -14,7 +14,7 @@
   "back": "Retour à {place}",
   "unnamed": "Bâtiment sans nom",
   "search": "Rechercher un lieu",
-  "search.all": "Rechercher une ville, un parc ou un bâtiment",
+  "search.all": "Rechercher une ville, un parc, un bâtiment ou un commerce",
   "search.hint": "Votre ville est-elle ici ?",
   "near": "Près de moi",
   "near.found": "{place} est la ville la plus proche sur la carte.",

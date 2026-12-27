@@ -1,4 +1,5 @@
 // São Paulo's landmarks. Rebuild with: node site/scripts/art/sao-paulo.mjs OUT_FOLDER [id ...]
+// Bridge sources and drawing commands are in sao-paulo/viadutos.mjs and sao-paulo/ponte-estaiada.mjs.
 // npm run landmark makes both sizes for the street and the small shape used in a distant view.
 // All dimensions are meters. References are in the building file, or in the drawing
 // script for a landmark whose height is only an estimate from scaled plans.

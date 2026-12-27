@@ -14,7 +14,7 @@
   "back": "{place} 지도로 돌아가기",
   "unnamed": "이름 없는 건물",
   "search": "장소 검색",
-  "search.all": "도시, 공원, 건물 검색",
+  "search.all": "도시, 공원, 건물, 가게 검색",
   "search.hint": "내가 사는 도시도 있을까요?",
   "near": "내 주변",
   "near.found": "지도에서 가장 가까운 도시: {place}",
