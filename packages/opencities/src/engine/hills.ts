@@ -21,13 +21,19 @@ const FLAT: Ground = () => 0;
 
 export function groundOf(hills?: Hills): Ground {
   if (!hills) return FLAT;
+  const plain = plainGround(hills);
+  return hills.pits?.length ? sunk(plain, hills.pits) : plain;
+}
+
+/** Pit walls meet the uncut surface. Keep the original grid as the cache key for both surfaces. */
+function plainGround(hills: Hills): Ground {
   const { half, across } = hills, up = heightsOf(hills), cell = (2 * half) / (across - 1), finer = hills.fine ? finerFor(hills) : null, n = hills.fine?.across ?? 1;
   /** Two flat triangles in a square, the same ones the ground is drawn with, so nothing floats or sinks. */
   const flat = (list: Float32Array, at: number, row: number, u: number, v: number) => {
     const a = list[at], b = list[at + 1], d = list[at + row], e = list[at + row + 1];
     return u + v <= 1 ? a + (b - a) * u + (d - a) * v : e + (d - e) * (1 - u) + (b - e) * (1 - v);
   };
-  const plain: Ground = (x, z) => {
+  return (x, z) => {
     const c = Math.min(across - 1.001, Math.max(0, (x + half) / cell)), r = Math.min(across - 1.001, Math.max(0, (z + half) / cell));
     const i = Math.floor(c), j = Math.floor(r), u = c - i, v = r - j, at = j * across + i;
     const own = finer?.get(at);
@@ -35,7 +41,6 @@ export function groundOf(hills?: Hills): Ground {
     const a = Math.min(n - 1, Math.floor(u * n)), b = Math.min(n - 1, Math.floor(v * n));
     return flat(own, b * (n + 1) + a, n + 1, u * n - a, v * n - b);
   };
-  return hills.pits?.length ? sunk(plain, hills.pits) : plain;
 }
 
 /** The highest ground on the map, in meters. */
@@ -334,7 +339,7 @@ export function cutPits(material: THREE.ShaderMaterial, pits: Pit[], spare = 0) 
 function pitsOf(hills: Hills, pits: Pit[], material: THREE.ShaderMaterial) {
   const under = new THREE.ShaderMaterial({ defines: { ...material.defines }, vertexShader: material.vertexShader, fragmentShader: material.fragmentShader, uniforms: material.uniforms, side: THREE.DoubleSide });
   cutPits(material, pits);
-  const { position, normal } = pitWalls(pits, groundOf({ ...hills, pits: undefined }), (ring) => THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), []));
+  const { position, normal } = pitWalls(pits, plainGround(hills), (ring) => THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), []));
   const mesh = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(position, 3)).setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)), under);
   return mesh;
 }

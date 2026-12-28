@@ -50,9 +50,10 @@ export function terrainGrid({ half, across, fine }: Hills, heights: Float32Array
     const small = cell / n;
     // A corner beside finer ground takes its light from the finer heights, or a riverbank one square away would darken the water.
     const step = (i: number, j: number, di: number, dj: number) => {
-      const own = [0, 1].map((back) => finer!.get((dj < 0 || (di && back) ? j - 1 : j) * across + (di < 0 || (dj && back) ? i - 1 : i)));
-      const [first, second] = own, along = di < 0 || dj < 0 ? n - 1 : 1;
+      const key = (dj < 0 ? j - 1 : j) * across + (di < 0 ? i - 1 : i);
+      const first = finer!.get(key), along = di < 0 || dj < 0 ? n - 1 : 1;
       if (first) return first[di ? along : along * w];
+      const second = finer!.get(key - (di ? across : 1));
       if (second) return second[di ? n * w + along : along * w + n];
       return at(i, j) + (at(i + di, j + dj) - at(i, j)) / n;
     };
@@ -64,17 +65,19 @@ export function terrainGrid({ half, across, fine }: Hills, heights: Float32Array
     for (const [i, j] of inside) {
       const square = j * across + i, own = finer!.get(square)!;
       // Heights one small step past the square come from the next one, so the light doesn't break at its sides.
-      const level = (a: number, b: number) => {
-        if (a >= 0 && b >= 0 && a <= n && b <= n) return own[b * w + a];
+      const outside = (a: number, b: number) => {
         const side = a < 0 ? -1 : a > n ? 1 : 0, down = b < 0 ? -1 : b > n ? 1 : 0, beside = finer!.get(square + side + down * across);
         if (beside) return beside[(b - down * n) * w + a - side * n];
         const u = (a - side * n) / n, v = (b - down * n) / n;
         return (at(i + side, j + down) * (1 - u) + at(i + side + 1, j + down) * u) * (1 - v) + (at(i + side, j + down + 1) * (1 - u) + at(i + side + 1, j + down + 1) * u) * v;
       };
       for (let b = 0; b < w; b++) for (let a = 0; a < w; a++) {
-        const c = next + b * w + a, x = level(a - 1, b) - level(a + 1, b), z = level(a, b - 1) - level(a, b + 1), long = Math.hypot(x, 2 * small, z);
+        const r = b * w + a, c = next + r;
+        const x = (a ? own[r - 1] : outside(-1, b)) - (a < n ? own[r + 1] : outside(w, b));
+        const z = (b ? own[r - w] : outside(a, -1)) - (b < n ? own[r + w] : outside(a, w));
+        const long = Math.hypot(x, 2 * small, z);
         const p = c * 3;
-        positions[p] = (i + a / n) * cell - half; positions[p + 1] = own[b * w + a]; positions[p + 2] = (j + b / n) * cell - half;
+        positions[p] = (i + a / n) * cell - half; positions[p + 1] = own[r]; positions[p + 2] = (j + b / n) * cell - half;
         normals[p] = x / long; normals[p + 1] = (2 * small) / long; normals[p + 2] = z / long;
         if (a === n || b === n) continue;
         const d = c + w;

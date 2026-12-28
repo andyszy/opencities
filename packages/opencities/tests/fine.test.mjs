@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { finerOf } from "../src/engine/fine.ts";
-import { groundOf } from "../src/engine/hills.ts";
+import { buildHills, groundOf } from "../src/engine/hills.ts";
 import { terrainGrid } from "../src/engine/terrain.ts";
 
 // Three by three corners, 10 m apart, with the northwest square cut into 2 by 2.
@@ -12,6 +12,24 @@ test("a finer square has heights of its own", () => {
   assert.equal(ground(-5, -5), 5, "its middle");
   assert.equal(ground(-7.5, -5), 2.5, "halfway up");
   assert.equal(ground(5, 5), 0, "an ordinary square");
+});
+
+test("pit walls meet the uncut fine ground without decoding its heights again", t => {
+  const edge = [[-5, -5], [-4, -5], [-4, -4], [-5, -4]];
+  let reads = 0;
+  const fine = { ...hills.fine, get steps() { reads++; return hills.fine.steps; } };
+  const grid = { ...hills, fine, pits: [{ edge, floor: [edge.map(([x, z]) => [x, z, -2])] }] };
+  assert.equal(groundOf(grid)(-4.5, -4.5), -2);
+  const decoded = reads, terrain = buildHills(grid, [], {});
+  t.after(() => {
+    terrain.dispose();
+    terrain.mesh.geometry.dispose();
+    terrain.material.dispose();
+  });
+  assert.equal(reads, decoded);
+  const wall = terrain.mesh.children[0].geometry;
+  wall.computeBoundingBox();
+  assert.ok(wall.boundingBox.max.y > 4.9, "the wall reaches just below the 5 m peak");
 });
 
 test("a finer square leaves no gap beside an ordinary one", () => {
