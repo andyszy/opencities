@@ -1,0 +1,50 @@
+name: Campo de Marte static pair
+on:
+  push:
+    branches: [butter-airfield-a3d07ee]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'andyszy/opencities'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [base, head]
+    env:
+      SIDE: ${{ matrix.side }}
+      HEAD_SHA: a3d07ee75bfafbc4cb0bc00bffcae84408054db7
+      BASE_SHA: 0de3ab4a0eb6072c4408a03f8445ce5ee6c98aeb
+      PREPARE_ONLY: br/sao-paulo
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: william-wei-zhu/opencities
+          ref: ${{ matrix.side == 'base' && env.BASE_SHA || env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: william-wei-zhu/opencities
+          ref: 5ca50c79f9972573747a2c1d02aecc87d42e609e
+          sparse-checkout: site/scripts
+          path: tool
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: |
+          set -eu
+          sed -i 's|"fr/paris", "gb/london", "gb/fareham"|"br/sao-paulo"|' tool/site/scripts/frames-bundle.mjs
+          grep -F 'const BENCHMARKS = ["br/sao-paulo"]' tool/site/scripts/frames-bundle.mjs
+          node tool/site/scripts/frames-bundle.mjs scope
+          npm ci
+          node site/scripts/prepare.mjs
+          node tool/site/scripts/frames-bundle.mjs manifest frames-bundle
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frames-${{ matrix.side }}-${{ github.run_attempt }}
+          path: frames-bundle
+          if-no-files-found: error
+          retention-days: 2
