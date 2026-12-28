@@ -7,7 +7,7 @@
   "https://commons.wikimedia.org/wiki/File:Southover_Grange,_Southover_High_Street,_Lewes_(NHLE_Code_1192300)_(June_2023)_(1).jpg",
   "https://commons.wikimedia.org/wiki/File:Southover_Grange_-_geograph.org.uk_-_2092756.jpg"
  ],
- "notes": "Footprint is the OpenStreetMap outline, split into four stepped blocks. The shape of each block is a guess from two photos: they show gabled stone wings, a hipped bay and a tall chimney stack, but I could not tell which wing in the photos matches which step of the outline, so the roof directions are the plain default (ridge along the longer side). No page we could open gives a height, so heights are estimated from photos by counting storeys (two storeys and an attic) and the outline's lowest step is set to the map's laser-scan height of 7.4 m. Colors are estimated from photos (buff stone, grey Horsham-slab roof). Chimneys, dormers, bays and porch are left out.",
+ "notes": "Footprint is the OpenStreetMap outline, split into four stepped blocks. Each block's shape is a guess from two photos showing gabled stone wings, a hipped bay and a tall chimney; which wing matches which step is unclear, so roof ridges follow the default. No page we could open gives a height: heights are estimated by counting storeys (two and an attic), with the lowest step at the map's laser-scan height of 7.4 m. Colours are estimated from photos. Chimneys, dormers, bays and porch are left out.",
  "sections": [
   {
    "outline": [
