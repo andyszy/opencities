@@ -175,8 +175,13 @@ Draws and triangles were identical every time from the air, and nearly so while 
 An AI agent can change one thing, measure, keep it if it helps, and repeat. Its changes take a train like everyone else's, and it follows these rules:
 
 - **Choose one number and one route before starting,** so that luck can't pick them.
-- **Looks must not change.** Pictures may differ in at most 0.05% of pixels, as in `BUILDING.md`.
+- **Looks must not change.** The main proof is identical shapes, byte for byte, and equal draws and triangles. Pictures come second: at most 0.05% of pixels may differ, as in `BUILDING.md`, after leaving out those that flicker when the old version is compared with itself.
+- **On butter, compare with the old version,** and allow no loss beyond its own noise. The absolute limits are for a faster machine: butter's baseline already breaks some, such as memory in London.
 - **Test hidden routes every night,** and reject missing files, lower resolution or less detail.
+
+**The first run, on December 28, kept one change of six.** On butter in phone mode, all 28 warm pairs opened faster: Paris went from 1,967 to 1,868 ms and London from 1,686 to 1,595, and a repeat agreed.
+
+**The picture check first rejected this win.** But two captures of the *same* version of London from above differed by 0.208%, more than the old and new versions did (0.204%). With the flickering pixels left out, both comparisons gave 0.0036%. All 441,310,894 bytes of compared shapes matched, as did draws and triangles in all 15 views. So measure the noise of pictures too, not only of timing.
 
 ### Which machine
 
@@ -307,7 +312,7 @@ The rented prices assume that a T4 is as fast as butter, which nobody has tested
 | | A slower train stops itself | Two weeks of advice with no false stop | Back to advice only |
 | | Let lanes take several places at once, and an existing place's own code (still read) | Sorting the 398 again gives the counts in Appendix A, and the same audits | Turn the rule off |
 | | Before and after proof for new places that change shared code, advice only | It finds every planted change in other cities, and stays quiet when nothing changed | Disable the workflow |
-| | Agents improve the speed | One gain confirmed on both machines and the hidden routes, with the same looks | Revert that change |
+| | Agents improve the speed. The loop has run once, on butter. Next, if Andy agrees: a pull request for its one gain (`0372dc4cf`), through the normal review | One gain confirmed on both machines and the hidden routes, with the same looks | Revert that change |
 | | Move to the company's accounts | Every job runs without Andy's keys | Keep Andy's keys until it does |
 
 ## 9. Decisions needed
@@ -333,7 +338,7 @@ The rented prices assume that a T4 is as fast as butter, which nobody has tested
 
 **Andy**
 
-14. **Which machine is the modest one that must stay fast?** butter, with an M4 as the high tier.
+14. **Which machine is the modest one that must stay fast?** butter, with an M4 as the high tier. On butter, a change must be no worse than the old version beyond its noise. The absolute limits stay for the faster reference machine.
 15. **Who connects butter and fences it in on Tailscale?** Andy. Let it fetch finished files, and don't register it as a runner on the public repository.
 16. **How large is a train, and when does it leave?** Eight, or after four hours. Look again after two weeks of real trains.
 17. **Should every viewer change also get a short timing?** Only when butter is free, and only as a hint.
@@ -349,7 +354,8 @@ The rented prices assume that a T4 is as fast as butter, which nobody has tested
 - **The gains from better rules are calculated from file names.** Nobody rewrote those pull requests. The 138 is an upper bound, not a forecast.
 - **The picture check was tried on one place,** and never blind. We don't know how many faults it misses.
 - **Timing noise was measured on one day.** The Mac mini saw only Fareham, and the M4 Pro has no repeat runs.
-- **We haven't measured a real speed change** with the new test.
+- **We haven't measured a real change in frame speed** with the new test, only in opening time.
+- **The first speed run proves little beyond butter.** It covered one machine, three places and phone mode only, and only Paris and London had paired timings. Real phones, the M4 and hidden routes are untested, and the change isn't a pull request yet.
 - **The history is about four days of merges,** so trends may not hold.
 
 **Where the trials disagree:**
@@ -436,7 +442,7 @@ For the highest number: 250 x 39.7% = 99, 99 / 8 = 13 trains, and 13 x 35 minute
 | Code breaks out of the sandbox | A fixed, updated Chrome. A user of its own with an empty home. Rules on Tailscale (Andy's private network) and a firewall, so that it reaches nothing else, at home or outside. A machine that does nothing else, so butter and not the Mac mini, which runs a live merge queue |
 | **A stranger asks for butter directly.** On a public repository, a pull request can change its workflow to use our machine. GitHub [advises against this](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access) | Don't connect butter as an ordinary runner. A small script from `main` on butter asks GitHub for finished files. A real runner can wait for a GitHub organization, which can limit it to one workflow |
 | The files are harmful | Limits on size and kind, no links to other files, and a check that they come from the right workflow and commit |
-| The page draws less to look faster | Exact counts, pictures that differ in at most 0.05% of pixels, and hidden routes |
+| The page draws less to look faster | Exact counts, identical shapes where the change shouldn't alter them, pictures that differ in at most 0.05% of pixels once flicker is left out, and hidden routes |
 | The page fakes its own numbers. `frames.mjs` counts inside the page that it tests | Take the pictures and the time from outside the page, not built yet. Until then, a good number **never approves a merge by itself**. It only means that timing doesn't stop the train |
 
 ## Appendix C: Machines
@@ -469,3 +475,4 @@ They are trials and aren't on `main` yet. Run them from the top of the repositor
 | [claude-review-pictures.md](proposals/claude-review-pictures.md) | Draft instructions for the model that looks at the pictures |
 | [frames.yml.txt](proposals/frames.yml.txt) | Draft workflow for frame counts. Its notes are out of date: they allow only code that a person has read, and it still prepares every place |
 | [pulse.yml.txt](proposals/pulse.yml.txt) | Draft workflow for the daily pulse |
+| [startup-climb.md](https://github.com/andyszy/opencities/blob/startup-time-hill-climb/docs/proposals/startup-climb.md) | Report of the first speed run, to read. It is on the branch `startup-time-hill-climb` of Andy's fork |
