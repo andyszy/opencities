@@ -138,16 +138,35 @@ function torontoKoreatown(sign) {
     const korean = label(sign.name2 ?? '', 'Gothic A1', 15, 1, .17);
     const w = Math.max(255, main.width + 48, korean.width + 42), x = w / 2;
     const d = drawing(w, 98, .25, 14, 18);
-    const edge = [[0, 20], [6, 14], [x - 37, 14], [x - 14, 7], [x - 5, 0], [x + 5, 0],
-        [x + 14, 7], [x + 37, 14], [w - 6, 14], [w, 20], [w, 106], [w - 6, 112], [x + 54, 112],
-        [x + 43, 118], [x + 38, 130], [x - 38, 130], [x - 43, 118], [x - 54, 112], [6, 112], [0, 106]];
-    polygon(d, edge, ink, true);
-    polygon(d, edge.map(([a, b]) => [5 + a * (w - 10) / w, 5 + b * 120 / 130]), white);
+    // Offset the same curves along their normals so the rim follows both tabs.
+    function rim(inset) {
+        const top = [], bottom = [];
+        for (let i = 0; i <= 16; i++) {
+            const a = i * Math.PI / 32;
+            const dx = (11 - inset) * Math.cos(a), dy = (11 - inset) * Math.sin(a);
+            top.push([11 - dx, 25 - dy]);
+            bottom.push([11 - dx, 101 + dy]);
+        }
+        for (let i = 0; i <= 48; i++) {
+            const a = Math.PI * i / 48;
+            const angle = Math.atan(7 * Math.PI / 37 * Math.sin(a));
+            top.push([x - 37 + 37 * i / 48 + inset * Math.sin(angle), 7 + 7 * Math.cos(a) + inset * Math.cos(angle)]);
+            const turn = Math.atan(9 * Math.PI / 23 * Math.sin(a));
+            bottom.push([x - 55 + 23 * i / 48 + inset * Math.sin(turn), 121 - 9 * Math.cos(a) - inset * Math.cos(turn)]);
+        }
+        const mirror = (half) => half.slice().reverse().map(([u, v]) => [w - u, v]);
+        return { top: [...top, ...mirror(top).slice(1)], bottom: [...bottom, ...mirror(bottom)] };
+    }
+    for (const inset of [0, 5]) {
+        const { top, bottom } = rim(inset);
+        polygon(d, [...top, ...bottom.reverse()], inset ? white : ink, !inset);
+    }
+    const { top, bottom } = rim(7);
     const blue = '#27366a';
-    polygon(d, [[7, 21], [x - 35, 21], [x, 9], [x + 35, 21], [w - 7, 21], [w - 7, 43], [7, 43]], '#c44428');
+    polygon(d, [...top, [w - 7, 43], [7, 43]], '#c44428');
     center(d, label('KOREAN BUSINESS AREA', 'Archivo Narrow', 12, 1, .05), 37);
     put(d, main, x, 80, blue, 'center');
-    polygon(d, [[7, 85], [w - 7, 85], [w - 7, 105], [x + 51, 105], [x + 35, 123], [x - 35, 123], [x - 51, 105], [7, 105]], blue);
+    polygon(d, [...bottom, [w - 7, 85], [7, 85]], blue);
     center(d, korean, 104);
     return d;
 }

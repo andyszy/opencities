@@ -1,7 +1,7 @@
 # Fonts
 
 The viewer serves these local WOFF2 files alongside its scripts. Sizes are in bytes.
-The street plates use [SheetMetalSigns](https://github.com/andyszy/sheetmetalsigns/tree/2507f6abc71dc98f4c8efd740d35327070add314)
+The street plates use [SheetMetalSigns](https://github.com/andyszy/sheetmetalsigns/tree/d7c8915b0a8895505eab24f74e8c627bb9e90984)
 layouts and fonts alongside the existing city and station faces. Sydney uses
 local Gill Sans Regular when available and Cabin Regular otherwise. Bengali, Chinese and Japanese
 street lettering uses device fonts.

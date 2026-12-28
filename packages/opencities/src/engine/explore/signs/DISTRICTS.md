@@ -3,7 +3,8 @@
 Checked **2026-12-28**. The sources below identify inscriptions, not a complete
 inventory of installed signs. `districtSign` matches the place ID, exact street
 name and a small window around the indicated stretch. These windows are estimates
-from OpenStreetMap corners in each place's `signs.json`, not district boundaries.
+from OpenStreetMap corners, not district boundaries. London and New York use
+`road-facts.json` and the other cities use `signs.json`.
 An unlisted cross street keeps its usual sign, even on the same post.
 
 | District | Streets and limits | Evidence checked 2026-12-28 |
