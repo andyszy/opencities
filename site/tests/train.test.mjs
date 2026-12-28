@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { everChanged, MOST, PARTS, STEP, confirm, fetchCars, historyOf, joinCars, joinsAs, keyOf, makeTrain, nameOf, nextTrain, readAs, readTrain, readWord, sinceRead } from "../scripts/train.mjs";
 import { joinMain } from "../scripts/auto-merge.mjs";
-import { byMain, land, mainSays, ours, stands, whileRed } from "../scripts/run-train.mjs";
+import { anyCleared, byMain, land, mainSays, ours, stands, waits, whileRed } from "../scripts/run-train.mjs";
 import { bodyOf, standing, undo } from "../scripts/take-back.mjs";
 import { checkOf, decide } from "../scripts/release.mjs";
 // Taking back is switched on for these tests. One test switches it off.
@@ -351,6 +351,32 @@ test("nothing lands when one of them has to wait, or when the train isn't the sa
   assert.match(said.at(-1), /#2 has to wait because it has the label hold/);
   await assert.rejects(land(here, { ...train, tip: base }, { go: true, why: () => null, stops: () => null, last: () => null }));
   assert.equal(main(), base);
+}));
+test("only a train without anything that a person cleared waits since the last one", async () => {
+  const left = async () => 12, small = { number: 1, sha: "a" }, read = { number: 2, sha: "b", cleared: true };
+  assert.match(await waits(".", false, { on: true, left }), /has to wait 12 more/);
+  assert.equal(await waits(".", true, { on: true, left }), null);
+  assert.equal(await waits(".", false, { on: true, left: async () => 0 }), null);
+  assert.equal(await waits(".", false, { on: false, left }), null);
+  assert.equal(anyCleared([small, read]), true);
+  assert.equal(anyCleared([small]), false);
+  // The cleared one was left out, or is at another commit than the one in the train.
+  assert.equal(anyCleared([small, read], [small]), false);
+  assert.equal(anyCleared([small, read], [small, { number: 2, sha: "c" }]), false);
+  assert.equal(anyCleared([{ ...read, cleared: "yes" }]), false);
+});
+test("landing asks GitHub again whether a person cleared one, and never believes the train", () => checked(async ({ base, train, main, said, go }) => {
+  const wait = (cwd, cleared) => waits(cwd, cleared, { on: true, left: async () => 12 });
+  let asked = 0;
+  assert.equal(await go({ wait, last: () => { asked++; return null; } }), null);
+  assert.match(said.at(-1), /Nothing landed: main was updated less than 60 minutes ago, and it has to wait 12 more/);
+  for (const c of train.cars) c.cleared = true;
+  assert.equal(await go({ wait }), null);
+  assert.equal(await go({ wait, why: (c, changed, on, before, alone, seen) => { seen.push({ ...c, cleared: c.number === 2, sha: base }); return null; } }), null);
+  assert.equal(main(), base); assert.equal(asked, 0);
+  // The small one rides along with the one that a person cleared.
+  assert.ok(await go({ wait, why: (c, changed, on, before, alone, seen) => { seen.push({ ...c, cleared: c.number === 2 }); return null; } }));
+  assert.equal(main(), train.tip);
 }));
 test("when main moved, the same ones join the newest main, and nothing is forced", () => checked(async ({ here, main, onMain, train, said, go }) => {
   const moved = onMain({ "package.json": "{}" }), merged = await go();

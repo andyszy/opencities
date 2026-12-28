@@ -89,12 +89,17 @@ export async function stands(cars, { grant = null, base = null, read = readBack,
   return now === "success" ? null : now ? RED : "the checks on main gave no answer now";
 }
 
-/** Why no train with these cars may leave or land now, or null. Every push to main builds the site, so trains keep the owner's limit too. Once the site follows the branch "release", TRAIN_MINUTES can be 0. */
+/** Why a train has to wait since main was last updated by itself, or null. Every push to main builds the site, so small changes keep the owner's limit in trains too. A train with at least one that a person `cleared` doesn't wait (Andy, December 29, 2026): without trains that person would push each one, so it builds the site no more often. `on` and `left` are only for the tests. */
+export async function waits(cwd, cleared, { on = LAND, left = minutesLeft } = {}) {
+  const wait = on && !cleared ? await left(cwd, Date.now(), EVERY) : 0;
+  return wait ? `main was updated less than ${EVERY} minutes ago, and it has to wait ${wait} more` : null;
+}
+/** Whether a person cleared at least one of `ready` that is in this train. One that was left out doesn't count. */
+export const anyCleared = (ready, cars = ready) => ready.some((p) => p.cleared === true && cars.some((c) => c.number === p.number && c.sha === p.sha));
+/** Why no train with these cars may leave or land now, or null, besides that wait. */
 async function mainStops(cwd, cars, at) {
   const halt = await broken(cwd);
   if (halt) return halt.replace(/\.$/, "");
-  const wait = LAND ? await minutesLeft(cwd, Date.now(), EVERY) : 0;
-  if (wait) return `main was updated less than ${EVERY} minutes ago, and it has to wait ${wait} more`;
   return await byMain(cwd, cars, mainSays(await mainRuns()), at);
 }
 
@@ -109,11 +114,12 @@ async function compose(cwd) {
     if (p.why) say(`- #${number} waits for a person: ${p.why}`); else ready.push(p);
   }
   if (!ready.length) return say("Nothing is ready, so no train leaves.");
-  let stops = await mainStops(cwd, ready);
+  const stopsFor = async (cars) => await waits(cwd, anyCleared(cars)) ?? await mainStops(cwd, cars);
+  let stops = await stopsFor(ready);
   // While main fails, only the pull request that takes back what broke it may leave, alone.
-  if (stops?.startsWith(RED) && ready.length > 1) for (const p of ready.filter((p) => /\/take-back\/\d+$/.test(p.from))) if (!(await mainStops(cwd, [p]))) { ready = [p]; stops = null; say(`The checks on main fail, so only #${p.number} leaves: it takes back the merge that broke them.`); break; }
+  if (stops?.startsWith(RED) && ready.length > 1) for (const p of ready.filter((p) => /\/take-back\/\d+$/.test(p.from))) if (!(await stopsFor([p]))) { ready = [p]; stops = null; say(`The checks on main fail, so only #${p.number} leaves: it takes back the merge that broke them.`); break; }
   // Once main passes, nothing needs taking back, and the others may go without it.
-  if (stops?.startsWith(PASS)) { for (const p of ready.filter(isBack)) say(`- #${p.number} stays out: ${PASS}`); ready = ready.filter((p) => !isBack(p)); stops = ready.length ? await mainStops(cwd, ready) : "nothing else is ready"; }
+  if (stops?.startsWith(PASS)) { for (const p of ready.filter(isBack)) say(`- #${p.number} stays out: ${PASS}`); ready = ready.filter((p) => !isBack(p)); stops = ready.length ? await stopsFor(ready) : "nothing else is ready"; }
   if (stops) return say(`No train leaves: ${stops}.`);
   const before = await history();
   // A train that only reports lands nothing, so the same ones would be checked again and again.
@@ -122,6 +128,9 @@ async function compose(cwd) {
   const { train, out } = await makeTrain(cwd, { base, ready: ready.map(({ number, sha, title, from, files, cleared, back }) => ({ number, sha, title, from, ...(cleared ? { cleared } : { files, back }) })), history: before, at: Math.floor(Date.now() / 1000) });
   for (const [number, why] of out) say(`- #${number} stays out of this train: ${why}`);
   if (!train) return say("Nothing is left, so no train leaves.");
+  // The one that a person cleared may just have been left out, and what is left keeps the limit.
+  const wait = await waits(cwd, anyCleared(ready, train.cars));
+  if (wait) return say(`No train leaves: ${wait}.`);
   say(`A train of ${train.cars.length} leaves from ${train.base.slice(0, 12)} as ${train.tip.slice(0, 12)}: ${train.cars.map((c) => `#${c.number}`).join(", ")}`);
   give({ train: JSON.stringify(train), cars: nameOf(train.cars) });
 }
@@ -130,8 +139,9 @@ async function compose(cwd) {
  *  When main moved, the same versions join the newest main and land if they still fit (Andy, December 28, 2026). That exact mix is checked on main afterwards, not before, and no train lands while those checks fail.
  *  But when the same file changed on main too, nobody has checked those two edits together, so the next train checks it.
  *  `why` asks about one car, with what joining it changes on main and "Who can merge" as it is on the main that the push goes onto, and `before`, the train up to that car, so a car that a person read waits once an earlier one changed its files.
+ *  Whether a person cleared one of them comes from GitHub in that same answer, never from the train itself: `why` puts it into `seen`, and `wait` then says whether the train keeps the limit for small changes.
  *  Gives the merge of each number, or null when nothing went in. */
-export async function land(cwd, train, { go = false, why = (c, changed, main, before, alone) => still(c, changed, (n, files) => forTrain(n, () => mergers(main, cwd), files, { main: before, cwd }), alone), warm = async () => {}, stops = mainStops, last = stands, tell = say } = {}) {
+export async function land(cwd, train, { go = false, why = (c, changed, main, before, alone, seen) => still(c, changed, async (n, files) => { const now = await forTrain(n, () => mergers(main, cwd), files, { main: before, cwd }); seen.push({ ...c, sha: now.sha, cleared: now.cleared }); return now; }, alone), warm = async () => {}, stops = mainStops, wait = waits, last = stands, tell = say } = {}) {
   const first = await confirm(cwd, train);
   const list = train.cars.map((c) => `#${c.number}`).join(", "), later = (reason) => { tell(`Nothing landed: ${reason}. The next train tries again.`); return null; };
   // The files are read first, so that the questions right before the push take a moment.
@@ -152,8 +162,10 @@ export async function land(cwd, train, { go = false, why = (c, changed, main, be
     const grant = {}, halt = await stops(cwd, train.cars, { moved: main !== train.base || joined.train.tip !== train.tip, base: main, grant });
     if (halt) return later(halt);
     const steps = [main, ...(await git(cwd, "rev-list", "--first-parent", "--reverse", `${main}..${joined.train.tip}`)).split("\n")];
-    const reasons = (await Promise.all(train.cars.map(async (c, i) => [c.number, await why(c, joined.changed.get(c.number), main, steps[i], train.cars.length === 1)]))).filter(([, r]) => r);
+    const seen = [], reasons = (await Promise.all(train.cars.map(async (c, i) => [c.number, await why(c, joined.changed.get(c.number), main, steps[i], train.cars.length === 1, seen)]))).filter(([, r]) => r);
     if (reasons.length) return later(reasons.map(([n, r]) => `#${n} has to wait because ${r}`).join(", "));
+    const early = await wait(cwd, anyCleared(seen, train.cars));
+    if (early) return later(early);
     const gone = await last(train.cars, { grant: grant.number ? grant : null, base: main });
     if (gone) return later(gone);
     const mix = main === train.base ? "exactly as it was checked" : `on ${main.slice(0, 12)}, because main moved. The checks on main will say whether that mix works`;
