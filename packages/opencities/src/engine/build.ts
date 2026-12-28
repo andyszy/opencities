@@ -849,7 +849,7 @@ export async function buildCity(data: SceneData, look: Look, extras: Extras & { 
       const g=result.value
       if(dressing){dressing.removeFromParent();dressing.geometry.dispose();dressing=undefined}
       if(!g)return
-      compactOf(g)
+      bounds(g)
       // Every roof detail has the same (0,-1) surface marker.
       g.setAttribute('aWall',new THREE.BufferAttribute(new Int8Array(g.attributes.aWall.array),2))
       dressing=new THREE.Mesh(g,paintFor({PAINT:1}))
@@ -1044,20 +1044,24 @@ function* dressRoofs(rows: Rows[], ground:Ground, x:number,z:number, district:nu
  const near:{p:Part,d:number,all:Part[]}[]=[]
  for(const row of rows){
    yield;
-   const candidates:Part[]=[]
+   const candidates:{p:Part,d:number}[]=[]
+   const groups=new Map<number,Part[]>()
    for(const p of row.p){
      if(p[8]>=CONTRIBUTED || p[0]<20 || p[0]-p[1]<12 || p[10]<2*x-500 || p[10]>2*x+500 || Math.abs(p[11]+2*z)>500)continue
      if(district===2?p[2]!==5:p[2]!==0)continue
-     candidates.push(p)
+     const d=Math.hypot(p[10]*.5-x,p[11]*.5+z)
+     if(d<200){
+       candidates.push({p,d})
+       if(!groups.has(p[8]))groups.set(p[8],[])
+     }
    }
    if(!candidates.length)continue
-   const groups=new Map<number,Part[]>()
-   for(const p of row.p){const a=groups.get(p[8]);if(a)a.push(p);else groups.set(p[8],[p])}
-   for(const p of candidates){
+   // The footing needs every part of a nearby building, but none of the other buildings.
+   for(const p of row.p)groups.get(p[8])?.push(p)
+   for(const {p,d} of candidates){
      const all=groups.get(p[8])!
      if(all.some(q=>q!==p && q[0]>=p[0]))continue
-     const d=Math.hypot(p[10]*.5-x,p[11]*.5+z)
-     if(d<200)near.push({p,d,all})
+     near.push({p,d,all})
    }
  }
  near.sort((a,b)=>a.d-b.d)
@@ -1088,7 +1092,12 @@ function* dressRoofs(rows: Rows[], ground:Ground, x:number,z:number, district:nu
      const point=(u:number,v:number,h:number)=>[a.x+dx*u-dy*v,h,-a.y-dy*u-dx*v]
      const quad=(A:number[],B:number[],C:number[],D:number[],color:number[],nx=dy,ny=0,nz=dx)=>{
        budget--
-       for(const q of [A,B,C,A,C,D])mesh.put(q[0],q[1],q[2],nx,ny,nz,0,-1,about,color)
+       mesh.put(A[0],A[1],A[2],nx,ny,nz,0,-1,about,color)
+       mesh.put(B[0],B[1],B[2],nx,ny,nz,0,-1,about,color)
+       mesh.put(C[0],C[1],C[2],nx,ny,nz,0,-1,about,color)
+       mesh.put(A[0],A[1],A[2],nx,ny,nz,0,-1,about,color)
+       mesh.put(C[0],C[1],C[2],nx,ny,nz,0,-1,about,color)
+       mesh.put(D[0],D[1],D[2],nx,ny,nz,0,-1,about,color)
      }
      if(!lantern && budget>=(district===0?88:56) && hi-lo>9){
        const pick=rollOf(group,91)
@@ -1260,5 +1269,5 @@ function* dressRoofs(rows: Rows[], ground:Ground, x:number,z:number, district:nu
      }
    }
  }
- return budget===1180?null:mesh.done()
+ return budget===1180?null:mesh.done(true)
 }
