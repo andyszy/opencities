@@ -1,0 +1,57 @@
+name: Review pairs
+# Throwaway: builds the pull request and its base for places that Frames doesn't build.
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'andyszy/opencities'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 777-base, sha: 91611a742011a03598bbd7dcb317e575bdff8c5f, base: 91611a742011a03598bbd7dcb317e575bdff8c5f, head: ceb4697dca06bd52eaaa1cf3c45814da5c27ec0f, side: base, places: ca/quebec-city us/san-francisco }
+          - { name: 777-head, sha: ceb4697dca06bd52eaaa1cf3c45814da5c27ec0f, base: 91611a742011a03598bbd7dcb317e575bdff8c5f, head: ceb4697dca06bd52eaaa1cf3c45814da5c27ec0f, side: head, places: ca/quebec-city us/san-francisco }
+          - { name: 383-base, sha: bd6ea063d0213515b60f09a54e861edd41a75698, base: bd6ea063d0213515b60f09a54e861edd41a75698, head: aa69de3d32b98b2b22b44a3906e0674d32a3c5f7, side: base, places: br/sao-paulo }
+          - { name: 383-head, sha: aa69de3d32b98b2b22b44a3906e0674d32a3c5f7, base: bd6ea063d0213515b60f09a54e861edd41a75698, head: aa69de3d32b98b2b22b44a3906e0674d32a3c5f7, side: head, places: br/sao-paulo }
+          - { name: 382-base, sha: 0de3ab4a0eb6072c4408a03f8445ce5ee6c98aeb, base: 0de3ab4a0eb6072c4408a03f8445ce5ee6c98aeb, head: a3d07ee75bfafbc4cb0bc00bffcae84408054db7, side: base, places: br/sao-paulo }
+          - { name: 382-head, sha: a3d07ee75bfafbc4cb0bc00bffcae84408054db7, base: 0de3ab4a0eb6072c4408a03f8445ce5ee6c98aeb, head: a3d07ee75bfafbc4cb0bc00bffcae84408054db7, side: head, places: br/sao-paulo }
+    env:
+      SIDE: ${{ matrix.side }}
+      HEAD_SHA: ${{ matrix.head }}
+      BASE_SHA: ${{ matrix.base }}
+      PREPARE_ONLY: ${{ matrix.places }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: william-wei-zhu/opencities
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: william-wei-zhu/opencities
+          ref: 72325f3cd0a633e4002fd1ccb89fc6d66461a0bf
+          sparse-checkout: site/scripts
+          path: tool
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: |
+          set -eu
+          list=$(printf '"%s", ' $PREPARE_ONLY | sed 's/, $//')
+          sed -i "s|\"fr/paris\", \"gb/london\", \"gb/fareham\"|$list|" tool/site/scripts/frames-bundle.mjs
+          grep -F "const BENCHMARKS = [$list]" tool/site/scripts/frames-bundle.mjs
+          node tool/site/scripts/frames-bundle.mjs scope
+          npm ci
+          node site/scripts/prepare.mjs
+          node tool/site/scripts/frames-bundle.mjs manifest frames-bundle
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frames-${{ matrix.name }}
+          path: frames-bundle
+          if-no-files-found: error
+          retention-days: 3
