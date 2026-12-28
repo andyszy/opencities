@@ -6,15 +6,17 @@ Numbers are **measured** unless the text says **calculated** (worked out from me
 
 ## 1. The short version
 
-**Start with reviews.** Let a machine take pictures and fly the tour for every new place, as advice only. If that proves reliable, let data-only new places from trusted contributors merge by themselves. This is still far from 95%: most pull requests carry code, and a person must read code.
+**Automate as much as we can, and make it safe by isolation, not by reading.** Test code from a pull request only on a throwaway machine or in a browser's sandbox (the wall around every web page). Then nobody has to read it first.
+
+**Start with reviews.** Let a machine take pictures and fly the tour for every new place, as advice only. If that proves reliable, let data-only places from trusted contributors merge by themselves, and then places with their own code. That reaches at most about 22%, or 18% if only trusted contributors count, and not 95%. For most of the rest, a machine must first show that other cities didn't change.
 
 | What was asked for | What we found | What to do first |
 | --- | --- | --- |
-| Automate reviews | By file names alone, 28% of past merges fit a rule that a machine could check. About 10% could merge with no person at all | Picture and tour report on GitHub, advice only |
-| Test graphics speed automatically | It works, but the noise hides small gains: don't trust changes of 1 to 3% | Count draws and triangles on every pull request. Time frames only for code that a person has read |
+| Automate reviews | By file names alone, 28% of past merges fit a rule that a machine could check. About 10% could merge with no person while a person still reads code, and about 22% if nobody has to read a place's own code | Picture and tour report on GitHub, advice only |
+| Test graphics speed automatically | It works, but the noise hides small gains: don't trust changes of 1 to 3% | Count draws and triangles, and time frames, on every pull request that changes code or a place. Nobody reads it first. Not built yet |
 | Judge realism and delight | A model compares two pictures well. Its 0-100 score is not reliable yet | A "does anything look broken?" check. No public score |
 | Measure how much is filled | 230 places, 5,018,807 buildings, 32,948 km² | A daily page that leads with buildings |
-| Compare machines and costs | Free GitHub machines and two computers that Andy owns are enough for the proof | Rent no graphics machines yet |
+| Compare machines and costs | Free GitHub machines and two computers that Andy owns are enough for the proof. At about 60 pull requests a day, one butter can give each a short timing, but not a full one | Rent no graphics machines yet |
 
 **The two success metrics from the meeting:**
 
@@ -38,9 +40,8 @@ We sorted all 398 merged pull requests and the 44 open ones by the files they ch
 
 - **New places are the main work.** 209 of the 398 merges added one, but only 40 of those had no code.
 - **The load is growing and sits with one person.** Merges went from 13 on December 24 to 247 on December 27. William's account did 68% of all merges.
-- **Of the 44 open ones, 29** already have a comment from a maintainer.
 
-**Already automatic:** the checks, tests and build, the size report, Claude's reading of every new version, and merging for small changes. [The rule for small changes](reviewing.md#small-changes-merge-by-themselves) began late on December 27, and did three of the 54 merges since (#659, #663, #677). We build on all of this.
+**Already automatic:** the checks, tests and build, the size report, Claude's reading of every new version, and merging for small changes. [The rule for small changes](reviewing.md#small-changes-merge-by-themselves) began late on December 27, and did three of the 54 merges since (#659, #663, #677).
 
 **Fixed on December 28:** GitHub leaves out the text of very large files, and Claude's check counted them as unread. #732 fixes that, and Andy merged it under #720.
 
@@ -58,7 +59,7 @@ A lane is a group of pull requests that follow the same rule. `lanes.mjs` sorts 
 | --- | --- | --- | --- | --- |
 | **Small** (today) | Today's rule, unchanged | 28 (7.0%) | not required | By itself |
 | **New place** | Adds only known data files, in one new place's folder | 29 (7.3%) | 8 | By itself, later |
-| **New place, own code** | The same, plus new files that only this place uses: `builder/cities/<country>-<place>.mjs` or `site/scripts/art/<place>*` | 48 (12.1%) | 33 | A person, after a short read of the code |
+| **New place, own code** | The same, plus new files that only this place uses: `builder/cities/<country>-<place>.mjs` or `site/scripts/art/<place>*` | 48 (12.1%) | 33 | A person today. By itself once the code is fenced in, see below |
 | **3D model** | One live place: model files, and the building, map and credit files beside them | 2 (0.5%) | 0 | A person decides on rights |
 | **Existing place** | Known data files in one live place, beyond today's rule | 4 (1.0%) | 4 | By itself, last |
 | **A person** | Everything else, including any change to `styles.ts` | 287 (72.1%) | 153 | A person |
@@ -72,10 +73,11 @@ These rules are stricter than the sorting in section 2, so they are the better g
 | Checks, tests, types, neighbors | GitHub's checks | Nothing |
 | Look at the place in 3D | Six pictures, and a model that looks for a short list of faults | Audits, and anything the model finds |
 | Fly the tour | A browser on GitHub, without a graphics card | Tours that fail |
-| Speed | Sizes at or below 75% of the [limits](../BUILDING.md#speed) | Places above that |
+| Speed | Sizes at or below 75% of the [limits](../BUILDING.md#speed), then counts and timed frames (section 4) | Places above that, and slowdowns that a second round confirms |
 | Names, credit, no country shown | Scripts and Claude | Cases where Claude isn't sure |
 | Copyright and licenses | Nothing | **Every doubt** |
-| Reading code | Nothing | **Always** |
+| Reading a place's own code, for safety | A fixed list of what it may import and call, and Claude | Code that breaks the list, or where Claude isn't sure |
+| Reading shared code, for mistakes | Before and after pictures, counts and speed in other cities | Changes that are meant to be seen, and code that runs in the site's build |
 
 **One small trial.** On Torbay (#679), the pictures and the tour worked without a graphics card. `gpt-6.2-sol` found a church part that we had lifted into the air 4 times out of 4, with no false alarm in 6 tries, at about $0.01 per pull request. `gemini-4-neon` found it 0 times out of 4. We improved the instructions after seeing the fault, so this isn't proof.
 
@@ -93,10 +95,32 @@ These rules are stricter than the sorting in section 2, so they are the better g
 
 A pull request can bring code from someone we don't know. So the work has two parts:
 
-1. **One job runs the pull request** on a throwaway GitHub machine. It gets no secrets, no shared cache and none of our computers.
-2. **A second job runs only `main`'s code.** It checks that the pictures belong to the newest commit, and never runs anything from the first job. GitHub explains [why this split matters](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
+1. **One job runs the pull request** on a throwaway GitHub machine, with no secrets and no shared cache.
+2. **A second job runs only `main`'s code.** It checks that the results belong to the newest commit, and treats them as data. GitHub explains [why this split matters](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
 
-A pull request with code could fake its own pictures. So pictures count only when nothing but place data changed.
+**When a pull request changes only a place,** draw its map files with `main`'s viewer. Its own code then can't fake the pictures. When it changes the viewer, it could, so those pictures are evidence and not proof.
+
+### Letting a place's own code in without a reader
+
+`docs/reviewing.md` says to read every line before running or merging it. For a place's own code, the reason is safety. Three things could replace the reader. **None is built:**
+
+1. **Before a merge, it runs only on throwaway machines,** never on a maintainer's computer.
+2. **A script checks a fixed list** of what the file may import and call: no network except through our own approved helpers, no files outside its place, no other programs, and no code made while it runs. This looks workable: we searched the city files on `main`, and none starts a program, writes a file or calls the network directly.
+3. **Claude reads it with the same narrow rules.** It already reads every pull request as text. That helps, but a model can be fooled, so it isn't a wall.
+
+**The real blocker is what happens after the merge.** Whatever is on `main` can run in the site's build, and that build can read the site's secrets. So either the list must be strict enough to trust, or the build must stop showing its secrets to code from places. We recommend both.
+
+- **City files don't seem to run in that build today.** We followed the imports and found no path to them. That isn't a test, and one new import would change it.
+- **They do run on maintainers' computers.** `npm test` loads every city file, and so does building any place. That is the nearer risk, and only the fixed list covers it.
+- **Drawing scripts are harder.** 31 of the 48 pull requests in this lane have files in `site/scripts/art/`. Many of those scripts write files, so they wouldn't pass the list. People run them by hand, and would have to do so on a throwaway machine.
+
+### What replaces the reader for shared code
+
+Here the main question is "does this break another city?" A machine can answer much of it: build several other cities before and after, then compare pictures, draws, triangles and speed. No check does this today.
+
+- **If something was meant to change,** a person sees the pictures side by side and decides whether it is better.
+- **It proves only the cities and views that we test,** so change some of them every week.
+- **It says nothing about secrets.** Shared code does run in the site's build, so it needs a reader until that build has no secrets.
 
 ### Where it runs: GitHub only
 
@@ -107,22 +131,22 @@ Andy's Merge Marshal, on his Mac mini, tests several changes together and merges
 
 ### How far this is from 95%
 
-**With today's mix of pull requests, 95% isn't reachable.** Calculated from the 398 merges, by file names alone:
+**We can't show a way to 95% with today's mix of pull requests.** Calculated from the 398 merges, by file names alone. Failed checks and an unsure Claude will lower every row.
 
-| If this were true | Share that could skip a person |
-| --- | --- |
-| Today's rule | 7% |
-| Plus data-only lanes for authors with three merges | about 10% |
-| Every lane, for every author, with nobody reading a place's own code | 28% |
-| All code for one place became plain data, for new and existing places | 45% |
-| Shared builder code also always came in a pull request of its own | 65%, not counting the extra pull requests |
-| The rest: engine, site and documents | 35%, which a person should read |
+| Step | Total that could skip a person | What it needs |
+| --- | --- | --- |
+| Today's rule | 28 (7.0%) | Nothing |
+| Plus data-only lanes, for authors with three merges | 40 (10.1%) | Picture and tour report |
+| Plus new places whose only code is a city file, for every author | 57 (14.3%) | The fixed list, and an answer about secrets |
+| Plus new places with drawing scripts, for every author | **88 (22.1%)** | A safe way to run those scripts |
+| Plus data-only lanes and 3D models, for every author | 111 (27.9%) | Trust in new authors, and a machine that settles rights. We propose neither |
+| **What remains: shared code, several places at once, and the rest** | **287 (72.1%)** | Before and after proof in other cities. **We don't know how many it would clear** |
 
-To get closer, change what people send:
+If a place's own code also needs an author with three earlier merges, 22% becomes 73 (18.3%).
 
-1. **Turn a place's own code into settings.** Then nobody has to read it.
-2. **Keep "shared code first, then the city".** Then the city can be data only.
-3. **Aim at the right number.** We suggest 95% of *data-only* places, and a useful answer within the hour for everyone else. The hour is an assumption to test.
+**Changing what people send helps too.** If all code for one place became plain settings, 45% could skip a person. If shared builder code also always came in a pull request of its own, as "shared code first, then the city" asks, that becomes 65%, not counting the extra pull requests. The other 35% is the engine, the site and documents.
+
+**So aim at this first:** 95% of *data-only* places, and a useful answer within the hour for everyone else. The hour is an assumption to test. Raise the goal when the before and after proof has a record.
 
 ## 4. Graphics speed
 
@@ -147,13 +171,44 @@ We measured the same version seven times. The table shows the gap between the lo
 
 Draws and triangles were identical every time from the air, and nearly so while walking.
 
-**Thresholds to start with:** look closer when the typical frame changes by 10%, or the slow frame or opening time by 20%. **Some results jumped further than that with no change at all,** such as London in phone mode and Fareham on foot. So compare two versions on one machine, taking turns, seven times. All seven must agree, and a second round must confirm it. Timing stays advice until it has been tested over several days.
+**Thresholds to start with:** look closer when the typical frame changes by 10%, or the slow frame or opening time by 20%. **Some results jumped further than that with no change at all,** such as London in phone mode and Fareham on foot. So compare two versions on one machine, taking turns, seven times. All seven must agree, and a second round must confirm it. Because of this noise, timing stays advice until it has been tested over several days.
 
 ### Three tiers
 
-1. **Every pull request: counts only.** Free GitHub machines count draws and triangles without painting. On Fareham this took 8 seconds on butter and matched both graphics chips.
-2. **Code that a person has read: timed frames** on fixed machines, plus `main` every night.
+1. **Every pull request: counts.** Free GitHub machines count draws and triangles without painting. On Fareham this took 8 seconds on butter and matched both graphics chips.
+2. **Every pull request that changes code or a place: a short timing** on butter, with nobody reading first. Every night, the full comparison of `main` with the day before, on butter and an M4, with hidden routes.
 3. **Now and then: real phones,** for heat, battery and smoothness.
+
+A new place has no "before", so its first timing is only a record.
+
+### Timing code that nobody has read
+
+**This is a design. It isn't built or tested.** It has three steps:
+
+1. **Build on a free GitHub machine.** A job without secrets builds the viewer, prepares only the few test places, and uploads the finished files. Only this step runs the pull request's code outside a browser.
+2. **Time on butter.** It serves those files as they are and opens them in Chrome, so the code runs only in the browser's sandbox, as on any website. This job has no secrets, and never runs `npm install`, a build or a script from the pull request.
+3. **Report from `main`.** A trusted job reads the numbers as data and posts them.
+
+`frames.mjs` already serves finished files. Handing them over and connecting butter are missing.
+
+| What could go wrong | What we do about it |
+| --- | --- |
+| **The sandbox is off.** The browser tool that we use, Playwright, switches it off unless told otherwise, and `frames.mjs` doesn't tell it | Switch it on, and show that it works on butter, **before any stranger's code runs there** |
+| Code breaks out of the sandbox | A fixed, updated Chrome. A user of its own with an empty home. Rules on Tailscale (Andy's private network) and a firewall, so that it reaches nothing else, at home or outside. A machine that does nothing else, so butter and not the Mac mini, which runs a live merge queue |
+| **A stranger asks for butter directly.** On a public repository, a pull request can change its workflow to use our machine. GitHub [advises against this](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access) | Don't connect butter as an ordinary runner. A small script from `main` on butter asks GitHub for finished files. A real runner can wait for a GitHub organization, which can limit it to one workflow |
+| The files are harmful | Limits on size and kind, no links to other files, and a check that they come from the right workflow and commit |
+| The page draws less to look faster | Exact counts, pictures that differ in at most 0.05% of pixels, and hidden routes |
+| The page fakes its own numbers. `frames.mjs` counts inside the page that it tests | Take the pictures and the time from outside the page, not built yet. Until then, a good number **never approves a merge by itself** |
+
+**Only one timing runs at a time on each machine.** From measured runs, we calculate about 5 minutes for a short timing (one place, one set of routes, one screen size) and 35 for a full comparison. For one run per pull request:
+
+| | 60 pull requests a day | 250 a day |
+| --- | --- | --- |
+| Short timing | 5 hours: fits on one butter | 21 hours: too tight for one |
+| Full comparison | 35 hours: needs two machines | 146 hours: needs seven |
+
+- **For each pull request:** the short timing, for the newest version only. If it looks slower, the full comparison follows.
+- **Add a second modest machine** when the wait passes an hour (our assumption). Rented T4 minutes are the other choice, but nobody has tested them.
 
 ### Letting agents improve the speed
 
@@ -162,8 +217,8 @@ An AI agent can change one thing, measure, keep it if it helps, and repeat. It f
 - **Choose one number and one route before starting.** With many to pick from, one looks better by luck.
 - **Looks must not change.** Pictures of the same views may differ in at most 0.05% of pixels, as in `BUILDING.md`.
 - **Keep some routes hidden from the agent,** and test them every night.
-- **Reject** missing files, lower resolution, less detail, or a browser that fell back to drawing without the graphics chip.
-- **A person reads the code** before it runs on our machines, and before it is merged.
+- **A machine rejects** missing files, lower resolution, less detail, or a browser that fell back to drawing without the graphics chip.
+- **It runs like any pull request,** fenced in and with nobody reading first. Merging follows section 3.
 
 ### Which machine
 
@@ -171,21 +226,21 @@ A modest graphics chip is a good thing, as Andy noted, because OpenCities should
 
 | Option | Cost | Verified | Not verified |
 | --- | --- | --- | --- |
-| **butter** (M2, 8 GB, Linux) | Owned. About $0.003 of power for a 35-minute comparison (calculated, assuming 25 W and $0.20 per kWh) | 64 visits without a crash | Results over several days. Its graphics driver is a development version, so it doesn't stand for most Linux computers |
-| **Mac mini** (M4, 16 GB) | Owned | Lowest noise, on Fareham | Paris and London. Running with nobody logged in. It also does other work, so strangers' code must never run there |
+| **butter** (M2, 8 GB, Linux) | Owned. About $0.003 of power for a 35-minute comparison (calculated, assuming 25 W and $0.20 per kWh) | 64 visits without a crash | Results over several days. Chrome's sandbox there. Its graphics driver is a development version, so it doesn't stand for most Linux computers |
+| **Mac mini** (M4, 16 GB) | Owned | Lowest noise, on Fareham | Paris and London. Running with nobody logged in. It also runs a live merge queue, so no code from forks, unless a fenced-off user is set up for it |
 | **Andy's laptop** (M4 Pro, 24 GB) | Owned | It uses the real graphics chip | Repeat runs. People also use it, so it is a poor fixed machine |
 | **GitHub with a T4 graphics card** | [$0.052 a minute](https://docs.github.com/en/billing/reference/actions-runner-pricing), also for public projects | Price only | Speed and noise. It needs a Team or Enterprise plan |
 | **RunsOn**, T4 on spare Amazon machines | [About $0.0047 a minute](https://runs-on.com/pricing/), plus Amazon's other costs | Price only | Everything else |
 | **Macs from GitHub, [Blacksmith](https://www.blacksmith.sh/pricing), WarpBuild, Namespace** | $0.102, $0.08, $0.08, and from $0.04 a minute | Price only | Whether the browser gets the graphics chip |
 | **Real phones** (AWS Device Farm) | $0.17 a minute, or $250 a month for a slot | Price only | Whether our test runs there |
 
-**About the "Astra 6.3 3D stack":** we found no published guide with that name. The closest are OpenAI's [photorealistic browser game](https://developers.openai.com/blog/building-afterlight-with-astra), Jose Mijares's [builder notes](https://joseamijares.com/blog/gpt-6-3-astra-3d-scenes-builder-notes), and a [collection of prompts](https://github.com/smallchao/awesome-gpt-6.3-3d). Their useful advice: signal when the scene is ready, and let the agent look at pictures of its work.
+**About the "Astra 6.3 3D stack":** we found no published guide with that name. The closest are OpenAI's [photorealistic browser game](https://developers.openai.com/blog/building-afterlight-with-astra), Jose Mijares's [builder notes](https://joseamijares.com/blog/gpt-6-3-astra-3d-scenes-builder-notes), and a [collection of prompts](https://github.com/smallchao/awesome-gpt-6.3-3d). Their useful advice: let the agent look at pictures of its work.
 
 ## 5. Judging realism and delight
 
 We compared 24 spots in Paris, Honolulu and Fareham with open photos, using two models.
 
-**What works: comparing.** Shown a photo, the true view and a deliberately wrong one, the models chose the true view in 375 of 432 tries (87%). Those were large mistakes, such as another city, not small ones.
+**What works: comparing.** Shown a photo, the true view and a deliberately wrong one, the models chose the true view in 375 of 432 tries (87%). Those were large mistakes, such as another city.
 
 **What doesn't work yet: a score for each place.**
 
@@ -258,9 +313,10 @@ The page goes on GitHub Pages of the main repository. Only an admin can switch t
 
 | Work | Where | Why |
 | --- | --- | --- |
-| Checks, pictures, tour, frame counts, pulse | GitHub's standard machines | Free for public projects, and thrown away after each job |
+| Checks, pictures, tour, frame counts, pulse, and building files for the timing | GitHub's standard machines | Free for public projects, and thrown away after each job |
 | Reading pictures and text with a model | GitHub, in a job that runs only `main`'s code | The keys stay away from pull requests |
-| Timed frames, modest and high tier | butter and an M4 | Fixed machines. Only code that a person has read |
+| Short timing of every pull request | butter | A modest, fixed machine that does nothing else. It only opens finished files in a browser |
+| Full comparison every night | butter and an M4 | Both tiers. The M4 gets no code from forks |
 | Full local reviews | Maintainers' own computers | As today, with the caps below |
 
 **Limit what runs at once.** On December 28, one full `npm run prepare-data` nearly filled a laptop, and a local review of 26 places started 54 checks at the same time. So: at most four checks at once, only the places that a job needs, and one heavy job (a browser or a build) per machine. The draft frame-count workflow still prepares every place, so change that first.
@@ -273,11 +329,12 @@ The page goes on GitHub Pages of the main repository. Only an admin can switch t
 | Picture check, one model once, $0.01 each | under $20 | $18 | $75 |
 | The same with 8 spots, two models, about $0.20 each | only for tests | $360 | $1,500 |
 | Timed frames on our own machines | power only | power only | power only |
-| *If rented instead:* GitHub T4, 10 minutes each | not used | $936 | $3,900 |
+| *If rented instead:* GitHub T4, 5 minutes each | not used | $468 | $1,950 |
+| The same, 10 minutes each | not used | $936 | $3,900 |
 | *If rented instead:* RunsOn, 10 minutes each | not used | about $85 | about $353 |
 
 - **Not included:** Claude's existing review, whose cost we didn't measure, and agents that improve the speed.
-- **Our own machines have a limit.** A full comparison takes about 35 minutes on butter, so at most about 41 a day (calculated).
+- **Our own machines have a limit.** One butter can do at most about 41 full comparisons a day, or 288 short timings, with no pause (calculated).
 - **Weekly realism scores** for 280 places at 20 spots would cost about $300 with both models, or $72 with one. Calibrate the score first.
 
 **The $500 to prove the flow,** on Andy's keys. The split is a proposal:
@@ -308,10 +365,15 @@ Each stream stops at its budget.
 | | Switch on the pulse page | It appears three days in a row, and one person sends the message | Switch off Pages |
 | **Next** | Picture and tour report, advice only | It misses nothing that a person finds on 20 real places, and passes the blind test of 30 good and 30 broken ones | Disable the workflow |
 | | Frame counts on every pull request, advice only | It finishes on GitHub, and `main` gives the same counts each time | Disable the workflow |
-| | Timed frames on butter and an M4, every night | A week of `main` against itself raises no false alarm | Stop the job |
+| | Fence in butter, and switch on Chrome's sandbox | A test page can't reach the network, other files or another user | Disconnect butter |
+| | Short timing of every pull request, advice only | A week of finished files arrives by itself, none from the wrong commit, and the wait stays under an hour | Stop the script on butter |
+| | The fixed list for city files, advice only | It passes the good files on `main`, and stops ten planted bad ones | Disable the check |
+| | Timed frames of `main` on butter and an M4, every night | A week of `main` against itself raises no false alarm | Stop the job |
 | | Compare 100 pairs with three people | We know how often the models agree with people | Nothing to undo |
 | **Later** | Data-only new places from trusted authors merge by themselves, 2 a day at first | 10 audited merges, none taken back | Turn the lane off, revert the merge |
-| | Then existing places, and one-click merges for own code after a person has read it | The same | The same |
+| | Then existing places | The same | The same |
+| | Then new places with a city file, without a reader | The fixed list is required, the build hides its secrets from code of places, and the same audits | The same |
+| | Before and after proof for shared code, advice only | It finds every planted change in other cities, and stays quiet when nothing changed | Disable the workflow |
 | | Agents improve the speed | One gain confirmed on both machines and the hidden routes, with the same looks | Revert that change |
 | | Move to the company's accounts | Every job runs without Andy's keys | Keep Andy's keys until it does |
 
@@ -325,21 +387,27 @@ Each stream stops at its budget.
 4. **Should Claude stop answering "unsure" about speed, pictures and business names?** For speed and pictures, yes, once the picture report exists. For names, only where a script checks them.
 5. **Should new places keep their lessons out of shared documents?** Yes. It adds 10 of the 398 to the new-place lane.
 6. **When will the company and its accounts exist?** Before the $500 runs out.
+7. **Should the site's build stop showing its secrets to code from places?** Yes. Build the site in a step without secrets, and use the keys in a separate one. This is the real blocker for merging code without a reader.
 
 **William or Andy**
 
-7. **Is "95% of data-only places, and a useful answer within the hour for the rest" the right goal?** Yes. 95% of everything would mean merging code that nobody has read.
-8. **What does "real data" mean for a building?** The definition in section 6.
-9. **Who pays for the picture check after the proof, and what is its monthly cap?** The company, with a cap of $100. That covers the one-model check at 250 a day.
+8. **May a new place's own code merge without a person, under the fixed list?** Yes for city files, once the list is a required check and question 7 is settled. Not yet for drawing scripts. `docs/reviewing.md` has to change with it.
+9. **Is "95% of data-only places, and a useful answer within the hour for the rest" the right first goal?** Yes. We have no evidence yet for 95% of everything.
+10. **What does "real data" mean for a building?** The definition in section 6.
+11. **Who pays for the picture check after the proof, and what is its monthly cap?** The company, with a cap of $100. That covers the one-model check at 250 a day.
 
 **Andy**
 
-10. **Which machine is the modest one that must stay fast?** butter, with an M4 as the high tier.
-11. **Is the split of the $500 right?** Start with it, and look again when half is spent.
+12. **Which machine is the modest one that must stay fast?** butter, with an M4 as the high tier.
+13. **Who connects butter and fences it in on Tailscale?** Andy. Let it fetch finished files, and don't register it as a runner on the public repository.
+14. **Is the split of the $500 right?** Start with it, and look again when half is spent.
 
 ## 10. What isn't done or proven
 
 - **Nothing new has run on GitHub.** All three workflows are drafts.
+- **Timing unread code isn't built.** The handover, the script on butter, its fence, Chrome's sandbox and measuring from outside the page are missing.
+- **Merging code without a reader isn't built.** The fixed list, Claude's narrow rules, a build without secrets, and the comparison of other cities are missing.
+- **We don't know how much shared code that comparison would clear.** So nothing here supports a number above the ones in section 3.
 - **The picture check was tried on one place,** and never blind. We don't know how many faults it misses.
 - **Timing noise was measured on one day.** The Mac mini saw only Fareham, and the M4 Pro has no repeat runs.
 - **We haven't measured a real speed change** with the new test.
@@ -363,5 +431,5 @@ Each stream stops at its budget.
 | [pulse.mjs](../site/scripts/pulse.mjs) | `node site/scripts/pulse.mjs --coverage out.json --out pulse` writes the page and the message, and sends nothing |
 | [place-lane.yml.txt](proposals/place-lane.yml.txt) | Draft workflow for pictures and the tour. It needs a small script that isn't written yet |
 | [claude-review-pictures.md](proposals/claude-review-pictures.md) | Draft instructions for the model that looks at the pictures |
-| [frames.yml.txt](proposals/frames.yml.txt) | Draft workflow for frame counts |
+| [frames.yml.txt](proposals/frames.yml.txt) | Draft workflow for frame counts. Its notes are out of date: they allow only code that a person has read |
 | [pulse.yml.txt](proposals/pulse.yml.txt) | Draft workflow for the daily pulse |
