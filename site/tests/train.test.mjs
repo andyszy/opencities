@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { everChanged, MOST, PARTS, STEP, confirm, fetchCars, historyOf, joinCars, joinsAs, keyOf, makeTrain, nameOf, nextTrain, readAs, readTrain, readWord, sinceRead } from "../scripts/train.mjs";
-import { clearWords, joinMain, pullUrl } from "../scripts/auto-merge.mjs";
+import { clearWords, joinMain, pullUrl, twinsAmong } from "../scripts/auto-merge.mjs";
 import { anyCleared, byMain, choose, land, mainSays, ours, readBacks, stands as standsAt, waits, whileRed } from "../scripts/run-train.mjs";
 import { bodyOf, standing, undo } from "../scripts/take-back.mjs";
 import { checkOf, decide } from "../scripts/release.mjs";
@@ -394,7 +394,7 @@ test("landing takes who cleared one from GitHub's own answer, and hands that mar
 const QUIET = { author: { login: "ann" }, comments: { totalCount: 0, nodes: [] }, reviews: { totalCount: 0, nodes: [] } };
 test("a mark that was taken back or replaced while the others were asked lands nothing", async () => {
   const when = "2026-12-29T00:00:00Z", was = { login: "bo", at: Date.parse(when), read: "0123456789ab" }, good = { context: "train", state: "SUCCESS", createdAt: when, targetUrl: pullUrl(1), description: clearWords(1, "bo", was.read), creator: { login: "bo" } };
-  const says = (mark, marks = new Map([[1, was]]), oid = "b") => stands([{ number: 1, sha: "b", from: "ann/fix" }], { marks, halt: () => null, runsOf: async () => [{ head_branch: "main", event: "push", run_number: 1, conclusion: "success" }],
+  const says = (mark, marks = new Map([[1, was]]), oid = "b") => stands([{ number: 1, sha: "b", from: "ann/fix" }], { marks, twins: () => null, halt: () => null, runsOf: async () => [{ head_branch: "main", event: "push", run_number: 1, conclusion: "success" }],
     read: async () => ({ ...QUIET, body: "", state: "OPEN", isDraft: false, baseRefName: "main", labels: { nodes: [] }, headRefName: "fix", headRefOid: "b", commits: { nodes: [{ commit: { oid, status: mark && { context: mark } } }] } }) });
   assert.equal(await says(good), null); assert.equal(await says(null, new Map()), null);
   for (const mark of [null, { ...good, state: "ERROR" }, { ...good, state: "PENDING" }, { ...good, createdAt: "2026-12-29T00:00:01Z" }, { ...good, creator: { login: "al" } }, { ...good, creator: null }, { ...good, targetUrl: pullUrl(2) }, { ...good, description: "x" }]) assert.match(await says(mark), /#1 was taken off the train/);
@@ -407,10 +407,10 @@ test("a mark that was taken back while a later one was asked lands nothing", asy
   const when = "2026-12-29T00:00:00Z", was = { login: "bo", at: Date.parse(when), read: "0123456789ab" }, asked = [];
   let mark = { context: "train", state: "SUCCESS", createdAt: when, targetUrl: pullUrl(1), description: clearWords(1, "bo", was.read), creator: { login: "bo" } }, turn = "";
   const page = (n) => ({ ...QUIET, body: "", state: "OPEN", isDraft: false, baseRefName: "main", labels: { nodes: [] }, headRefName: "x", headRefOid: "b", commits: { nodes: [{ commit: { oid: "b", status: n === 1 ? { context: mark } : null } }] } });
-  const go = (more) => { asked.length = 0; return stands([{ number: 1, sha: "b", from: "ann/one" }, { number: 2, sha: "b", from: "ann/two" }], { marks: new Map([[1, was]]),
+  const go = (more) => { asked.length = 0; return stands([{ number: 1, sha: "b", from: "ann/one" }, { number: 2, sha: "b", from: "ann/two" }], { marks: new Map([[1, was]]), twins: (cars) => { asked.push(`twins ${cars.map((c) => c.number)}`); return null; },
     halt: () => { asked.push("halt"); if (turn === "halt") mark = { ...mark, state: "ERROR" }; return null; }, runsOf: async () => { asked.push("runs"); return [{ head_branch: "main", event: "push", run_number: 1, conclusion: "success" }]; },
     read: async (n) => { asked.push(n); if (n === 2 && turn === "two") mark = { ...mark, state: "ERROR" }; return page(n); }, together: async (numbers) => { asked.push(numbers.join()); return numbers.map(page); }, ...more }); };
-  assert.equal(await go(), null); assert.deepEqual(asked, [1, 2, "halt", "1,2", "runs"]);
+  assert.equal(await go(), null); assert.deepEqual(asked, [1, 2, "halt", "twins 1", "1,2", "runs"]);
   const good = mark;
   for (turn of ["two", "halt"]) { mark = good; assert.match(await go(), /#1 was taken off the train/); }
   // All of them are in one question, and no answer about any of them stops the train.
@@ -423,7 +423,7 @@ test("somebody who speaks up while the others are asked stops a cleared one, and
   const when = "2026-12-29T00:00:00Z", late = "2026-12-29T00:00:01Z", was = { login: "bo", at: Date.parse(when), read: "0123456789ab" }, list = (...nodes) => ({ totalCount: nodes.length, nodes });
   const mark = { context: "train", state: "SUCCESS", createdAt: when, targetUrl: pullUrl(1), description: clearWords(1, "bo", was.read), creator: { login: "bo" } };
   const page = (more) => ({ ...QUIET, body: "", state: "OPEN", isDraft: false, baseRefName: "main", labels: { nodes: [] }, headRefName: "fix", headRefOid: "b", commits: { nodes: [{ commit: { oid: "b", status: { context: mark } } }] }, ...more });
-  const go = (first, last, marks = new Map([[1, was]])) => stands([{ number: 1, sha: "b", from: "ann/fix" }], { marks, halt: () => null, runsOf: async () => [{ head_branch: "main", event: "push", run_number: 1, conclusion: "success" }], read: async () => page(first), together: async () => [page(last)] });
+  const go = (first, last, marks = new Map([[1, was]])) => stands([{ number: 1, sha: "b", from: "ann/fix" }], { marks, twins: () => null, halt: () => null, runsOf: async () => [{ head_branch: "main", event: "push", run_number: 1, conclusion: "success" }], read: async () => page(first), together: async () => [page(last)] });
   const word = { author: { login: "al" }, authorAssociation: "MEMBER", createdAt: late, lastEditedAt: null }, review = { author: { login: "al" }, authorAssociation: "MEMBER", state: "COMMENTED", submittedAt: late, lastEditedAt: null };
   const early = "2026-12-28T00:00:00Z", fine = { comments: list({ ...word, createdAt: early }), reviews: list({ ...review, submittedAt: early }) };
   assert.equal(await go(fine, fine), null);
@@ -436,6 +436,22 @@ test("somebody who speaks up while the others are asked stops a cleared one, and
   // Both questions really ask for what was said.
   const asked = []; await readBacks([1], async (q) => { asked.push(q); return { p1: page() }; });
   assert.match(asked[0], /comments\(last: 100\) \{ totalCount .* reviews\(last: 100\) \{ totalCount /);
+});
+test("another pull request that comes to share the commit of a cleared one stops it", async () => {
+  const when = "2026-12-29T00:00:00Z", was = { login: "bo", at: Date.parse(when), read: "0123456789ab" }, mark = { context: "train", state: "SUCCESS", createdAt: when, targetUrl: pullUrl(1), description: clearWords(1, "bo", was.read), creator: { login: "bo" } };
+  const page = (n) => ({ ...QUIET, body: "", state: "OPEN", isDraft: false, baseRefName: "main", labels: { nodes: [] }, headRefName: "fix", headRefOid: `${n}`, commits: { nodes: [{ commit: { oid: `${n}`, status: n === 1 ? { context: mark } : null } }] } });
+  const open = (...list) => ({ totalCount: list.length, nodes: list.map(([number, headRefOid]) => ({ number, headRefOid })) }), alone = open([1, "1"], [2, "2"], [9, "9"]);
+  let lists; const go = (all, marks = new Map([[1, was]])) => { lists = [...all]; return stands([{ number: 1, sha: "1", from: "ann/one" }, { number: 2, sha: "2", from: "ann/two" }], { marks, twins: (cars) => twinsAmong(cars, null, async () => { const l = lists.shift(); if (!l) throw new Error("no"); return l; }),
+    halt: () => null, runsOf: async () => [{ head_branch: "main", event: "push", run_number: 1, conclusion: "success" }], read: async (n) => page(n), together: async (numbers) => numbers.map(page) }); };
+  assert.equal(await go([alone]), null);
+  assert.match(await go([open([1, "1"], [2, "2"], [9, "1"])]), /#1 can't land: #9 has the same commit, so the mark can't count/);
+  assert.match(await go([open([1, "x"], [2, "2"])]), /#1 can't land: it has just changed/);
+  // An incomplete list is read once more, and no list at all is a no.
+  const part = { ...alone, totalCount: 9 };
+  assert.equal(await go([part, alone]), null); assert.match(await go([part, part, alone]), /didn't list every open/); assert.equal(lists.length, 1);
+  assert.match(await go([]), /couldn't list the open pull requests/);
+  // Small ones that nobody cleared don't need it.
+  assert.equal(await go([], new Map()), null); assert.equal(await go([open([1, "1"], [2, "2"], [9, "2"])]), null);
 });
 test("small ones that came first never keep a cleared one from leaving", () => repo(async ({ here, base, pull }) => {
   const small = Array.from({ length: MOST }, (_, i) => pull(i + 1, { [`f${i}`]: "x\n" })), read = { ...pull(99, { f0: "y\n", z: "1\n" }), cleared: true }, more = { base, history: [], at };

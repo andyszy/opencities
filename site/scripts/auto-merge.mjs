@@ -73,6 +73,13 @@ export async function twinsFor(number, sha, asks = ask, heads = openHeads) {
   const why = twinsOf(await heads(asks), number, sha);
   return why === UNLISTED ? twinsOf(await heads(asks), number, sha) : why;
 }
+/** The same for several, each with a number and a sha, from one list. The first that can't count, or null. */
+export async function twinsAmong(cars, asks = ask, heads = openHeads) {
+  const look = async () => { const open = await heads(asks), found = cars.map((c) => ({ ...c, why: twinsOf(open, c.number, c.sha) })).filter((c) => c.why); return found.find((c) => c.why === UNLISTED) ?? found[0]; };
+  let no = cars.length ? await look() : null;
+  if (no?.why === UNLISTED) no = await look();
+  return no ? `#${no.number} can't land: ${no.why}, so the mark can't count` : null;
+}
 /** Who spoke up or changed their words after it was cleared, or asked for changes that still stand. Whoever cleared it can overrule only their own. */
 export function objection({ author, comments, reviews }, cleared) {
   const after = (t) => !(Date.parse(t) < cleared.at), later = (at, edited) => after(at) || (edited != null && after(edited)), name = (x) => x.author?.login ?? "somebody", last = new Map();

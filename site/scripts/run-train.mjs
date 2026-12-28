@@ -5,7 +5,7 @@
 // Everything here runs the code on main. The files of a pull request are only read, and never run.
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { MARK, SAID, TRAIN, OWNER, ask, askAll, broken, forTrain, label, mergers, minutesLeft, objection, push, readOne, readPull, sameMark, smallOnes, still, thankFor } from "./auto-merge.mjs";
+import { MARK, SAID, TRAIN, OWNER, ask, askAll, broken, forTrain, label, mergers, minutesLeft, objection, push, readOne, readPull, sameMark, smallOnes, still, thankFor, twinsAmong } from "./auto-merge.mjs";
 import { must, REPO, run } from "./pull-request.mjs";
 import { thank } from "./thank.mjs";
 import { blame, fullFor, mends, noteOf, standing } from "./take-back.mjs";
@@ -76,8 +76,8 @@ function gone(c, pr, was) {
 const takes = (c, pr) => Boolean(noteOf(pr.body ?? "") || isBack(c) || pr.headRefName?.startsWith("take-back/"));
 /** Whether a take-back is still word for word what `whileRed` let through. */
 const asGranted = (pr, grant) => pr.lastEditedAt === null && pr.headRefName === grant.branch && pr.body === grant.body;
-/** Asked last, right before the push, because each can change while the others are asked: the failed check that a take-back mends is still that very attempt, finished and failed, too many were not taken back meanwhile, and the newest clear answer of the checks on main still fails for a take-back and passes for anything else. From that same last list of the checks on main, the failed check that a take-back mends must still be the first failure after the newest pass, at that attempt, so a rerun started meanwhile, or a newer version that passed, stops it even when a later one fails too. Every car is read, so a branch with another name can't slip past, and one that was closed, made a draft or got the label "hold" meanwhile lands nothing. Neither does one that was taken off the train, or whose mark isn't the very one in `marks` any more. They are all read once more, in one question, after everything else but main's checks. While main fails, only `grant`, what `whileRed` let through on the main `base` in this same try, may go. Null when all of it stands, or why not. The other options are only for the tests. */
-export async function stands(cars, { grant = null, base = null, marks = new Map(), read = readBack, together = readBacks, runOf = async (id) => JSON.parse(await must("gh", ["api", `repos/${REPO}/actions/runs/${id}`])), halt = () => broken(), cap = (pr, c) => fullFor(pr.author?.login, c.number), runsOf = mainRuns, first = () => standing(process.cwd()), on = taking() } = {}) {
+/** Asked last, right before the push, because each can change while the others are asked: the failed check that a take-back mends is still that very attempt, finished and failed, too many were not taken back meanwhile, and the newest clear answer of the checks on main still fails for a take-back and passes for anything else. From that same last list of the checks on main, the failed check that a take-back mends must still be the first failure after the newest pass, at that attempt, so a rerun started meanwhile, or a newer version that passed, stops it even when a later one fails too. Every car is read, so a branch with another name can't slip past, and one that was closed, made a draft or got the label "hold" meanwhile lands nothing. Neither does one that was taken off the train, or whose mark isn't the very one in `marks` any more. No other open pull request may have come to share the commit of one that a person cleared. They are all read once more, in one question, after everything else but main's checks. While main fails, only `grant`, what `whileRed` let through on the main `base` in this same try, may go. Null when all of it stands, or why not. The other options are only for the tests. */
+export async function stands(cars, { grant = null, base = null, marks = new Map(), read = readBack, together = readBacks, twins = twinsAmong, runOf = async (id) => JSON.parse(await must("gh", ["api", `repos/${REPO}/actions/runs/${id}`])), halt = () => broken(), cap = (pr, c) => fullFor(pr.author?.login, c.number), runsOf = mainRuns, first = () => standing(process.cwd()), on = taking() } = {}) {
   // Only what `whileRed` let through in this same try may land while main fails. Nothing in a pull request's own text counts for that, as somebody can change it.
   if (grant && (cars.length !== 1 || cars[0].number !== grant.number || cars[0].sha !== grant.sha || !base || grant.base !== base)) return `#${grant.number} changed after it was checked`;
   const back = [];
@@ -100,6 +100,8 @@ export async function stands(cars, { grant = null, base = null, marks = new Map(
   if (stop) return stop.replace(/\.$/, "");
   // Main and its pushes are read before the list of checks, which comes last, so nothing can change between that list and the answer.
   const judge = grant ? await Promise.resolve().then(first).catch(() => null) : null;
+  const shared = await Promise.resolve().then(() => twins(cars.filter((c) => marks.has(c.number)))).catch(() => "GitHub couldn't list the open pull requests");
+  if (shared) return shared;
   const pages = await Promise.resolve().then(() => together(cars.map((c) => c.number))).catch(() => []), late = cars.map((c, i) => gone(c, pages[i], marks.get(c.number)) ?? ((grant ? !asGranted(pages[i], grant) : takes(c, pages[i]) && !back.includes(`#${c.number}`)) ? `#${c.number} changed after it was checked` : null)).find(Boolean);
   if (late) return late;
   const runs = await runsOf().catch(() => null), now = Array.isArray(runs) ? mainSays(runs) : undefined;
