@@ -1,0 +1,52 @@
+name: Try the train
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check: # The only job that runs anything from a pull request, so it must NEVER get a secret, save a cache or give an output
+    name: '${{ matrix.part }} of #1000@9e23418ca86f #1001@9e23418ca86f #1002@9e23418ca86f #1003@9e23418ca86f #1004@9e23418ca86f #1005@9e23418ca86f #1006@9e23418ca86f #1007@9e23418ca86f #1008@9e23418ca86f #1009@9e23418ca86f'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      matrix: # The same as in check.yml
+        include:
+          - part: places
+            minutes: 25
+            run: npm run check && npm run neighbors
+          - part: tests
+            minutes: 15
+            run: npm test
+          - part: build
+            minutes: 30
+            run: npm run build && npm run typecheck -w site
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: site/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the same train again
+        run: |
+          git clone -q --filter=blob:none --no-checkout "https://github.com/william-wei-zhu/opencities.git" "$RUNNER_TEMP/train"
+          node site/scripts/run-train.mjs confirm "$RUNNER_TEMP/train"
+          git -C "$RUNNER_TEMP/train" -c core.hooksPath=/dev/null checkout -q --detach "$TIP"
+        env:
+          TRAIN: '{"base":"4747e1ec30ae317e20cc6f5ad4beb9cedb14b715","tip":"bc1fb9aa83d3703181019e378f6d2682383f46d5","at":1798445516,"cars":[{"number":507,"sha":"9e23418ca86ff92ed26e2b600590f699b499b81a","title":"Draw Geisenfeld''s Klosterbräu with its stork''s nest in detail","from":"Soachkatzl/geisenfeld-klosterbraeu"},{"number":372,"sha":"b0f9999f27808b3191656cb6c23de8e5f6daaf9d","title":"Shape the stands at Pacaembu, Canindé and Ibirapuera in São Paulo","from":"Iucarassi/sp-arquibancadas"}]}'
+          TIP: bc1fb9aa83d3703181019e378f6d2682383f46d5
+      # From here on, only the container touches that folder. It can't reach the runner, whose tokens could change a cache that main uses.
+      - name: Install
+        run: |
+          echo "::stop-commands::$(openssl rand -hex 16)"
+          docker run --name train -d --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/tmp -e CI=true -e ONLY=changed -e "BASE=$BASE" -v "$RUNNER_TEMP/train:/train" -w /train node:22 sleep infinity
+          docker exec train npm ci
+        env:
+          BASE: 4747e1ec30ae317e20cc6f5ad4beb9cedb14b715
+      - name: Check the train # train.mjs looks for this name. Whatever fails before it says nothing about the pull requests
+        run: |
+          echo "::stop-commands::$(openssl rand -hex 16)"
+          docker exec train sh -c "$RUN"
+        env:
+          RUN: ${{ matrix.run }}
