@@ -25,11 +25,11 @@ test("only a clear pass counts", () => {
   assert.equal(resultOf({ verdict: "stop" }, []).state, "failure");
 });
 test("its comment can't call people, link or hide anything", () => assert.equal(plain("@bob <b> [x](https://evil.example) <!-- y"), "@\u200bbob &lt;b&gt; \\[x\\](evil.example)  y"));
-test("a round reads new versions once, and never drafts or old ones", () => {
+test("a round reads new versions once, the longest waiting first, and never drafts", () => {
   const pull = (number, pushed, status, more) => ({ number, isDraft: false, createdAt: "2026-12-20T00:00:00Z", timelineItems: { nodes: [] }, commits: { nodes: [{ commit: { status: status && { contexts: [{ context: "claude-review", createdAt: "2026-12-28T10:00:00Z", ...status }] }, checkSuites: { nodes: [{ createdAt: pushed }] } } }] }, ...more });
   const now = Date.parse("2026-12-28T10:10:00Z"), day = "2026-12-28T09:00:00Z";
   const pulls = [pull(1, day), pull(2, "2026-12-27T10:00:00Z"), pull(3, day, { state: "SUCCESS" }), pull(4, day, { state: "ERROR" }), pull(5, day, null, { isDraft: true }), pull(6, day, { state: "PENDING" }), pull(7, "2026-12-28T08:00:00Z"), pull(8, "2026-12-27T10:00:00Z", null, { timelineItems: { nodes: [{ createdAt: "2026-12-28T09:30:00Z" }] } })];
-  assert.deepEqual(waiting(pulls, now), [7, 1, 8]);
+  assert.deepEqual(waiting(pulls, now), [2, 7, 1, 8]);
   assert.deepEqual(waiting([pulls[5]], now + 30 * 60_000), [6]);
 });
 test("the job never touches the code of a pull request", () => {

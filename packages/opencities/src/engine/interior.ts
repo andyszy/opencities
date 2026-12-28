@@ -7,7 +7,7 @@ import type { buildLight } from "./light.ts";
 import { cameraAt, keepIn, lightsOf, type RoomFile } from "./room.ts";
 
 /** Indoors people go at their own pace, not at the city's. Meters per second. */
-const WALK = 4, RUN = 8, RADIUS = 0.35;
+const WALK = 2, RUN = 4, RADIUS = 0.35;
 
 export async function interiorOf(room: RoomFile, url: string, folder: string, avatar: string, renderer: THREE.WebGLRenderer, lights: ReturnType<typeof buildLight>["uniforms"]) {
   const [{ scene: hall }, person] = await Promise.all([new GLTFLoader().loadAsync(url), loadAvatar(folder, avatar, renderer, lights)]);
@@ -80,7 +80,7 @@ export async function interiorOf(room: RoomFile, url: string, folder: string, av
         const n = Math.max(1, Math.ceil((pace * dt) / 0.2));
         for (let i = 0; i < n; i++) { at.x += (Math.sin(way) * pace * dt) / n; at.z += (Math.cos(way) * pace * dt) / n; keepIn(room, at, RADIUS); }
       }
-      person.play(going ? "run" : "idle", going ? (fast ? 1.8 : 1.1) : 1, going ? (fast ? 0.16 : -0.1) : 0);
+      person.play(going ? "run" : "idle", going ? (fast ? 1.2 : 0.7) : 1, going ? (fast ? 0.16 : -0.1) : 0);
       person.group.position.copy(at);
       person.group.rotation.set(0, turn, 0);
       person.step(dt);

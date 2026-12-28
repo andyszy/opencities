@@ -113,6 +113,9 @@ function Site({ picked: { facts, edit, id, at }, place }: { picked: Extract<Pick
   );
 }
 
+/** Kinds of building that anyone may usually walk into, so the prompt may offer to build their inside. Never homes, hotels, offices or schools. */
+const PUBLIC = /^(museum|gallery|library|church|cathedral|basilica|chapel|mosque|temple|synagogue|shrine|place_of_worship|train_station|townhall|theatre|arts_centre)$/;
+
 /** What Exa finds, the key facts, what is inside and where to go next. What isn't known is left out. */
 function Building({ picked: { facts: f, edit, id, at }, place }: { picked: Extract<Picked, { type: "building" }>; place: Listed }) {
   const text = useText(), { t, language } = text, [about, setAbout] = useState<About | null>(null), [all, setAll] = useState(false), open = useOpen(), found = useFound(place.id, id, Boolean(about && (f.name || about.address)));
@@ -170,7 +173,7 @@ function Building({ picked: { facts: f, edit, id, at }, place }: { picked: Extra
         <Go href={`https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: named ? [named, a.address, place.name].filter(Boolean).join(", ") : at.join(",") })}`}>{t("link.google")}</Go>
         {a.record && <Go href={a.record}>{t("link.record")}</Go>}
       </p>
-      <Copy fold color="bg-[#f3c56b] text-black hover:brightness-110" label={t("improve")} text={contributePrompt(text, { place, building: { id, name: named, at } })} />
+      <Copy fold color="bg-[#f3c56b] text-black hover:brightness-110" label={t("improve")} text={contributePrompt(text, { place, building: { id, name: named, at }, inside: Boolean(named) && PUBLIC.test(f.use ?? "") && !place.insides?.includes(id) })} />
       <p className="-mt-2 text-[15px] text-muted">{t("paste.building")}</p>
       {edit?.notes && <p>{edit.notes}</p>}
       <p className="flex flex-wrap gap-x-5 gap-y-1 text-[15px]">

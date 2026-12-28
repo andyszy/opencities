@@ -17,7 +17,7 @@ import type { Time } from "./light.ts";
 import { apart, blocksOf, holds, pick, seenOf, shell, type Solid, solidsOf } from "./pick.ts";
 import { prepare as prepareFor } from "./prepare.ts";
 import { type Car, drivesLeft } from "./traffic.ts";
-import { STYLES } from "./styles.ts";
+import { lookOf } from "./styles.ts";
 import { streetDemand, streetKeys, streetReady, STREET_MARGIN } from "./explore/street-stream.ts";
 import type { explorer, Passing, StreetLoading } from "./explore/index.ts";
 import type { PaintName, Way } from "./explore/kit.ts";
@@ -184,7 +184,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
   // Whoever closes the map early never waits for these.
   void editsHere.catch(() => {});
   void prefetched?.catch(() => {});
-  const place = await placeAsked, files = place.files ?? folder, tiles = STYLES[place.style]?.tiles;
+  const place = await placeAsked, files = place.files ?? folder, tiles = lookOf(place).tiles;
   const sightsHere = place.kind === "park" ? get<{ sights: Record<string, Sight> }>("sights.json", { sights: {} }).catch(() => ({ sights: {} })) : { sights: {} };
   const available = streamBuildings === false ? undefined : place.squares;
   const plan = available?.stream && !validPlan(available) ? undefined : available, within = `squares/${plan?.made}`;
@@ -286,7 +286,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
   const from = (a: [number, number]): [number, number] => { const [x, y] = flatten(place.center)(a); return [x / 2, y / 2]; }, { near, mid } = place.photoSpots ?? {};
   const taken = { ...(near && { near: from(near) }), ...(mid && { mid: from(mid) }) }, looked = [near, mid, place.view?.at, place.walk?.at].flatMap((a) => (a ? [from(a)] : [])).map(([x, y]): [number, number] => [x, -y]);
   const extras = { base: files, photos: place.photos, spots: taken, ...(place.photoSpots && looked.length && { focus: looked }), country: place.id.split("/")[0], left: drivesLeft(place.id), ...(place.merry && { christmas: place.center }), ...(place.clock && { hours: `${folder}/hours.json` }), blossoms: place.blossoms, first: Boolean(plan), stream: streaming, scenery: streaming ? sceneryPlan(plan?.scenery, Boolean(place.photos)) : undefined };
-  const city = await buildCity(data, STYLES[place.style] ?? STYLES.city, extras, breath).catch((error) => {
+  const city = await buildCity(data, lookOf(place), extras, breath).catch((error) => {
     disposeRenderer(); throw error;
   });
   if (gone()) { city.dispose(); disposeRenderer(); life.signal.throwIfAborted(); }
@@ -800,6 +800,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
     const settle = still || (person && dt === 0) ? 1 : Math.min(1, dt * 2.6);
     city.settle(settle);
     city.pictures.update(renderer, dt, place.center[0], still, wake);
+    city.breathe(city.pictures.uniforms);
     city.update(still ? 0 : dt);
     if (vehicle?.frame) clearVehicle(vehicle.frame);
     city.showTraffic(camera, trafficUrl, headset?.far);

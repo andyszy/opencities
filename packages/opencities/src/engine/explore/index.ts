@@ -267,8 +267,9 @@ export async function explorer({ furniture, signs, tunnels = [], pits, city, ren
     if (!closed()) items = streetFurniture(city.scene, walls, net, things, f, spot, surface, city.closeUp.small, furniture, city.country, street?.shops ?? [], paths);
   }).catch((e) => { if (!closed()) console.warn("Street furniture:", e); });
   let names: ReturnType<typeof streetSigns> | undefined;
-  if (!plated && signs) void Promise.all([import("./street-signs.ts"), signs.read(), paths]).then(([{ streetSigns }, f, paths]) => {
-    if (!closed() && f.corners.length) names = streetSigns(city.scene, walls, net, things, f, spot, surface, city.closeUp.small, signs.fonts, paths);
+  if (signs) void Promise.all([import("./street-signs.ts"), signs.read(), paths]).then(([{ streetSigns }, f, paths]) => {
+    if (!closed() && ((!plated && f.corners.length) || f.stations?.length)) names = streetSigns(city.scene, walls, net, things, plated ? { ...f, corners: [] } : f, spot, surface, city.closeUp.small, signs.fonts, paths,
+      city.terrain && { terrain: city.terrain, paving: streets.materials(), pits: pits ?? [] });
   }).catch((e) => { if (!closed()) console.warn("Street signs:", e); });
   const caster = new THREE.Raycaster();
   const poseCar = (dt: number, floor: number, hovering: boolean, boost: boolean, wheel: number, pedaling = false) => {

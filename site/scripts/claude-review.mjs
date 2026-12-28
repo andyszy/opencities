@@ -8,11 +8,11 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { must, REPO, run } from "./pull-request.mjs";
 
-/** Which Claude reads which kind, and how hard it thinks. This decides the cost. */
+/** Which Claude reads which kind, and how hard it thinks. This decides the cost. Changes to the whole site also get a review by Opus on William's Mac. */
 export const MODELS = {
   small: { model: "claude-haiku-5-5", effort: "medium", rules: "Buildings and small changes to one place" },
   city: { model: "claude-haiku-5-5", effort: "medium", rules: "Cities" },
-  app: { model: "claude-opus-5-6", effort: "medium", rules: "The whole site" },
+  app: { model: "claude-sonnet-5-6", effort: "medium", rules: "The whole site" },
 };
 const CONTEXT = "claude-review", MARK = "<!-- claude-review -->";
 /** About 200,000 tokens. What doesn't fit is named, and then a person has to look. */
@@ -64,14 +64,14 @@ export function resultOf(answer, unread) {
   return { state: "success", says: "Claude found nothing to stop it" };
 }
 
-/** Reviews began here. What was pushed earlier is read only when somebody types its number. */
-const SINCE = "2026-12-27T23:29:00Z", ROUND = 10;
+/** At most this many in one round, and this many at the same time. The rest wait for the next round. */
+const ROUND = 25, TOGETHER = 5;
 /** The pull requests whose newest version still needs a review, the longest waiting first. A review that has said "reading" for half an hour was cut off. */
 export function waiting(pulls, now = Date.now()) {
   const since = (p) => [p.createdAt, p.commits.nodes[0]?.commit.checkSuites.nodes[0]?.createdAt, p.timelineItems.nodes[0]?.createdAt].filter(Boolean).sort().at(-1);
   return pulls.filter((p) => {
     const seen = p.commits.nodes[0]?.commit.status?.contexts.find((c) => c.context === CONTEXT);
-    return !p.isDraft && since(p) >= SINCE && (!seen || (seen.state === "PENDING" && now - Date.parse(seen.createdAt) > 30 * 60_000));
+    return !p.isDraft && (!seen || (seen.state === "PENDING" && now - Date.parse(seen.createdAt) > 30 * 60_000));
   }).sort((a, b) => since(a).localeCompare(since(b))).map((p) => p.number);
 }
 async function allOpen() {
@@ -89,7 +89,8 @@ async function everyNew(look) {
   console.log(numbers.length ? `To read: ${numbers.map((n) => `#${n}`).join(" ")}` : "Every new version has been read");
   if (look) return;
   // One that fails doesn't stop the others.
-  for (const n of numbers.slice(0, ROUND)) try { await main(String(n), false); } catch (e) { console.error(`#${n}: ${e.message}`); process.exitCode = 1; }
+  const read = async (n) => { try { await main(String(n), false); } catch (e) { console.error(`#${n}: ${e.message}`); process.exitCode = 1; } };
+  for (let i = 0; i < Math.min(numbers.length, ROUND); i += TOGETHER) await Promise.all(numbers.slice(i, Math.min(i + TOGETHER, ROUND)).map(read));
 }
 
 export async function askClaude(kind, rules, text) {

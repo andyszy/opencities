@@ -2,16 +2,31 @@ import { plain } from "./brand.ts";
 
 /** Whether this site takes requests for cities. It needs a database and an email service, so it is off in forks and local copies. */
 export const WISHES = process.env.NEXT_PUBLIC_WISHES === "1";
-export type City = { id: string; name: string; region: string; country: string };
-type Row = [id: string, name: string, region: string, country: string];
+export type City = { id: string; name: string; /** Its name with what tells it apart from others of that name. */ label: string };
+type Row = [id: string, name: string, region: string, country: string, lat?: number, lon?: number];
+
+const NAMES = new Intl.DisplayNames("en", { type: "region" });
+/** Tells cities of one name apart by their state or province, and never by a country. When two still look the same, the nearest larger city tells more: "Mwanza (Kampala)". */
+function labels(world: Row[], own: Map<string, string>, found: Row[]) {
+  const nameOf = (r: Row) => own.get(r[0]) ?? r[1], plainLabel = (r: Row) => { const [, name, region, country] = r; return !region || region === name || (country && region === NAMES.of(country)) ? nameOf(r) : `${nameOf(r)}, ${region}`; };
+  const near = (r: Row) => {
+    let best: Row | undefined, least = Infinity;
+    // The largest cities come first in the list.
+    for (const o of world) { if (o === r) break; if (plain(o[1]) === plain(r[1])) continue; const far = Math.hypot((o[4] ?? 0) - (r[4] ?? 0), ((((o[5] ?? 0) - (r[5] ?? 0) + 540) % 360) - 180) * Math.cos(((r[4] ?? 0) * Math.PI) / 180)); if (far < least) { least = far; best = o; } }
+    return best && nameOf(best);
+  };
+  const all = found.map(plainLabel);
+  return found.map((r, i) => { const by = all.filter((l) => l === all[i]).length > 1 ? near(r) : undefined; return by ? `${all[i]} (${by})` : all[i]; });
+}
 
 /** The cities with exactly this name, in English or the visitor's language, the largest first. Several can share one, such as Springfield. After them come cities that are also called this, such as Mumbai for Bombay. */
 export function named(world: Row[], own: Map<string, string>, typed: string, also: [id: string, ...names: string[]][] = [], most = 5): City[] {
   const q = plain(typed);
   if (q.length < 2) return [];
-  const others = new Set(also.filter(([, ...names]) => names.some((n) => plain(n) === q)).map(([id]) => id)), first: City[] = [], then: City[] = [];
-  for (const [id, name, region, country] of world) { const local = own.get(id), list = plain(name) === q || (local && plain(local) === q) ? first : others.has(id) ? then : null; list?.push({ id, name: local ?? name, region, country }); if (first.length === most) break; }
-  return [...first, ...then].slice(0, most);
+  const others = new Set(also.filter(([, ...names]) => names.some((n) => plain(n) === q)).map(([id]) => id)), first: Row[] = [], then: Row[] = [];
+  for (const row of world) { const [id, name] = row, local = own.get(id), list = plain(name) === q || (local && plain(local) === q) ? first : others.has(id) ? then : null; list?.push(row); if (first.length === most) break; }
+  const found = [...first, ...then].slice(0, most), label = labels(world, own, found);
+  return found.map(([id, name], i) => ({ id, name: own.get(id) ?? name, label: label[i] }));
 }
 
 const files = new Map<string, Promise<unknown>>();

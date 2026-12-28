@@ -10,7 +10,7 @@ import { type Part, partGeometry, pitched } from "../src/engine/parts.ts";
 import { zeroOf } from "../src/engine/sea.mjs";
 import { FACADE, LIGHT, type Look } from "../src/engine/shaders.ts";
 import { numbersOf } from "../src/engine/squares.ts";
-import { STYLES } from "../src/engine/styles.ts";
+import { lookOf } from "../src/engine/styles.ts";
 import { CONE, PALM } from "../src/engine/tree-shapes.mjs";
 import { buildingsOf } from "./data.ts";
 import { type Box, clipAll, clipLine, cornersIn, inside, read, treesIn } from "./source.ts";
@@ -25,7 +25,7 @@ const FINEST = 320;
 const FLOOR = 3.3;
 
 export const loadCity: LoadCity = async (id, { windows = true, trees = true, ...area } = {}) => {
-  const all = await read(id, area), { place, box, zero, reach, middle } = all, look = STYLES[place.style] ?? STYLES.city;
+  const all = await read(id, area), { place, box, zero, reach, middle } = all, look = lookOf(place);
   const scene = applyEdits(all.scene, all.edits, place.center), group = new THREE.Group(), layers: Partial<Record<Layer, THREE.Mesh>> = {};
   group.name = `OpenCities ${place.id}`;
   const add = (name: Layer, geometry: THREE.BufferGeometry, material: THREE.Material, shadow = false) => {

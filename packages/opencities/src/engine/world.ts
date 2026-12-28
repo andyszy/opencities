@@ -105,7 +105,7 @@ export function mountWorld(el: HTMLElement, { base = "/world", camera: start, on
     uTone: { value: Array.from({ length: 4 }, () => new THREE.Color()) }, uWaterColor: { value: new THREE.Color(LIGHT.water) }, uSandColor: { value: new THREE.Color(LIGHT.sand) },
     uSunMap: { value: blank }, uWideMap: { value: blank }, uSunView: { value: new THREE.Matrix4() }, uWideView: { value: new THREE.Matrix4() },
   };
-  const defines = { PHOTO: 1, HILLS: 1, TILED: 1 }, colors = (list: string[]) => ({ value: list.map((c) => new THREE.Color(c)) }), lookOf = (style: string): Look => STYLES[style] ?? STYLES.city;
+  const defines = { PHOTO: 1, HILLS: 1, TILED: 1 }, colors = (list: string[]) => ({ value: list.map((c) => new THREE.Color(c)) }), looks: Record<string, Look> = {}, lookOf = (style: string): Look => looks[style] ?? STYLES[style] ?? STYLES.city;
 
   const pictures = skyPictures(), reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(40_000, 32, 16), new THREE.ShaderMaterial({ vertexShader: skyVertex, fragmentShader: skyFragment, uniforms: { ...shared, ...pictures.uniforms }, side: THREE.BackSide, depthWrite: false }));
@@ -331,6 +331,7 @@ export function mountWorld(el: HTMLElement, { base = "/world", camera: start, on
     }
     if (shadeAt && now >= shadeAt) { shadeAt = 0; shade(true); } else if (shaded.value) shade(false);
     pictures.update(renderer, Math.min(.2, elapsed), lat0 - cam.z / M, reduced, wake);
+    light.breathe(pictures.uniforms, 0);
     renderer.render(scene, camera);
     // The water moves, but a map at rest needs only a few pictures a second.
     if (moving > 0.01 || jobs.length || shadeAt) wake(); else rest = setTimeout(wake, 120);
@@ -366,7 +367,9 @@ export function mountWorld(el: HTMLElement, { base = "/world", camera: start, on
   resize();
   fetch(`${base}/root.json`, { signal: life.signal, cache: "no-cache" }).then(async (r) => {
     if (!r.ok) throw new Error(`The shared map could not be loaded (${r.status})`);
-    for (const [key, entry] of Object.entries(((await r.json()) as { tiles: Record<string, Entry> }).tiles)) { const [zoom, x, y] = key.split("_").map(Number); learn(zoom, x, y, entry); }
+    const root = (await r.json()) as { tiles: Record<string, Entry>; looks?: Record<string, Look> };
+    Object.assign(looks, root.looks);
+    for (const [key, entry] of Object.entries(root.tiles)) { const [zoom, x, y] = key.split("_").map(Number); learn(zoom, x, y, entry); }
     asked = "";
     wake();
   }).catch((e: Error) => { if (!closed) onError?.(e); });
