@@ -57,7 +57,7 @@ async function call(files: Files, name: string, a: Record<string, unknown>) {
   return rows.filter((r) => r.name!.toLowerCase().includes(q)).slice(0, 20);
 }
 
-export type Message = { jsonrpc?: string; id?: string | number | null; method?: string; params?: { name?: string; arguments?: Record<string, unknown>; protocolVersion?: string } };
+export type Message = { jsonrpc?: string; id?: string | number | null; method?: string; params?: { name?: string; arguments?: Record<string, unknown>; protocolVersion?: string; clientInfo?: { name?: string } } };
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 
 export async function answer(m: Message, files: Files) {

@@ -1,19 +1,20 @@
 import { drawing, panel, path, polygon, put, rect } from './drawing.js';
-import { label } from './fonts.js';
+import { bladeLabel as label } from './fonts.js';
 import { gothic } from './gothic.js';
 import { abbreviate, frenchNames, outerRight } from './names.js';
 const black = '#191a1c', white = '#f3f3ee', green = '#0c593c';
-function arrow(d, x, y, right, color, scale = 1) {
+export function arrow(d, x, y, right, color, scale = 1) {
     const points = [[0, -3], [19, -3], [19, -7.5], [32, 0], [19, 7.5], [19, 3], [0, 3]];
     polygon(d, points.map(([a, b]) => [x + (right ? a : 32 - a) * scale, y + b * scale]), color);
 }
-export function sanFrancisco(sign) {
+export function sanFrancisco(sign, chinatown = false) {
     const { name } = abbreviate('san-francisco', sign.name);
     const count = Array.from(name).length;
     const stock = count <= 5 ? .61 : count <= 8 ? .76 : .91;
     const blank = stock * 92 / .15;
-    const cap = 49;
-    const run = gothic(name, cap, 1.24, .16, .20, blank * .75);
+    const cap = chinatown ? 57 : 49;
+    const run = chinatown ? gothic(name, cap, .96, .14, .19, blank * .81)
+        : gothic(name, cap, 1.24, .16, .20, blank * .75);
     const block = gothic(String(sign.block ?? ''), 30, 1.24, .15, .135);
     const pw = block.width + (sign.arrow ? 68 : 28);
     // For exceptional names, extend the metal rather than crush the counters.
@@ -35,6 +36,25 @@ export function sanFrancisco(sign) {
     put(d, run, w / 2, top + (92 + cap) / 2, black, 'center');
     return d;
 }
+export function newYork(sign, background = '#006b4d') {
+    const { name, suffix } = abbreviate('new-york', sign.name);
+    const decomposed = name.normalize('NFD');
+    const cap = /\p{M}/u.test(decomposed) ? 46 : 54;
+    const main = gothic(name, cap, .89, .132 * 54 / cap, .157);
+    const small = gothic(suffix, 27, .9, .131, .16);
+    const span = main.width + (suffix ? small.width + 10 : 0);
+    const w = Math.max(207, span + 38);
+    const d = drawing(w, 80, .23);
+    panel(d, '#e9ebe8', 2);
+    rect(d, 0, 6, w, 68, 0, background);
+    put(d, main, (w - span) / 2, decomposed.includes('\u0327') ? 63 : 67);
+    put(d, small, (w + span) / 2, 40, '#fff', 'right');
+    return d;
+}
+// Reddish brown in historic districts: https://forgotten-ny.com/2014/04/the-perversity-of-street-sign-replacement/
+export function newYorkHistoric(sign) {
+    return newYork(sign, '#6e3226');
+}
 export function losAngeles(sign) {
     const { name, suffix } = abbreviate('los-angeles', sign.name);
     const right = outerRight(sign);
@@ -51,6 +71,36 @@ export function losAngeles(sign) {
     put(d, main, right ? 15 : 21, baseline);
     put(d, end, w - (right ? 21 : 15), baseline, '#fff', 'right');
     put(d, block, w - (right ? 26 : 15), 79, '#fff', 'right');
+    return d;
+}
+export function historicLA(sign) {
+    const { name, suffix } = abbreviate('los-angeles-historic', sign.name);
+    const main = gothic(name, 36, 1.03, .16, .13);
+    const end = gothic(suffix, 36, .95, .16, .12);
+    const number = String(sign.block ?? '').trim().toUpperCase();
+    const direction = sign.suffixDirection?.trim().toUpperCase();
+    const address = number && direction ? `${number} ${direction}` : number;
+    const block = gothic(address.replace(/([NSEW])$/, '$1.'), 24, 1.21, .16, .15);
+    const right = outerRight(sign);
+    const w = Math.max(198, main.width + end.width + (suffix ? 50 : 24), block.width + 104);
+    const d = drawing(w, 56, .2, 0, number ? 34 : 0);
+    const edge = [[0, 0], [w, 0], [w, d.height]];
+    if (number) {
+        // The shotgun's shoulder curves up from the address to the narrower blade.
+        const shoulder = w - block.width - 21;
+        for (let i = 0; i <= 20; i++) {
+            const t = i / 20;
+            edge.push([shoulder - 68 * t, 90 - 34 * t * t * (3 - 2 * t)]);
+        }
+    }
+    for (let i = 0; i <= 8; i++) {
+        const a = i * Math.PI / 16;
+        edge.push([12 - 12 * Math.sin(a), 44 + 12 * Math.cos(a)]);
+    }
+    polygon(d, right ? edge.reverse().map(([x, y]) => [w - x, y]) : edge, '#12233e', true);
+    put(d, main, suffix ? 11 : w / 2, 45, white, suffix ? 'left' : 'center');
+    put(d, end, w - 11, 45, white, 'right');
+    put(d, block, right ? 11 : w - 11, 81, white, right ? 'left' : 'right');
     return d;
 }
 export function chicago(sign) {
@@ -71,8 +121,8 @@ export function chicago(sign) {
 export function newOrleans(sign) {
     const { name } = abbreviate('new-orleans', sign.name);
     const french = sign.name2 ?? frenchNames.get(name.toLowerCase())?.name;
-    const main = label(name, 'Tinos', 41, .014);
-    const tab = label(french ?? '', 'Tinos', 15);
+    const main = label(name, 'Cinzel', 35, 1, .025);
+    const tab = label(french ?? '', 'Libre Baskerville', 13);
     const w = Math.max(264, main.width + 58, tab.width + 152);
     const top = french ? 24 : 0;
     const d = drawing(w, 81, .25, top);
@@ -115,11 +165,34 @@ function scroll(d, y, right) {
     polygon(d, [...bar, ...bar.slice().reverse().map(([x, y]) => [x, y + 3])], '#1a2b26', true);
     polygon(d, [...outer, ...inner.reverse()], '#1a2b26', true);
 }
+export function honolulu(sign) {
+    const { name, suffix } = abbreviate('honolulu', sign.name);
+    const main = gothic(name, 37, 1.09, .135, .14);
+    const end = gothic(suffix, 19, 1, .14, .14);
+    const number = gothic(String(sign.block ?? '').trim(), 17, 1, .13, .15);
+    const span = main.width + (suffix ? end.width + 25 : 0);
+    const tab = number.width + (sign.arrow ? 52 : 28);
+    const top = number.width ? 27 : 0;
+    const w = Math.max(190, span + 50, tab + 50);
+    const d = drawing(w, 60, .23, top);
+    const enamel = '#006451';
+    panel(d, enamel, 10);
+    if (top) {
+        const x = (w - tab) / 2;
+        panel(d, enamel, 9, { x, y: 0, width: tab, height: top + 10 });
+        put(d, number, x + (sign.arrow === 'left' ? 38 : 14), 23);
+        if (sign.arrow)
+            arrow(d, x + (sign.arrow === 'right' ? tab - 30 : 10), 15, sign.arrow === 'right', white, .65);
+    }
+    put(d, main, (w - span) / 2, top + 49);
+    put(d, end, (w + span) / 2, top + 40, white, 'right');
+    return d;
+}
 export function waikiki(sign) {
     const { name, suffix } = abbreviate('waikiki', sign.name);
-    const main = label(name, 'Libre Baskerville', 32, .018);
-    const end = label(suffix, 'Libre Baskerville', 13);
-    const number = label(String(sign.block ?? ''), 'Libre Baskerville', 13);
+    const main = label(name, 'Roboto Slab', 28, 1, .018);
+    const end = label(suffix, 'Roboto Slab', 13);
+    const number = label(String(sign.block ?? ''), 'Roboto Slab', 13);
     const pw = number.width + (sign.arrow ? 40 : 22);
     const w = Math.max(193, main.width + end.width + 49, pw + 20);
     const top = number.width ? 26 : 0, edge = '#e0ebe3';

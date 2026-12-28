@@ -19,6 +19,10 @@ const rowOf = (style: Style) => (style.post ? 100 : 168);
 const sizeOf = (style: Style, lines: number) => (style.small ? (lines > 1 ? [0.285, 0.19] : [0.37, 0.24]) : [lines > 1 ? 0.37 : 0.6, 0]);
 /** A plate's width and height in meters. */
 export function sheetOf(style: Style, name: string) {
+  if (style.inscription) {
+    const { width, height } = style.inscription.lettering.measure(style.inscription.style, { name, name2: style.inscription.name2 });
+    return { wide: Math.min(width, height * W / rowOf(style)), tall: height };
+  }
   const all = style.lines(name), lines = style.small ? all.slice(1) : all, tall = style.tall[lines.length > 1 ? 1 : 0];
   return { tall, wide: Math.min((W / rowOf(style)) * tall, Math.max(style.small ? 0.95 : 0.6, (0.4 + Math.max(...lines.map((l) => l.length)) * sizeOf(style, lines.length)[0] * 0.56) * tall)) };
 }
@@ -139,7 +143,7 @@ export function mount(world: World, { name, line, half, side }: Corner, style: S
 }
 
 /** Plates with the street's name, on the walls at each corner. Only the nearest are up, and they share one picture. */
-export function platesOf(scene: THREE.Scene, world: World, roads: Road[], nameOf: (road: number) => string | undefined, within: (p: Point) => boolean, styleAt: (p: Point) => Style, style: Style, net: Roads, uniforms: Record<string, THREE.IUniform>, small: boolean) {
+export function platesOf(scene: THREE.Scene, world: World, roads: Road[], nameOf: (road: number) => string | undefined, within: (p: Point) => boolean, styleAt: (p: Point, name: string) => Style | Promise<Style>, style: Style, net: Roads, uniforms: Record<string, THREE.IUniform>, small: boolean) {
   const H = rowOf(style), slots = (small ? 16 : 32) * (style.post ? 2 : 1), sides = style.post ? 2 : 1, each = sides * 6, rows = slots / COLS, turns = cornersOf(roads, nameOf, within, style.bare, style.post), found = new Map<Corner, Plate | null>();
   let before = new Map<Corner, Plate | null>();
   const sheet = new THREE.DataTexture(new Uint8Array(COLS * W * rows * H * 4), COLS * W, rows * H), strip = Object.assign(document.createElement("canvas"), { width: W, height: H }), pen = strip.getContext("2d")!, page = new THREE.CanvasTexture(strip);
@@ -148,20 +152,31 @@ export function platesOf(scene: THREE.Scene, world: World, roads: Road[], nameOf
   const at = new Float32Array(slots * each * 3), uv = new Float32Array(slots * each * 2), out = new Float32Array(slots * each * 3), g = new THREE.BufferGeometry();
   for (const [name, a, n] of [["position", at, 3], ["aAt", uv, 2], ["aOut", out, 3]] as const) g.setAttribute(name, new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage));
   // Enamel has no light of its own, so after dark it only catches some from the street.
-  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: signVertex, fragmentShader: signFragment(SEEN, 0.4), uniforms: { ...uniforms, uSheet: { value: sheet } }, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ defines: { STREET_NAMES: 1 }, vertexShader: signVertex, fragmentShader: signFragment(SEEN, 0.4), uniforms: { ...uniforms, uSheet: { value: sheet } }, side: THREE.DoubleSide }));
   mesh.frustumCulled = false; mesh.renderOrder = 12;
   scene.add(mesh);
   let revision = 0;
   const shown: (Plate | null)[] = Array(slots).fill(null);
   let lastX = Infinity, lastZ = 0, lastWalls: Solid[] | undefined, todo: Corner[] = [], around: Corner[] = [], settled = true;
 
+  const inscriptions = new WeakMap<Corner, Style>();
   const placed = (c: Corner) => {
-    if (!found.has(c)) { const own = styleAt(c.line[0]), p = c.post ? onPost(world, net, c, own) : mount(world, c, own), old = before.get(c); found.set(c, p && old && Math.hypot(p.x - old.x, p.y - old.y, p.z - old.z) < 0.01 ? old : p); }
+    if (!found.has(c)) {
+      let own = inscriptions.get(c) ?? styleAt(c.line[0], c.name);
+      if (own instanceof Promise) {
+        // Reserve the wall or post for shops and street furniture while lettering loads.
+        void own.then((ready) => { inscriptions.set(c, ready); found.delete(c); lastX = Infinity; });
+        own = style;
+        inscriptions.set(c, own);
+      }
+      const p = c.post ? onPost(world, net, c, own) : mount(world, c, own), old = before.get(c);
+      found.set(c, p && old && old.style === own && Math.hypot(p.x - old.x, p.y - old.y, p.z - old.z) < 0.01 ? old : p);
+    }
     return found.get(c)!;
   };
   const near = (x: number, z: number, n: number) => { const out: Corner[] = [], cx = Math.floor(x / CELL), cz = Math.floor(z / CELL); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) out.push(...turns.in(cx + i, cz + j)); return out; };
 
-  const paint = (renderer: THREE.WebGLRenderer, { name, wide, tall, style }: Plate, k: number) => {
+  const ordinary = ({ name, wide, tall, style }: Plate) => {
     const w = (wide / tall) * H, all = style.lines(name), [kind, lines] = style.small ? [all[0], all.slice(1)] : ["", all], [large, little] = sizeOf(style, lines.length), font = (n: number) => (pen.font = style.font.replace("$", String(n)));
     pen.fillStyle = style.colors[0][0]; pen.fillRect(0, 0, W, H);
     for (const [color, inset] of style.colors.slice(1)) { const o = Math.round(inset * H); pen.fillStyle = color; pen.fillRect(o, o, w - o * 2, H - o * 2); }
@@ -180,6 +195,13 @@ export function platesOf(scene: THREE.Scene, world: World, roads: Road[], nameOf
       font(size); pen.fillText(name.trimEnd(), from, foot);
     } else { font(size); lines.forEach((l, i) => pen.fillText(l, x, H * middles[i])); }
     if (kind) { font(Math.round(little * H)); pen.fillText(kind, x, H * (lines.length > 1 ? 0.235 : 0.3)); }
+  };
+  const paint = (renderer: THREE.WebGLRenderer, p: Plate, k: number) => {
+    const local = p.style.inscription;
+    if (local) {
+      pen.clearRect(0, 0, W, H);
+      local.lettering.draw(pen, local.style, { name: p.name, name2: local.name2 }, { width: p.wide / p.tall * H, height: H });
+    } else ordinary(p);
     page.needsUpdate = true;
     renderer.initTexture(sheet);
     renderer.copyTextureToTexture(page, sheet, null, new THREE.Vector2((k % COLS) * W, Math.floor(k / COLS) * H));

@@ -426,6 +426,7 @@
   "privacy.count.tours": "Er zählt auch begonnene Touren, besuchte Wahrzeichen, beendete Touren und geteilte Abzeichen, nur mit dem Namen des Ortes und bei einem Wahrzeichen damit, ob es dein erstes, zweites usw. war.",
   "privacy.count.ways": "Außerdem wird gezählt, welche Art der Fortbewegung du wählst, etwa das Auto oder die Wolke.",
   "privacy.count.music": "Wenn du Musik abspielst, zählt er auch das, mit dem Ort, dem Lied, wie viele Sekunden es lief und wie es endete, zum Beispiel übersprungen oder ausgeschaltet.",
+  "privacy.count.connector": "Wenn eine KI-App mit OpenCities verbunden ist, zählen wir, welche unserer Werkzeuge sie benutzt. Beim Verbinden zählen wir auch den Namen der App, wenn wir ihn kennen, etwa Claude oder Codex. Wonach sie fragt, wird nicht an PostHog gesendet.",
   "privacy.count.ip": "Er verwendet deine IP-Adresse, um jeden Besucher einmal am Tag zu zählen, und speichert sie nicht mit deinem Besuch.",
   "privacy.count.never": "Er legt nichts in deinem Browser ab, zeichnet deinen Bildschirm nicht auf und erfährt nie, wonach du suchst.",
   "privacy.count.once": "Um zu wissen, wie viele Menschen „Offene Städte“ erkundet haben, zählen wir jeden Browser einmal, beim ersten Besuch. Dein Browser merkt sich, dass er gezählt wurde. Dieser Vermerk ist bei allen gleich und kann uns daher nicht verraten, wer du bist.",
