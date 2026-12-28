@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { everChanged, MOST, PARTS, STEP, confirm, fetchCars, historyOf, joinCars, joinsAs, keyOf, makeTrain, nameOf, nextTrain, readAs, readTrain, readWord, sinceRead } from "../scripts/train.mjs";
-import { joinMain } from "../scripts/auto-merge.mjs";
-import { anyCleared, byMain, land, mainSays, ours, stands, waits, whileRed } from "../scripts/run-train.mjs";
+import { clearWords, joinMain, pullUrl } from "../scripts/auto-merge.mjs";
+import { anyCleared, byMain, choose, land, mainSays, ours, stands, waits, whileRed } from "../scripts/run-train.mjs";
 import { bodyOf, standing, undo } from "../scripts/take-back.mjs";
 import { checkOf, decide } from "../scripts/release.mjs";
 // Taking back is switched on for these tests. One test switches it off.
@@ -377,6 +377,41 @@ test("landing asks GitHub again whether a person cleared one, and never believes
   // The small one rides along with the one that a person cleared.
   assert.ok(await go({ wait, why: (c, changed, on, before, alone, seen) => { seen.push({ ...c, cleared: c.number === 2 }); return null; } }));
   assert.equal(main(), train.tip);
+}));
+test("landing takes who cleared one from GitHub's own answer, and hands that mark to the last question", () => checked(async ({ here, base, train, main, said }) => {
+  const mark = { login: "bo", at: 5, read: "0123456789ab" }, wait = (cwd, cleared) => waits(cwd, cleared, { on: true, left: async () => 12 });
+  const now = (more) => async (n) => { const c = train.cars.find((c) => c.number === n); return { sha: c.sha, why: null, files: [`places/us/${n === 1 ? "one" : "two"}/buildings/w${n}.json`], ...(n === 2 ? more : {}) }; };
+  const go = (more, last = () => null) => land(here, train, { go: true, reads: now(more), stops: () => null, wait, last, tell: (l) => said.push(l) });
+  assert.equal(await go({}), null); assert.match(said.at(-1), /has to wait 12 more/);
+  assert.equal(await go({ cleared: true, mark, sha: base }), null); assert.match(said.at(-1), /#2 has to wait because it has just changed/);
+  assert.equal(await go({ why: "bo took it off the train" }), null); assert.match(said.at(-1), /took it off/);
+  assert.equal(main(), base);
+  let marks; assert.ok(await go({ cleared: true, mark }, (cars, more) => { marks = more.marks; return null; }));
+  assert.deepEqual([...marks], [[2, mark]]); assert.equal(main(), train.tip);
+}));
+test("a mark that was taken back or replaced while the others were asked lands nothing", async () => {
+  const when = "2026-12-29T00:00:00Z", was = { login: "bo", at: Date.parse(when), read: "0123456789ab" }, good = { context: "train", state: "SUCCESS", createdAt: when, targetUrl: pullUrl(1), description: clearWords(1, "bo", was.read), creator: { login: "bo" } };
+  const says = (mark, marks = new Map([[1, was]]), oid = "b") => stands([{ number: 1, sha: "b", from: "ann/fix" }], { marks, halt: () => null, runsOf: async () => [{ head_branch: "main", event: "push", run_number: 1, conclusion: "success" }],
+    read: async () => ({ body: "", state: "OPEN", isDraft: false, baseRefName: "main", labels: { nodes: [] }, headRefName: "fix", headRefOid: "b", commits: { nodes: [{ commit: { oid, status: mark && { context: mark } } }] } }) });
+  assert.equal(await says(good), null); assert.equal(await says(null, new Map()), null);
+  for (const mark of [null, { ...good, state: "ERROR" }, { ...good, state: "PENDING" }, { ...good, createdAt: "2026-12-29T00:00:01Z" }, { ...good, creator: { login: "al" } }, { ...good, creator: null }, { ...good, targetUrl: pullUrl(2) }, { ...good, description: "x" }]) assert.match(await says(mark), /#1 was taken off the train/);
+  assert.match(await says(good, undefined, "c"), /taken off/);
+  // A small one that nobody cleared can still be taken off.
+  assert.match(await says({ ...good, state: "ERROR" }, new Map()), /taken off/);
+});
+test("small ones that came first never keep a cleared one from leaving", () => repo(async ({ here, base, pull }) => {
+  const small = Array.from({ length: MOST }, (_, i) => pull(i + 1, { [`f${i}`]: "x\n" })), read = { ...pull(99, { f0: "y\n", z: "1\n" }), cleared: true }, more = { base, history: [], at };
+  const wait = (cwd, cleared) => waits(cwd, cleared, { on: true, left: async () => 12 }), pick = async (ready, w = wait, m = more) => { const { train, early, out } = await choose(here, ready, m, w); return [train?.cars.map((c) => c.number) ?? null, early && /12 more/.test(early), [...out.keys()]]; };
+  assert.deepEqual(await pick([...small, read]), [[99], null, []]);
+  assert.deepEqual(await pick(small), [null, true, []]);
+  // Without the limit, whoever came first goes first.
+  assert.deepEqual((await pick([...small, read], () => null))[0], small.map((c) => c.number));
+  // It rides with the small ones when there is room, and one that conflicts with them goes alone.
+  assert.deepEqual((await pick([small[1], read]))[0], [2, 99]);
+  assert.deepEqual(await pick([small[0], read]), [[99], null, []]);
+  // One that failed alone twice stays out, and the small ones keep the limit.
+  const failed = { cars: [keyOf(read)], result: "failed", at: 0 };
+  assert.deepEqual(await pick([small[1], read], wait, { ...more, history: [failed, failed] }), [null, true, [99]]);
 }));
 test("when main moved, the same ones join the newest main, and nothing is forced", () => checked(async ({ here, main, onMain, train, said, go }) => {
   const moved = onMain({ "package.json": "{}" }), merged = await go();

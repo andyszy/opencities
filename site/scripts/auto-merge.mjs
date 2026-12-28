@@ -47,6 +47,8 @@ export function clearedBy(mark, { number, author, files }, people) {
   const at = Date.parse(mark?.createdAt), by = mark?.creator, read = /, read on main ([0-9a-f]{12,40})$/.exec(mark?.description ?? "")?.[1];
   return mark?.context === MARK && mark.state === "SUCCESS" && by?.__typename === "User" && mark.targetUrl === pullUrl(number) && read && mark.description === clearWords(number, by.login, read) && mayClear(people, by.login, author, files) && Number.isFinite(at) ? { login: by.login, at, read } : null;
 }
+/** Whether the newest mark, as GitHub gives it now, is still the very one that `clearedBy` found. */
+export const sameMark = (mark, number, was) => mark?.context === MARK && mark.state === "SUCCESS" && mark.targetUrl === pullUrl(number) && mark.creator?.login === was.login && Date.parse(mark.createdAt) === was.at && mark.description === clearWords(number, was.login, was.read);
 /** Every open pull request with its newest commit, from one complete list. GitHub doesn't name a pull request from another copy of the repository as one of its commit's, so only this list tells. */
 export async function openHeads(asks = ask) {
   const nodes = [], totals = new Set();
@@ -208,7 +210,7 @@ export async function readPull(number, { quick = false, trains = false, table = 
     review: claude?.state, answer: claude && { text: claude.description, at: claude.createdAt }, back: found.back, ...more,
   });
   // What a person read stops counting once main changes one of its files, because nobody read the two together.
-  if (cleared) return { ...found, cleared: true, files: paths, why: await since(cwd, cleared.read, main, pr.headRefOid, changed ?? []) ?? await own(objection({ author: login, comments: pr.comments.nodes, reviews: pr.reviews.nodes }, cleared) ?? judge({ files: [] })) };
+  if (cleared) return { ...found, cleared: true, mark: cleared, files: paths, why: await since(cwd, cleared.read, main, pr.headRefOid, changed ?? []) ?? await own(objection({ author: login, comments: pr.comments.nodes, reviews: pr.reviews.nodes }, cleared) ?? judge({ files: [] })) };
   const other = list.find((f) => !SMALL.test(f.path));
   if (!list.length || list.length !== pr.files.totalCount || other) return { ...found, why: `it changes ${other?.path ?? `${pr.files?.totalCount ?? 0} files`}` };
   if (!(await run("git", ["cat-file", "-e", `HEAD:places/${SMALL.exec(list[0].path)[1]}/place.json`])).ok) return { ...found, why: "its place isn't on the map yet" };

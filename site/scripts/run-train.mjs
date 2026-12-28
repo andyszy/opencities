@@ -5,7 +5,7 @@
 // Everything here runs the code on main. The files of a pull request are only read, and never run.
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { TRAIN, OWNER, ask, askAll, broken, forTrain, label, mergers, minutesLeft, push, readOne, readPull, smallOnes, still, thankFor } from "./auto-merge.mjs";
+import { MARK, TRAIN, OWNER, ask, askAll, broken, forTrain, label, mergers, minutesLeft, push, readOne, readPull, sameMark, smallOnes, still, thankFor } from "./auto-merge.mjs";
 import { must, REPO, run } from "./pull-request.mjs";
 import { thank } from "./thank.mjs";
 import { blame, fullFor, mends, noteOf, standing } from "./take-back.mjs";
@@ -40,7 +40,7 @@ async function history() {
 }
 /** The newest clear answer of the checks on main itself, from the runs that only a push to main starts. The very newest commit is usually still being checked, so an older answer counts until then: "success", "failure" or undefined. */
 export const mainSays = (runs) => runs.filter((r) => r.head_branch === "main" && r.event === "push" && /^(success|failure)$/.test(r.conclusion)).sort((a, b) => b.run_number - a.run_number)[0]?.conclusion;
-const RED = "the checks on main itself fail", readBack = async (number) => (await ask(`pullRequest(number: ${number}) { body state isDraft baseRefName lastEditedAt headRefName headRefOid labels(first: 100) { nodes { name } } author { __typename login } }`)).pullRequest;
+const RED = "the checks on main itself fail", readBack = async (number) => (await ask(`pullRequest(number: ${number}) { body state isDraft baseRefName lastEditedAt headRefName headRefOid labels(first: 100) { nodes { name } } author { __typename login } commits(last: 1) { nodes { commit { oid status { context(name: "${MARK}") { context state description targetUrl createdAt creator { login } } } } } } }`)).pullRequest;
 /** While the checks on main fail, a train may carry only the pull request that takes back the merge that broke them, and nothing with it, so main can work again. It lands only on the version of main that it was checked on, so `moved` stops it. Null when `cars` is just that, or why not.
  *  What it let through goes into `grant`, with the main it was asked on as `base`, and only that lets `stands` push while main fails. `read` and `found` are only for the tests. */
 export async function whileRed(cwd, cars, { moved = false, read = readBack, found = () => blame(cwd), on = taking(), grant = {}, base = null, ...who } = {}) {
@@ -58,8 +58,8 @@ const PASS = "the checks on main pass now, so nothing needs taking back", isBack
 /** What the checks on main allow these cars, from their newest clear answer `main`. A pull request that takes something back goes only while the failure that it mends still stands. */
 export const byMain = async (cwd, cars, main, at = {}) => main === "success" ? (cars.some(isBack) && `${PASS}, and ${cars.filter(isBack).map((c) => `#${c.number}`).join(", ")} would take a change back`) || null : main ? await whileRed(cwd, cars, at) : "the checks on main gave no answer yet";
 const mainRuns = async () => JSON.parse(await must("gh", ["api", `repos/${REPO}/actions/workflows/check.yml/runs?branch=main&event=push&per_page=100`])).workflow_runs;
-/** Asked last, right before the push, because each can change while the others are asked: the failed check that a take-back mends is still that very attempt, finished and failed, too many were not taken back meanwhile, and the newest clear answer of the checks on main still fails for a take-back and passes for anything else. From that same last list of the checks on main, the failed check that a take-back mends must still be the first failure after the newest pass, at that attempt, so a rerun started meanwhile, or a newer version that passed, stops it even when a later one fails too. Every car is read, so a branch with another name can't slip past, and one that was closed, made a draft or got the label "hold" meanwhile lands nothing. While main fails, only `grant`, what `whileRed` let through on the main `base` in this same try, may go. Null when all of it stands, or why not. The other options are only for the tests. */
-export async function stands(cars, { grant = null, base = null, read = readBack, runOf = async (id) => JSON.parse(await must("gh", ["api", `repos/${REPO}/actions/runs/${id}`])), halt = () => broken(), cap = (pr, c) => fullFor(pr.author?.login, c.number), runsOf = mainRuns, first = () => standing(process.cwd()), on = taking() } = {}) {
+/** Asked last, right before the push, because each can change while the others are asked: the failed check that a take-back mends is still that very attempt, finished and failed, too many were not taken back meanwhile, and the newest clear answer of the checks on main still fails for a take-back and passes for anything else. From that same last list of the checks on main, the failed check that a take-back mends must still be the first failure after the newest pass, at that attempt, so a rerun started meanwhile, or a newer version that passed, stops it even when a later one fails too. Every car is read, so a branch with another name can't slip past, and one that was closed, made a draft or got the label "hold" meanwhile lands nothing. Neither does one that was taken off the train, or whose mark isn't the very one in `marks` any more. While main fails, only `grant`, what `whileRed` let through on the main `base` in this same try, may go. Null when all of it stands, or why not. The other options are only for the tests. */
+export async function stands(cars, { grant = null, base = null, marks = new Map(), read = readBack, runOf = async (id) => JSON.parse(await must("gh", ["api", `repos/${REPO}/actions/runs/${id}`])), halt = () => broken(), cap = (pr, c) => fullFor(pr.author?.login, c.number), runsOf = mainRuns, first = () => standing(process.cwd()), on = taking() } = {}) {
   // Only what `whileRed` let through in this same try may land while main fails. Nothing in a pull request's own text counts for that, as somebody can change it.
   if (grant && (cars.length !== 1 || cars[0].number !== grant.number || cars[0].sha !== grant.sha || !base || grant.base !== base)) return `#${grant.number} changed after it was checked`;
   const back = [];
@@ -68,6 +68,8 @@ export async function stands(cars, { grant = null, base = null, read = readBack,
     if (!pr) return `GitHub couldn't say whether #${c.number} takes a change back`;
     if (!c.sha || pr.headRefOid !== c.sha) return `#${c.number} changed after it was checked`;
     if (pr.state !== "OPEN" || pr.isDraft !== false || pr.baseRefName !== "main" || !Array.isArray(pr.labels?.nodes) || pr.labels.nodes.some((l) => l.name === "hold")) return `#${c.number} was closed or put on hold after it was checked`;
+    const commit = pr.commits?.nodes?.[0]?.commit, mark = commit?.status?.context, was = marks.get(c.number);
+    if ((mark && mark.state !== "SUCCESS") || (was && (commit?.oid !== c.sha || !sameMark(mark, c.number, was)))) return `#${c.number} was taken off the train after it was checked`;
     if (!grant && !noteOf(pr.body ?? "") && !isBack(c) && !pr.headRefName?.startsWith("take-back/")) continue;
     back.push(`#${c.number}`);
     if (!on) return `${OFF}, and #${c.number} would take a change back`;
@@ -103,6 +105,14 @@ async function mainStops(cwd, cars, at) {
   return await byMain(cwd, cars, mainSays(await mainRuns()), at);
 }
 
+/** The next train, and why it has to wait. Many small ones that came first can fill a train, and then one that a person cleared would wait behind them. So when the train that comes first has to wait, the cleared ones may go without the small ones. `wait` is only for the tests. */
+export async function choose(cwd, ready, more, wait = waits) {
+  const make = (some) => makeTrain(cwd, { ...more, ready: some }), first = await make(ready), early = first.train && await wait(cwd, anyCleared(ready, first.train.cars));
+  if (!early) return { ...first, early: null };
+  const read = ready.filter((p) => p.cleared === true), { train, out } = read.length ? await make(read) : { train: null, out: new Map() };
+  return { train, out: new Map([...first.out, ...out].filter(([n]) => !train?.cars.some((c) => c.number === n))), early: train ? null : early };
+}
+
 async function compose(cwd) {
   give({ cars: "" });
   // Who may clear comes from the main that this train starts from, and again from the one it lands on.
@@ -125,12 +135,9 @@ async function compose(cwd) {
   // A train that only reports lands nothing, so the same ones would be checked again and again.
   if (!LAND) ready = ready.filter((p) => { const seen = before.find((t) => t.cars.includes(keyOf(p)))?.result === "passed"; if (seen) say(`- #${p.number} passed in its last train, and trains only report for now`); return !seen; });
   // What a person cleared is held to the files that git, not GitHub, lists for it, and those may only become ordinary files or programs, or go.
-  const { train, out } = await makeTrain(cwd, { base, ready: ready.map(({ number, sha, title, from, files, cleared, back }) => ({ number, sha, title, from, ...(cleared ? { cleared } : { files, back }) })), history: before, at: Math.floor(Date.now() / 1000) });
+  const { train, out, early } = await choose(cwd, ready.map(({ number, sha, title, from, files, cleared, back }) => ({ number, sha, title, from, ...(cleared ? { cleared } : { files, back }) })), { base, history: before, at: Math.floor(Date.now() / 1000) });
   for (const [number, why] of out) say(`- #${number} stays out of this train: ${why}`);
-  if (!train) return say("Nothing is left, so no train leaves.");
-  // The one that a person cleared may just have been left out, and what is left keeps the limit.
-  const wait = await waits(cwd, anyCleared(ready, train.cars));
-  if (wait) return say(`No train leaves: ${wait}.`);
+  if (!train) return say(early ? `No train leaves: ${early}.` : "Nothing is left, so no train leaves.");
   say(`A train of ${train.cars.length} leaves from ${train.base.slice(0, 12)} as ${train.tip.slice(0, 12)}: ${train.cars.map((c) => `#${c.number}`).join(", ")}`);
   give({ train: JSON.stringify(train), cars: nameOf(train.cars) });
 }
@@ -139,9 +146,9 @@ async function compose(cwd) {
  *  When main moved, the same versions join the newest main and land if they still fit (Andy, December 28, 2026). That exact mix is checked on main afterwards, not before, and no train lands while those checks fail.
  *  But when the same file changed on main too, nobody has checked those two edits together, so the next train checks it.
  *  `why` asks about one car, with what joining it changes on main and "Who can merge" as it is on the main that the push goes onto, and `before`, the train up to that car, so a car that a person read waits once an earlier one changed its files.
- *  Whether a person cleared one of them comes from GitHub in that same answer, never from the train itself: `why` puts it into `seen`, and `wait` then says whether the train keeps the limit for small changes.
+ *  Whether a person cleared one of them comes from GitHub in that same answer, never from the train itself: `why` puts it into `seen`, and `wait` then says whether the train keeps the limit for small changes. `last` asks for that same mark once more. `reads` is only for the tests.
  *  Gives the merge of each number, or null when nothing went in. */
-export async function land(cwd, train, { go = false, why = (c, changed, main, before, alone, seen) => still(c, changed, async (n, files) => { const now = await forTrain(n, () => mergers(main, cwd), files, { main: before, cwd }); seen.push({ ...c, sha: now.sha, cleared: now.cleared }); return now; }, alone), warm = async () => {}, stops = mainStops, wait = waits, last = stands, tell = say } = {}) {
+export async function land(cwd, train, { go = false, reads = forTrain, why = (c, changed, main, before, alone, seen) => still(c, changed, async (n, files) => { const now = await reads(n, () => mergers(main, cwd), files, { main: before, cwd }); seen.push({ ...c, sha: now.sha, cleared: now.cleared, mark: now.mark }); return now; }, alone), warm = async () => {}, stops = mainStops, wait = waits, last = stands, tell = say } = {}) {
   const first = await confirm(cwd, train);
   const list = train.cars.map((c) => `#${c.number}`).join(", "), later = (reason) => { tell(`Nothing landed: ${reason}. The next train tries again.`); return null; };
   // The files are read first, so that the questions right before the push take a moment.
@@ -166,7 +173,7 @@ export async function land(cwd, train, { go = false, why = (c, changed, main, be
     if (reasons.length) return later(reasons.map(([n, r]) => `#${n} has to wait because ${r}`).join(", "));
     const early = await wait(cwd, anyCleared(seen, train.cars));
     if (early) return later(early);
-    const gone = await last(train.cars, { grant: grant.number ? grant : null, base: main });
+    const gone = await last(train.cars, { grant: grant.number ? grant : null, base: main, marks: new Map(seen.filter((c) => c.cleared).map((c) => [c.number, c.mark])) });
     if (gone) return later(gone);
     const mix = main === train.base ? "exactly as it was checked" : `on ${main.slice(0, 12)}, because main moved. The checks on main will say whether that mix works`;
     if (!go) { tell(`This train would land now as ${joined.train.tip.slice(0, 12)}: ${list}, ${mix}. Trains only report for now, so nothing was pushed.`); return null; }
