@@ -8,8 +8,10 @@ import { decksOf, groundOf } from "./engine/hills.ts";
 import { modelGeometry } from "./engine/models.ts";
 import { partGeometry } from "./engine/parts.ts";
 import { cut } from "./engine/squares.ts";
-import { STYLES } from "./engine/styles.ts";
+import { lookOf } from "./engine/styles.ts";
+import { withLook } from "./look.mjs";
 import { STREAMED } from "./streamed.mjs";
+import { addSites } from "./builder/sites.mjs";
 
 /** The most a place's shapes may take. Phones have little to spare, and Safari reloads a page that takes too much. */
 export const MOST = 250e6;
@@ -45,6 +47,8 @@ export async function sizeOf(data, center, look, stream = false) {
 }
 
 export function weightOfPlace(folder) {
-  const read = (f) => JSON.parse(readFileSync(join(folder, f), "utf8")), place = read("place.json"), own = existsSync(join(folder, "buildings")) ? readdirSync(join(folder, "buildings")).filter((f) => f.endsWith(".json")).map((f) => read(`buildings/${f}`)) : [];
-  return weightOf(applyEdits(read("scene.json"), { buildings: Object.fromEntries(own.map((b) => [b.id, b])), businesses: [] }, place.center), place.center, STYLES[place.style] ?? STYLES.city, STREAMED.has(place.id));
+  const read = (f) => JSON.parse(readFileSync(join(folder, f), "utf8")), place = withLook(folder, read("place.json")), own = existsSync(join(folder, "buildings")) ? readdirSync(join(folder, "buildings")).filter((f) => f.endsWith(".json")).map((f) => read(`buildings/${f}`)) : [];
+  const scene = read("scene.json");
+  addSites(folder, place, scene, groundOf);
+  return weightOf(applyEdits(scene, { buildings: Object.fromEntries(own.map((b) => [b.id, b])), businesses: [] }, place.center), place.center, lookOf(place), STREAMED.has(place.id));
 }
