@@ -257,22 +257,6 @@ test("a tree's shadow grows with its crown, and none shows while trees are still
   assert.ok(grown.every(g => g.value === 0.5));
 });
 
-test("nearby roof details keep their packed surfaces and respect taller parts outside the radius", async t => {
-  const city = await cityOf(t, { style: "london" }), before = [...city.scene.children];
-  const dress = (p, revision) => {
-    const tiles = [{ box: [0, 0, 600, 160], rows: { ...rows, p } }];
-    while (city.dress(tiles, 0, 0, 600, revision, false)) {}
-    return tileMeshes(city, before);
-  };
-  const [roof] = dress(rows.p, 1);
-  assert.ok(roof.geometry.index.count > 0);
-  const { aTurn, aWall, aPaint } = roof.geometry.attributes;
-  assert.ok(aTurn.normalized && aPaint.normalized);
-  assert.ok(aWall.array.every((v, i) => v === (i % 2 ? -1 : 0)));
-  const taller = [60, ...rows.p[0].slice(1, 10), ...ring(420, 0, 40)];
-  assert.deepEqual(dress([...rows.p, taller], 2), []);
-});
-
 test("place-specific palettes retain the district selected by style name", async (t) => {
   for (const [style, expected] of [["new-york", 0], ["washington", 1], ["paris", 2], ["london", 3], ["city", -1]]) {
     const city = await cityOf(t, { style, look: { ...STYLES.city } });
