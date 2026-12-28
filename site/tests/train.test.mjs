@@ -391,10 +391,11 @@ test("landing takes who cleared one from GitHub's own answer, and hands that mar
   let marks; assert.ok(await go({ cleared: true, mark }, (cars, more) => { marks = more.marks; return null; }));
   assert.deepEqual([...marks], [[2, mark]]); assert.equal(main(), train.tip);
 }));
+const QUIET = { author: { login: "ann" }, comments: { totalCount: 0, nodes: [] }, reviews: { totalCount: 0, nodes: [] } };
 test("a mark that was taken back or replaced while the others were asked lands nothing", async () => {
   const when = "2026-12-29T00:00:00Z", was = { login: "bo", at: Date.parse(when), read: "0123456789ab" }, good = { context: "train", state: "SUCCESS", createdAt: when, targetUrl: pullUrl(1), description: clearWords(1, "bo", was.read), creator: { login: "bo" } };
   const says = (mark, marks = new Map([[1, was]]), oid = "b") => stands([{ number: 1, sha: "b", from: "ann/fix" }], { marks, halt: () => null, runsOf: async () => [{ head_branch: "main", event: "push", run_number: 1, conclusion: "success" }],
-    read: async () => ({ body: "", state: "OPEN", isDraft: false, baseRefName: "main", labels: { nodes: [] }, headRefName: "fix", headRefOid: "b", commits: { nodes: [{ commit: { oid, status: mark && { context: mark } } }] } }) });
+    read: async () => ({ ...QUIET, body: "", state: "OPEN", isDraft: false, baseRefName: "main", labels: { nodes: [] }, headRefName: "fix", headRefOid: "b", commits: { nodes: [{ commit: { oid, status: mark && { context: mark } } }] } }) });
   assert.equal(await says(good), null); assert.equal(await says(null, new Map()), null);
   for (const mark of [null, { ...good, state: "ERROR" }, { ...good, state: "PENDING" }, { ...good, createdAt: "2026-12-29T00:00:01Z" }, { ...good, creator: { login: "al" } }, { ...good, creator: null }, { ...good, targetUrl: pullUrl(2) }, { ...good, description: "x" }]) assert.match(await says(mark), /#1 was taken off the train/);
   // An answer about another commit, or about none, says nothing about this one.
@@ -405,7 +406,7 @@ test("a mark that was taken back or replaced while the others were asked lands n
 test("a mark that was taken back while a later one was asked lands nothing", async () => {
   const when = "2026-12-29T00:00:00Z", was = { login: "bo", at: Date.parse(when), read: "0123456789ab" }, asked = [];
   let mark = { context: "train", state: "SUCCESS", createdAt: when, targetUrl: pullUrl(1), description: clearWords(1, "bo", was.read), creator: { login: "bo" } }, turn = "";
-  const page = (n) => ({ body: "", state: "OPEN", isDraft: false, baseRefName: "main", labels: { nodes: [] }, headRefName: "x", headRefOid: "b", commits: { nodes: [{ commit: { oid: "b", status: n === 1 ? { context: mark } : null } }] } });
+  const page = (n) => ({ ...QUIET, body: "", state: "OPEN", isDraft: false, baseRefName: "main", labels: { nodes: [] }, headRefName: "x", headRefOid: "b", commits: { nodes: [{ commit: { oid: "b", status: n === 1 ? { context: mark } : null } }] } });
   const go = (more) => { asked.length = 0; return stands([{ number: 1, sha: "b", from: "ann/one" }, { number: 2, sha: "b", from: "ann/two" }], { marks: new Map([[1, was]]),
     halt: () => { asked.push("halt"); if (turn === "halt") mark = { ...mark, state: "ERROR" }; return null; }, runsOf: async () => { asked.push("runs"); return [{ head_branch: "main", event: "push", run_number: 1, conclusion: "success" }]; },
     read: async (n) => { asked.push(n); if (n === 2 && turn === "two") mark = { ...mark, state: "ERROR" }; return page(n); }, together: async (numbers) => { asked.push(numbers.join()); return numbers.map(page); }, ...more }); };
@@ -417,6 +418,24 @@ test("a mark that was taken back while a later one was asked lands nothing", asy
   const questions = [], asks = async (q) => { questions.push(q); return { p1: page(1), p2: page(2) }; };
   assert.equal(await go({ together: (numbers) => readBacks(numbers, asks) }), null); assert.equal(questions.length, 1); assert.match(questions[0], /p1: pullRequest\(number: 1\) \{ .*context\(name: "train"\).* p2: pullRequest\(number: 2\) \{ /);
   for (const together of [async () => { throw new Error("no"); }, async () => [page(1)], async () => [page(1), null]]) assert.match(await go({ together }), /couldn't say whether #[12] may still land/);
+});
+test("somebody who speaks up while the others are asked stops a cleared one, and only that", async () => {
+  const when = "2026-12-29T00:00:00Z", late = "2026-12-29T00:00:01Z", was = { login: "bo", at: Date.parse(when), read: "0123456789ab" }, list = (...nodes) => ({ totalCount: nodes.length, nodes });
+  const mark = { context: "train", state: "SUCCESS", createdAt: when, targetUrl: pullUrl(1), description: clearWords(1, "bo", was.read), creator: { login: "bo" } };
+  const page = (more) => ({ ...QUIET, body: "", state: "OPEN", isDraft: false, baseRefName: "main", labels: { nodes: [] }, headRefName: "fix", headRefOid: "b", commits: { nodes: [{ commit: { oid: "b", status: { context: mark } } }] }, ...more });
+  const go = (first, last, marks = new Map([[1, was]])) => stands([{ number: 1, sha: "b", from: "ann/fix" }], { marks, halt: () => null, runsOf: async () => [{ head_branch: "main", event: "push", run_number: 1, conclusion: "success" }], read: async () => page(first), together: async () => [page(last)] });
+  const word = { author: { login: "al" }, authorAssociation: "MEMBER", createdAt: late, lastEditedAt: null }, review = { author: { login: "al" }, authorAssociation: "MEMBER", state: "COMMENTED", submittedAt: late, lastEditedAt: null };
+  const early = "2026-12-28T00:00:00Z", fine = { comments: list({ ...word, createdAt: early }), reviews: list({ ...review, submittedAt: early }) };
+  assert.equal(await go(fine, fine), null);
+  for (const [said, why] of [[{ comments: list(word) }, /#1 can't land: al said something after/], [{ comments: list({ ...word, createdAt: early, lastEditedAt: late }) }, /al said something after/], [{ reviews: list(review) }, /al said something after/], [{ reviews: list({ ...review, submittedAt: early, state: "CHANGES_REQUESTED" }) }, /al asked for changes/],
+    [{ comments: undefined }, /couldn't say whether anybody spoke up about #1/], [{ reviews: null }, /couldn't say whether anybody/], [{ comments: { totalCount: 2, nodes: [{ ...word, createdAt: early }] } }, /couldn't say whether anybody/], [{ reviews: { totalCount: 1, nodes: [] } }, /couldn't say whether anybody/]]) {
+    assert.match(await go(said, fine), why); assert.match(await go(fine, said), why);
+    // A small one that nobody cleared goes by the rules it always had.
+    assert.equal(await go(said, said, new Map()), null);
+  }
+  // Both questions really ask for what was said.
+  const asked = []; await readBacks([1], async (q) => { asked.push(q); return { p1: page() }; });
+  assert.match(asked[0], /comments\(last: 100\) \{ totalCount .* reviews\(last: 100\) \{ totalCount /);
 });
 test("small ones that came first never keep a cleared one from leaving", () => repo(async ({ here, base, pull }) => {
   const small = Array.from({ length: MOST }, (_, i) => pull(i + 1, { [`f${i}`]: "x\n" })), read = { ...pull(99, { f0: "y\n", z: "1\n" }), cleared: true }, more = { base, history: [], at };

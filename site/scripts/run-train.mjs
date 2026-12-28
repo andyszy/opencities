@@ -5,7 +5,7 @@
 // Everything here runs the code on main. The files of a pull request are only read, and never run.
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { MARK, TRAIN, OWNER, ask, askAll, broken, forTrain, label, mergers, minutesLeft, push, readOne, readPull, sameMark, smallOnes, still, thankFor } from "./auto-merge.mjs";
+import { MARK, SAID, TRAIN, OWNER, ask, askAll, broken, forTrain, label, mergers, minutesLeft, objection, push, readOne, readPull, sameMark, smallOnes, still, thankFor } from "./auto-merge.mjs";
 import { must, REPO, run } from "./pull-request.mjs";
 import { thank } from "./thank.mjs";
 import { blame, fullFor, mends, noteOf, standing } from "./take-back.mjs";
@@ -40,7 +40,7 @@ async function history() {
 }
 /** The newest clear answer of the checks on main itself, from the runs that only a push to main starts. The very newest commit is usually still being checked, so an older answer counts until then: "success", "failure" or undefined. */
 export const mainSays = (runs) => runs.filter((r) => r.head_branch === "main" && r.event === "push" && /^(success|failure)$/.test(r.conclusion)).sort((a, b) => b.run_number - a.run_number)[0]?.conclusion;
-const RED = "the checks on main itself fail", BACK = `{ body state isDraft baseRefName lastEditedAt headRefName headRefOid labels(first: 100) { nodes { name } } author { __typename login } commits(last: 1) { nodes { commit { oid status { context(name: "${MARK}") { context state description targetUrl createdAt creator { login } } } } } } }`, readBack = async (number) => (await ask(`pullRequest(number: ${number}) ${BACK}`)).pullRequest;
+const RED = "the checks on main itself fail", BACK = `{ body state isDraft baseRefName lastEditedAt headRefName headRefOid labels(first: 100) { nodes { name } } author { __typename login } commits(last: 1) { nodes { commit { oid status { context(name: "${MARK}") { context state description targetUrl createdAt creator { login } } } } } } ${SAID} }`, readBack = async (number) => (await ask(`pullRequest(number: ${number}) ${BACK}`)).pullRequest;
 /** The same for several in one question, so none can change while GitHub is asked about another. */
 export const readBacks = async (numbers, asks = ask) => { const all = await asks(numbers.map((n) => `p${n}: pullRequest(number: ${n}) ${BACK}`).join(" ")); return numbers.map((n) => all[`p${n}`]); };
 /** While the checks on main fail, a train may carry only the pull request that takes back the merge that broke them, and nothing with it, so main can work again. It lands only on the version of main that it was checked on, so `moved` stops it. Null when `cars` is just that, or why not.
@@ -60,13 +60,17 @@ const PASS = "the checks on main pass now, so nothing needs taking back", isBack
 /** What the checks on main allow these cars, from their newest clear answer `main`. A pull request that takes something back goes only while the failure that it mends still stands. */
 export const byMain = async (cwd, cars, main, at = {}) => main === "success" ? (cars.some(isBack) && `${PASS}, and ${cars.filter(isBack).map((c) => `#${c.number}`).join(", ")} would take a change back`) || null : main ? await whileRed(cwd, cars, at) : "the checks on main gave no answer yet";
 const mainRuns = async () => JSON.parse(await must("gh", ["api", `repos/${REPO}/actions/workflows/check.yml/runs?branch=main&event=push&per_page=100`])).workflow_runs;
-/** Whether a car may still ride by its own page: at the same commit, open, not on hold and not taken off. When a person cleared it, their mark must also be the very one in `marks`. An answer about another commit counts for nothing. Null when it may, or why not. */
+/** Whether a car may still ride by its own page: at the same commit, open, not on hold and not taken off. When a person cleared it, their mark must also be the very one in `marks`, and nobody may have spoken up since. An answer about another commit counts for nothing. Null when it may, or why not. */
 function gone(c, pr, was) {
   if (!pr) return `GitHub couldn't say whether #${c.number} may still land`;
   const commit = pr.commits?.nodes?.[0]?.commit, mark = commit?.status?.context;
   if (!c.sha || pr.headRefOid !== c.sha || commit?.oid !== c.sha) return `#${c.number} changed after it was checked`;
   if (pr.state !== "OPEN" || pr.isDraft !== false || pr.baseRefName !== "main" || !Array.isArray(pr.labels?.nodes) || pr.labels.nodes.some((l) => l.name === "hold")) return `#${c.number} was closed or put on hold after it was checked`;
-  return (mark && mark.state !== "SUCCESS") || (was && !sameMark(mark, c.number, was)) ? `#${c.number} was taken off the train after it was checked` : null;
+  if ((mark && mark.state !== "SUCCESS") || (was && !sameMark(mark, c.number, was))) return `#${c.number} was taken off the train after it was checked`;
+  if (!was) return null;
+  if ([pr.comments, pr.reviews].some((l) => !Array.isArray(l?.nodes) || l.nodes.length !== l.totalCount)) return `GitHub couldn't say whether anybody spoke up about #${c.number}`;
+  const no = objection({ author: pr.author?.login, comments: pr.comments.nodes, reviews: pr.reviews.nodes }, was);
+  return no ? `#${c.number} can't land: ${no}` : null;
 }
 /** Whether this one takes a change back, by its own page now. */
 const takes = (c, pr) => Boolean(noteOf(pr.body ?? "") || isBack(c) || pr.headRefName?.startsWith("take-back/"));

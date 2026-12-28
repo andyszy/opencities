@@ -127,8 +127,10 @@ export const stopped = (labels) => labels.slice(0, 10).filter((l) => l.includes(
 const names = (list) => (list?.nodes ?? []).map((l) => l.name);
 /** Where the checks of a pull request come from. Another workflow could have jobs of the same names. */
 const FROM = `pull_request /${REPO}/actions/workflows/check.yml`;
+/** What people said on a pull request, as `objection` needs it. */
+export const SAID = "comments(last: 100) { totalCount nodes { author { login } authorAssociation createdAt lastEditedAt } } reviews(last: 100) { totalCount nodes { author { login } authorAssociation state submittedAt lastEditedAt } }";
 const FIELDS = `number title body lastEditedAt createdAt state isDraft mergeable baseRefName headRefName headRefOid headRepository { nameWithOwner } headRepositoryOwner { login } author { __typename login } labels(first: 100) { totalCount nodes { name } }
-  comments(last: 100) { totalCount nodes { author { login } authorAssociation createdAt lastEditedAt } } reviews(last: 100) { totalCount nodes { author { login } authorAssociation state submittedAt lastEditedAt } }
+  ${SAID}
   files(first: 60) { totalCount nodes { path changeType } } timelineItems(itemTypes: [BASE_REF_CHANGED_EVENT, AUTOMATIC_BASE_CHANGE_SUCCEEDED_EVENT]) { filteredCount }
   commits(last: 1) { totalCount nodes { commit { oid status { context(name: "${MARK}") { context state description targetUrl createdAt creator { login __typename } } } statusCheckRollup { contexts(first: 100) { totalCount nodes { ... on CheckRun { name conclusion checkSuite { app { slug } workflowRun { event workflow { resourcePath } } } } ... on StatusContext { context state description createdAt creator { login } } } } } } } }`;
 /** The answer in which every error is that something doesn't exist, or null. */
