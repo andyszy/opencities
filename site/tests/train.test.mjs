@@ -6,9 +6,11 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { everChanged, MOST, PARTS, STEP, confirm, fetchCars, historyOf, joinCars, joinsAs, keyOf, makeTrain, nameOf, nextTrain, readAs, readTrain, readWord, sinceRead } from "../scripts/train.mjs";
 import { clearWords, joinMain, pullUrl } from "../scripts/auto-merge.mjs";
-import { anyCleared, byMain, choose, land, mainSays, ours, stands, waits, whileRed } from "../scripts/run-train.mjs";
+import { anyCleared, byMain, choose, land, mainSays, ours, stands as standsAt, waits, whileRed } from "../scripts/run-train.mjs";
 import { bodyOf, standing, undo } from "../scripts/take-back.mjs";
 import { checkOf, decide } from "../scripts/release.mjs";
+/** As `stands`, with a commit that fits the head, which most answers here leave out. */
+const stands = (cars, more) => standsAt(cars, { ...more, read: async (n) => { const pr = await more.read(n); return pr && { commits: { nodes: [{ commit: { oid: pr.headRefOid, status: null } }] }, ...pr }; } });
 // Taking back is switched on for these tests. One test switches it off.
 process.env.TAKE_BACK = "on";
 
@@ -395,9 +397,20 @@ test("a mark that was taken back or replaced while the others were asked lands n
     read: async () => ({ body: "", state: "OPEN", isDraft: false, baseRefName: "main", labels: { nodes: [] }, headRefName: "fix", headRefOid: "b", commits: { nodes: [{ commit: { oid, status: mark && { context: mark } } }] } }) });
   assert.equal(await says(good), null); assert.equal(await says(null, new Map()), null);
   for (const mark of [null, { ...good, state: "ERROR" }, { ...good, state: "PENDING" }, { ...good, createdAt: "2026-12-29T00:00:01Z" }, { ...good, creator: { login: "al" } }, { ...good, creator: null }, { ...good, targetUrl: pullUrl(2) }, { ...good, description: "x" }]) assert.match(await says(mark), /#1 was taken off the train/);
-  assert.match(await says(good, undefined, "c"), /taken off/);
+  // An answer about another commit, or about none, says nothing about this one.
+  for (const oid of ["c", null]) for (const marks of [undefined, new Map()]) assert.match(await says(marks ? null : good, marks, oid), /#1 changed after/);
   // A small one that nobody cleared can still be taken off.
   assert.match(await says({ ...good, state: "ERROR" }, new Map()), /taken off/);
+});
+test("a mark that was taken back while a later one was asked lands nothing", async () => {
+  const when = "2026-12-29T00:00:00Z", was = { login: "bo", at: Date.parse(when), read: "0123456789ab" }, asked = [];
+  let mark = { context: "train", state: "SUCCESS", createdAt: when, targetUrl: pullUrl(1), description: clearWords(1, "bo", was.read), creator: { login: "bo" } }, turn = "";
+  const go = () => { asked.length = 0; return stands([{ number: 1, sha: "b", from: "ann/one" }, { number: 2, sha: "b", from: "ann/two" }], { marks: new Map([[1, was]]),
+    halt: () => { asked.push("halt"); if (turn === "halt") mark = { ...mark, state: "ERROR" }; return null; }, runsOf: async () => { asked.push("runs"); return [{ head_branch: "main", event: "push", run_number: 1, conclusion: "success" }]; },
+    read: async (n) => { asked.push(n); if (n === 2 && turn === "two") mark = { ...mark, state: "ERROR" }; return { body: "", state: "OPEN", isDraft: false, baseRefName: "main", labels: { nodes: [] }, headRefName: "x", headRefOid: "b", commits: { nodes: [{ commit: { oid: "b", status: n === 1 ? { context: mark } : null } }] } }; } }); };
+  assert.equal(await go(), null); assert.deepEqual(asked, [1, 2, "halt", 1, "runs"]);
+  const good = mark;
+  for (turn of ["two", "halt"]) { mark = good; assert.match(await go(), /#1 was taken off the train/); }
 });
 test("small ones that came first never keep a cleared one from leaving", () => repo(async ({ here, base, pull }) => {
   const small = Array.from({ length: MOST }, (_, i) => pull(i + 1, { [`f${i}`]: "x\n" })), read = { ...pull(99, { f0: "y\n", z: "1\n" }), cleared: true }, more = { base, history: [], at };

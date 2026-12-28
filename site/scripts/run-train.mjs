@@ -58,7 +58,15 @@ const PASS = "the checks on main pass now, so nothing needs taking back", isBack
 /** What the checks on main allow these cars, from their newest clear answer `main`. A pull request that takes something back goes only while the failure that it mends still stands. */
 export const byMain = async (cwd, cars, main, at = {}) => main === "success" ? (cars.some(isBack) && `${PASS}, and ${cars.filter(isBack).map((c) => `#${c.number}`).join(", ")} would take a change back`) || null : main ? await whileRed(cwd, cars, at) : "the checks on main gave no answer yet";
 const mainRuns = async () => JSON.parse(await must("gh", ["api", `repos/${REPO}/actions/workflows/check.yml/runs?branch=main&event=push&per_page=100`])).workflow_runs;
-/** Asked last, right before the push, because each can change while the others are asked: the failed check that a take-back mends is still that very attempt, finished and failed, too many were not taken back meanwhile, and the newest clear answer of the checks on main still fails for a take-back and passes for anything else. From that same last list of the checks on main, the failed check that a take-back mends must still be the first failure after the newest pass, at that attempt, so a rerun started meanwhile, or a newer version that passed, stops it even when a later one fails too. Every car is read, so a branch with another name can't slip past, and one that was closed, made a draft or got the label "hold" meanwhile lands nothing. Neither does one that was taken off the train, or whose mark isn't the very one in `marks` any more. While main fails, only `grant`, what `whileRed` let through on the main `base` in this same try, may go. Null when all of it stands, or why not. The other options are only for the tests. */
+/** Whether a car may still ride by its own page: at the same commit, open, not on hold and not taken off. When a person cleared it, their mark must also be the very one in `marks`. An answer about another commit counts for nothing. Null when it may, or why not. */
+function gone(c, pr, was) {
+  if (!pr) return `GitHub couldn't say whether #${c.number} may still land`;
+  const commit = pr.commits?.nodes?.[0]?.commit, mark = commit?.status?.context;
+  if (!c.sha || pr.headRefOid !== c.sha || commit?.oid !== c.sha) return `#${c.number} changed after it was checked`;
+  if (pr.state !== "OPEN" || pr.isDraft !== false || pr.baseRefName !== "main" || !Array.isArray(pr.labels?.nodes) || pr.labels.nodes.some((l) => l.name === "hold")) return `#${c.number} was closed or put on hold after it was checked`;
+  return (mark && mark.state !== "SUCCESS") || (was && !sameMark(mark, c.number, was)) ? `#${c.number} was taken off the train after it was checked` : null;
+}
+/** Asked last, right before the push, because each can change while the others are asked: the failed check that a take-back mends is still that very attempt, finished and failed, too many were not taken back meanwhile, and the newest clear answer of the checks on main still fails for a take-back and passes for anything else. From that same last list of the checks on main, the failed check that a take-back mends must still be the first failure after the newest pass, at that attempt, so a rerun started meanwhile, or a newer version that passed, stops it even when a later one fails too. Every car is read, so a branch with another name can't slip past, and one that was closed, made a draft or got the label "hold" meanwhile lands nothing. Neither does one that was taken off the train, or whose mark isn't the very one in `marks` any more. Those that a person cleared are read once more after everything else but main's checks, because they let the train skip the wait. While main fails, only `grant`, what `whileRed` let through on the main `base` in this same try, may go. Null when all of it stands, or why not. The other options are only for the tests. */
 export async function stands(cars, { grant = null, base = null, marks = new Map(), read = readBack, runOf = async (id) => JSON.parse(await must("gh", ["api", `repos/${REPO}/actions/runs/${id}`])), halt = () => broken(), cap = (pr, c) => fullFor(pr.author?.login, c.number), runsOf = mainRuns, first = () => standing(process.cwd()), on = taking() } = {}) {
   // Only what `whileRed` let through in this same try may land while main fails. Nothing in a pull request's own text counts for that, as somebody can change it.
   if (grant && (cars.length !== 1 || cars[0].number !== grant.number || cars[0].sha !== grant.sha || !base || grant.base !== base)) return `#${grant.number} changed after it was checked`;
@@ -66,10 +74,8 @@ export async function stands(cars, { grant = null, base = null, marks = new Map(
   for (const c of cars) {
     const pr = await read(c.number).catch(() => null);
     if (!pr) return `GitHub couldn't say whether #${c.number} takes a change back`;
-    if (!c.sha || pr.headRefOid !== c.sha) return `#${c.number} changed after it was checked`;
-    if (pr.state !== "OPEN" || pr.isDraft !== false || pr.baseRefName !== "main" || !Array.isArray(pr.labels?.nodes) || pr.labels.nodes.some((l) => l.name === "hold")) return `#${c.number} was closed or put on hold after it was checked`;
-    const commit = pr.commits?.nodes?.[0]?.commit, mark = commit?.status?.context, was = marks.get(c.number);
-    if ((mark && mark.state !== "SUCCESS") || (was && (commit?.oid !== c.sha || !sameMark(mark, c.number, was)))) return `#${c.number} was taken off the train after it was checked`;
+    const why = gone(c, pr, marks.get(c.number));
+    if (why) return why;
     if (!grant && !noteOf(pr.body ?? "") && !isBack(c) && !pr.headRefName?.startsWith("take-back/")) continue;
     back.push(`#${c.number}`);
     if (!on) return `${OFF}, and #${c.number} would take a change back`;
@@ -84,6 +90,8 @@ export async function stands(cars, { grant = null, base = null, marks = new Map(
   if (stop) return stop.replace(/\.$/, "");
   // Main and its pushes are read before the list of checks, which comes last, so nothing can change between that list and the answer.
   const judge = grant ? await Promise.resolve().then(first).catch(() => null) : null;
+  const late = (await Promise.all(cars.filter((c) => marks.has(c.number)).map(async (c) => gone(c, await read(c.number).catch(() => null), marks.get(c.number))))).find(Boolean);
+  if (late) return late;
   const runs = await runsOf().catch(() => null), now = Array.isArray(runs) ? mainSays(runs) : undefined;
   const blocked = judge && Array.isArray(runs) ? await judge(runs).catch(() => null) : null;
   if (grant && (blocked?.id !== grant.run || blocked.attempt !== grant.attempt)) return `the failed check that #${grant.number} mends doesn't stand as it was any more`;
