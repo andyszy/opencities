@@ -164,11 +164,11 @@ export const buildingFragment = /* glsl */ `
   ${skylight}
   uniform vec3 uTone[4]; uniform float uHelp; uniform float uShow; uniform vec3 uWalls[6]; uniform vec3 uRoofs[3]; uniform float uStorm; uniform float uHours; uniform vec3 uSky;
   ${mirror}
-  // The shared map draws many places at once, so it has no style of its own.
+  // A city's style never changes. Compile away the wall and roof details of other styles.
   #ifdef TILED
-  #define uDistrict (-1.0)
+  const float uDistrict = -1.0; // The shared map has no style of its own.
   #else
-  uniform float uDistrict;
+  const float uDistrict = float(DISTRICT);
   #endif
   varying vec2 vWall; flat varying vec4 vBuild; varying vec3 vNormal2; varying vec3 vPos; varying float vDist;
   uniform vec4 uFront; // inset, sill, frame contrast, brick threshold

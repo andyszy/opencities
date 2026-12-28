@@ -261,5 +261,7 @@ test("place-specific palettes retain the district selected by style name", async
   for (const [style, expected] of [["new-york", 0], ["washington", 1], ["paris", 2], ["london", 3], ["city", -1]]) {
     const city = await cityOf(t, { style, look: { ...STYLES.city } });
     assert.equal(city.district, expected, style);
+    const buildings = city.early.children.filter(mesh => mesh.material.uniforms.uPainted);
+    assert.deepEqual(buildings.map(mesh => mesh.material.defines.DISTRICT), [expected, expected], style);
   }
 });
