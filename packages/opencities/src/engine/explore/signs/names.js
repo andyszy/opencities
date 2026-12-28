@@ -2,31 +2,81 @@ export function outerRight(sign) {
     return (sign.outer ?? sign.arrow) === 'right';
 }
 const cities = {
+    'san-francisco-chinatown': ['sf chinatown'], 'new-york-chinatown': ['manhattan chinatown'],
+    'los-angeles-chinatown': ['la chinatown'], 'honolulu-chinatown': [],
+    'vancouver-chinatown': [], 'london-chinatown': [], 'london-banglatown': ['banglatown'],
+    'toronto-koreatown': [],
     'san-francisco': ['san francisco', 'sf'],
+    'new-york': ['new york', 'new york city', 'nyc', 'manhattan', 'brooklyn', 'queens', 'bronx', 'staten island'],
     'los-angeles': ['los angeles', 'la'],
+    'los-angeles-historic': ['historic la', 'historic los angeles'],
+    london: ['london', 'city of london', 'westminster'],
     'new-orleans': ['french quarter', 'vieux carre', 'new orleans french quarter'],
     korea: ['seoul', '서울', '서울특별시', 'busan', 'incheon', 'gimpo', 'south korea', 'korea'],
+    paris: ['paris'],
     berlin: ['berlin'],
     tokyo: ['tokyo', '東京', '東京都'],
     'hong-kong': ['hong kong', '香港', 'kowloon'],
     waikiki: ['waikiki', 'honolulu waikiki'],
+    honolulu: ['honolulu'],
     chicago: ['chicago'],
+    lisbon: ['lisboa'], rome: ['roma'], venice: ['venezia'], florence: ['firenze'],
+    madrid: [], barcelona: [], amsterdam: [], vienna: ['wien'], prague: ['praha'],
+    budapest: [], copenhagen: ['kobenhavn'], stockholm: [], helsinki: ['helsingfors'],
+    brussels: ['bruxelles', 'brussel'], dublin: ['baile atha cliath'], edinburgh: [],
+    liverpool: [], athens: ['αθηνα'], istanbul: [], zurich: [],
+    boston: [], philadelphia: [], 'washington-dc': ['washington', 'washington d c', 'dc'],
+    seattle: [], portland: [], 'miami-beach': [], 'beverly-hills': [], 'santa-fe': [],
+    savannah: [], toronto: [], montreal: [], vancouver: [], 'mexico-city': ['ciudad de mexico', 'cdmx'],
+    havana: ['la habana'], 'san-juan': [],
+    singapore: ['新加坡'], bangkok: ['กรุงเทพมหานคร'], taipei: ['台北', '臺北', '台北市', '臺北市'],
+    shanghai: ['上海', '上海市'], beijing: ['北京', '北京市'], macau: ['macao', '澳門', '澳门'],
+    mumbai: ['bombay'], dubai: ['دبي'], jerusalem: ['ירושלים', 'القدس'],
+    'buenos-aires': [], 'rio-de-janeiro': ['rio'], sydney: [], wellington: [], 'cape-town': ['kaapstad'],
 };
 const countries = {
-    'san-francisco': 'us', 'los-angeles': 'us', 'new-orleans': 'us',
-    chicago: 'us', waikiki: 'us', korea: 'kr', berlin: 'de',
+    'san-francisco-chinatown': 'us', 'new-york-chinatown': 'us', 'los-angeles-chinatown': 'us',
+    'honolulu-chinatown': 'us', 'vancouver-chinatown': 'ca', 'toronto-koreatown': 'ca',
+    'london-chinatown': 'gb', 'london-banglatown': 'gb',
+    'san-francisco': 'us', 'new-york': 'us', 'los-angeles': 'us', 'new-orleans': 'us',
+    'los-angeles-historic': 'us', honolulu: 'us',
+    chicago: 'us', waikiki: 'us', london: 'gb', korea: 'kr', paris: 'fr', berlin: 'de',
     tokyo: 'jp', 'hong-kong': 'hk',
+    lisbon: 'pt', rome: 'it', venice: 'it', florence: 'it', madrid: 'es', barcelona: 'es',
+    amsterdam: 'nl', vienna: 'at', prague: 'cz', budapest: 'hu', copenhagen: 'dk',
+    stockholm: 'se', helsinki: 'fi', brussels: 'be', dublin: 'ie', edinburgh: 'gb',
+    liverpool: 'gb', athens: 'gr', istanbul: 'tr', zurich: 'ch',
+    boston: 'us', philadelphia: 'us', 'washington-dc': 'us', seattle: 'us', portland: 'us',
+    'miami-beach': 'us', 'beverly-hills': 'us', 'santa-fe': 'us', savannah: 'us',
+    toronto: 'ca', montreal: 'ca', vancouver: 'ca', 'mexico-city': 'mx', havana: 'cu', 'san-juan': 'pr',
+    singapore: 'sg', bangkok: 'th', taipei: 'tw', shanghai: 'cn', beijing: 'cn', macau: 'mo',
+    mumbai: 'in', dubai: 'ae', jerusalem: 'il',
+    'buenos-aires': 'ar', 'rio-de-janeiro': 'br', sydney: 'au', wellington: 'nz', 'cape-town': 'za',
 };
 // South, west, north, east. These are lookup hints, not municipal boundaries.
 const boxes = {
     'san-francisco': [37.707, -122.52, 37.834, -122.35],
     'los-angeles': [33.70, -118.67, 34.34, -118.15],
+    honolulu: [21.255, -157.95, 21.37, -157.64],
+    london: [51.28, -0.51, 51.69, 0.34],
     korea: [33.1, 126.1, 38.62, 129.7],
+    paris: [48.81, 2.22, 48.91, 2.48],
     berlin: [52.33, 13.08, 52.68, 13.77],
     tokyo: [35.51, 139.55, 35.9, 139.93],
     'hong-kong': [22.15, 113.82, 22.56, 114.44],
     chicago: [41.64, -87.95, 42.03, -87.52],
 };
+// Follow the Hudson past Manhattan; keep Staten Island separate across the harbour.
+const newYork = [
+    [40.698, -74.023], [40.750, -74.011], [40.805, -73.982], [40.883, -73.929],
+    [40.915, -73.910], [40.882, -73.782], [40.838, -73.765], [40.805, -73.790],
+    [40.755, -73.700], [40.725, -73.730], [40.650, -73.725], [40.611, -73.765],
+    [40.592, -73.740], [40.540, -73.945], [40.570, -74.015], [40.640, -74.045],
+];
+const statenIsland = [
+    [40.496, -74.256], [40.550, -74.248], [40.640, -74.205], [40.650, -74.085],
+    [40.603, -74.047], [40.545, -74.118], [40.500, -74.222],
+];
 // Canal, Rampart, Esplanade and the bend of the Mississippi.
 const quarter = [
     [29.9490, -90.0624], [29.9569, -90.0730], [29.9666, -90.0639],
@@ -51,21 +101,35 @@ function key(text = '') {
     return text.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC')
         .toLowerCase().replace(/[-_,.\s]+/g, ' ').trim();
 }
+const byName = new Map();
+for (const id of Object.keys(cities)) {
+    if (id !== 'new-orleans')
+        byName.set(key(id), id);
+    for (const alias of cities[id])
+        byName.set(key(alias), id);
+}
 function localStyle(place, lat, lon) {
     if (lat !== undefined && lon !== undefined) {
         if (inside(lat, lon, quarter))
             return 'new-orleans';
         if (inside(lat, lon, waikiki))
             return 'waikiki';
-        if (['new orleans', 'nola', 'honolulu', ...cities['new-orleans'], ...cities.waikiki].includes(place))
+        if (inside(lat, lon, newYork) || inside(lat, lon, statenIsland))
+            return 'new-york';
+        if (cities['new-york'].includes(place))
+            return;
+        if (['new orleans', 'nola', ...cities['new-orleans'], ...cities.waikiki].includes(place))
             return;
         for (const id of Object.keys(boxes)) {
             const [s, w, n, e] = boxes[id];
-            if (lat >= s && lat <= n && lon >= w && lon <= e)
+            if (lat >= s && lat <= n && lon >= w && lon <= e) {
+                if (id === 'los-angeles' && place === 'beverly hills')
+                    return 'beverly-hills';
                 return id;
+            }
         }
     }
-    return Object.keys(cities).find(id => cities[id].includes(place));
+    return byName.get(place);
 }
 export function styleFor({ city, country, lat, lon }) {
     const id = localStyle(key(city), lat, lon);
@@ -86,9 +150,17 @@ const endings = {
     PKWY: ['PARKWAY', 'PKWY'], CIR: ['CIRCLE', 'CIR'], SQ: ['SQUARE', 'SQ'],
 };
 export function abbreviate(style, input) {
+    if (style === 'san-francisco-chinatown')
+        return abbreviate('san-francisco', input);
+    if (style === 'new-york-chinatown')
+        return abbreviate('new-york', input);
+    if (style === 'los-angeles-chinatown')
+        return abbreviate('los-angeles', input);
+    if (style === 'honolulu-chinatown')
+        return abbreviate('honolulu', input);
     let name = input.normalize('NFC').trim().replace(/\s+/g, ' ');
     let prefix = '', suffix = '';
-    if (['san-francisco', 'los-angeles', 'chicago', 'waikiki', 'new-orleans'].includes(style)) {
+    if (['san-francisco', 'new-york', 'los-angeles', 'los-angeles-historic', 'chicago', 'waikiki', 'honolulu', 'new-orleans', 'beverly-hills', 'boston', 'santa-fe'].includes(style)) {
         const words = name.split(' ');
         const last = words[words.length - 1].toUpperCase().replace(/\.$/, '');
         const type = Object.entries(endings).find(([, list]) => list.includes(last))?.[0];
@@ -106,14 +178,25 @@ export function abbreviate(style, input) {
             name = [name.toUpperCase(), suffix].filter(Boolean).join(' ');
             suffix = '';
             break;
+        case 'new-york':
         case 'chicago': {
             name = name.toUpperCase().replace(/^(NORTH|SOUTH|EAST|WEST)(?= )/, d => directions[d]);
-            if (/^[NSEW]\.? /.test(name)) {
+            if (style === 'new-york') {
+                name = name.replace(/\b(\d+)(ST|ND|RD|TH)\b/g, '$1');
+                if (suffix === 'AVE')
+                    suffix = 'AV';
+            }
+            else if (/^[NSEW]\.? /.test(name)) {
                 prefix = name[0];
                 name = name.slice(name.indexOf(' ') + 1);
             }
             break;
         }
+        case 'los-angeles-historic':
+            name = name.toUpperCase().replace(/^(NORTH|SOUTH|EAST|WEST)(?= )/, d => directions[d] + '.');
+            if (suffix)
+                suffix += '.';
+            break;
         case 'los-angeles':
             name = name.replace(/^(North|South|East|West)(?= )/i, d => directions[d.toUpperCase()]);
             if (suffix === 'BLVD')
@@ -122,6 +205,16 @@ export function abbreviate(style, input) {
                 suffix = 'AV';
             suffix = suffix.slice(0, 1) + suffix.slice(1).toLowerCase();
             break;
+        case 'santa-fe':
+            if (name.toUpperCase().endsWith(' TRAIL')) {
+                name = name.slice(0, -6);
+                suffix = 'TL';
+            }
+            name = name.toUpperCase();
+            break;
+        case 'beverly-hills':
+        case 'boston':
+        case 'honolulu':
         case 'waikiki':
             name = name.toUpperCase();
             if (suffix === 'AVE')
@@ -134,6 +227,12 @@ export function abbreviate(style, input) {
             name = name.replace(/^(?:st\.?|saint) /i, 'St. ').replace(/^(?:gov\.?|governor) Nicholls$/i, 'Gov. Nicholls');
             suffix = '';
             break;
+        case 'sydney':
+            name = name.replace(/ (?:street|st\.?)$/i, ' St');
+            break;
+        case 'paris':
+        case 'london':
+            name = name.toUpperCase();
     }
     return { name, prefix, suffix };
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import * as THREE from "three";
-import { addSigns, cornersFrom, english, plated, restyle, signStyle } from "../src/builder/signs.mjs";
+import { addSigns, cornersFrom, english, plated, restyle, signPlace, signStyle } from "../src/builder/signs.mjs";
 import { PLATED } from "../src/engine/explore/plate-styles.ts";
 import { stationsFrom, systemsIn } from "../src/builder/stations.mjs";
 import { checkSigns } from "../src/check.mjs";
@@ -13,7 +13,7 @@ import { worldOf } from "../src/engine/explore/collide.ts";
 import { roadsOf } from "../src/engine/explore/roads.ts";
 import { postsOf, signalsNear } from "../src/engine/explore/posts.ts";
 import { fontsFor, measure, toSVG } from "../src/engine/explore/signs/index.js";
-import { faceOf, mountSigns, streetSigns } from "../src/engine/explore/street-signs.ts";
+import { faceOf, mountSigns, street, streetSigns } from "../src/engine/explore/street-signs.ts";
 import { thingsOf } from "../src/engine/explore/things.ts";
 
 const sf = { center: [37.78, -122.42], reach: 1000, id: "us/san-francisco", name: "San Francisco" };
@@ -237,14 +237,56 @@ test("one street gets its French line only in the Quarter", () => {
   }
 });
 
-test("Boston uses six numbers and green, while a plain corner outside Berlin uses seven and no green", () => {
-  const boston = { id: "us/boston", center: [42.36, -71.06], reach: 1000 };
-  const style = signStyle(boston), data = crossing(boston, { name: "Beacon Street" }, { name: "Park Street" });
+test("Boston plates stop across the Charles, and Sydney plates stop at the council boundary", () => {
+  const boston = signPlace(new URL("../../../places/us/boston/", import.meta.url).pathname, { id: "us/boston", center: [42.36, -71.06] });
+  assert.equal(signStyle(boston, [42.356, -71.065]), "boston");
+  assert.equal(signStyle(boston, [42.36, -71.094]), "generic");
+  const sydney = signPlace("", { id: "au/sydney", center: [-33.86, 151.21] });
+  assert.equal(signStyle(sydney, [-33.87, 151.207]), "sydney");
+  assert.equal(signStyle(sydney, [-33.838, 151.207]), "generic");
+  assert.equal(signStyle({ id: "us/portland", center: [43.66, -70.25] }), "generic");
+  assert.deepEqual(fontsFor("sydney", { name: "George Street" }).map(f => f.file), ["cabin-latin-400-normal.woff2"]);
+  assert.match(toSVG("sydney", { name: "George Street" }), /George St</);
+});
+
+test("Irish and Marathi use a mapped local name, never an unrelated translation", () => {
+  const names = (id, center, tags) => crossing({ id, center, reach: 1000 }, tags, { name: "Oak" }).names.find(n => n[0] !== "Oak");
+  assert.deepEqual(names("ie/dublin", [53.34, -6.26], { name: "Cork Hill", "name:ga": "Cnoc Chorcaí" }), ["Cnoc Chorcaí", "Cork Hill"]);
+  assert.deepEqual(names("ie/dublin", [53.34, -6.26], { name: "Cork Hill", "name:fr": "Autre" }), ["Cork Hill"]);
+  assert.deepEqual(names("in/mumbai", [18.95, 72.82], { name: "Pandey Marg", "name:mr": "पांडे मार्ग" }), ["पांडे मार्ग", "Pandey Marg"]);
+});
+
+test("Jerusalem keeps the mapped name first, its other script and the Latin line", () => {
+  const place = { id: "il/jerusalem", center: [31.778, 35.2245], reach: 1000 };
+  const data = crossing(place, { name: "בן יהודה", "name:ar": "بن يهودا", "name:en": "Ben Yehuda" }, { name: "יפו" });
+  assert.deepEqual(data.names[0], ["בן יהודה", "Ben Yehuda", "بن يهودا"]);
+  assert.deepEqual(checkSigns({ ...file, ...data, style: "jerusalem" }, place), []);
+  data.names[0][2] = "Another";
+  assert.ok(checkSigns({ ...file, ...data, style: "jerusalem" }, place).length);
+});
+
+test("only one blade changes on a mixed corner and the same name reverts down the street", () => {
+  const signs = { ...file, id: sf.id, names: [["Grant Avenue"], ["California Street"]] };
+  const inside = [37.792458, -122.405953, 0, 10, 1, 100];
+  const grant = street(signs, inside, 0, 10);
+  assert.equal(grant.style, "san-francisco-chinatown");
+  assert.equal(grant.name2, "都板街");
+  assert.equal(grant.tall, measure(grant.style, { name: "Grant Avenue", name2: grant.name2 }).height);
+  assert.equal(street(signs, inside, 1, 100).style, "san-francisco");
+  assert.equal(street(signs, [37.798778, -122.407227, 0, 10, 1, 100], 0, 10).style, "san-francisco");
+  const dubai = { ...file, id: "ae/dubai", style: "generic", names: [["شارع المجلس", "Al Majlis Street"]] };
+  assert.equal(street(dubai, [25.220382, 55.300058], 0, 0).style, "dubai");
+  assert.equal(street(dubai, [25.21, 55.31], 0, 0).style, "generic");
+});
+
+test("Atlanta uses six numbers and green, while a plain corner outside Berlin uses seven and no green", () => {
+  const atlanta = { id: "us/atlanta", center: [33.75, -84.39], reach: 1000 };
+  const style = signStyle(atlanta), data = crossing(atlanta, { name: "Beacon Street" }, { name: "Park Street" });
   assert.equal(style, "generic");
   assert.equal(data.corners[0].length, 6);
-  assert.deepEqual(checkSigns({ ...file, ...data, style }, boston), []);
-  assert.ok(checkSigns({ ...file, ...data, style, green: undefined }, boston).length);
-  assert.ok(checkSigns({ ...file, ...data, style, corners: [[...data.corners[0], 1]] }, boston).length);
+  assert.deepEqual(checkSigns({ ...file, ...data, style }, atlanta), []);
+  assert.ok(checkSigns({ ...file, ...data, style, green: undefined }, atlanta).length);
+  assert.ok(checkSigns({ ...file, ...data, style, corners: [[...data.corners[0], 1]] }, atlanta).length);
   const berlin = { id: "de/berlin", name: "Berlin", center: [52.67, 13.4], reach: 6000 };
   const mixed = { ...file, style: "berlin", nodes: [1, 2], names: [["One"], ["Two"], ["Αθηνάς", "Athinas"]],
     corners: [[...berlin.center, 0, 90, 1, 0], [52.69, 13.4, 0, 90, 2, 0, 1]] };
@@ -399,7 +441,7 @@ test("stations share pictures only within a system and railings coexist with cor
   assert.ok(!hit(15, 13.2) && !hit(post.x, post.z));
 });
 
-test("one street can have both a district and a plain blade without sharing their pictures", async (t) => {
+test("one street can have both Waikiki and Honolulu blades without sharing their pictures", async (t) => {
   const { renderer, scene, loaded, copies, pen, fonts } = drawing(t), here = worldOf(walls, flat, []);
   const roadsNear = roadsOf([[12, -400, 0, 400, 0], [10, 0, -400, 0, 400], [10, -180, -400, -180, 400]]);
   const mixed = { ...file, style: "waikiki", corners: [[0, 0, 0, 90, 1, 0], [-90, 0, 0, 90, 1, 0, 1]] };
@@ -407,7 +449,7 @@ test("one street can have both a district and a plain blade without sharing thei
   const signs = streetSigns(scene, here, roadsNear, things, mixed, (p) => p, {}, true, "/viewer/");
   const follow = () => signs.follow(renderer, 0, 0, walls);
   follow();
-  assert.deepEqual([...fonts].map((f) => f.family).sort(), ["SMS Libre Baskerville", "SMS Overpass"]);
+  assert.deepEqual([...fonts].map((f) => f.family), ["SMS Roboto Slab"]);
   loaded.resolve();
   await new Promise((resolve) => setImmediate(resolve));
   follow(); follow();
@@ -415,7 +457,7 @@ test("one street can have both a district and a plain blade without sharing thei
   assert.equal(stand.mock.calls.at(-1).arguments[0].length, 4);
   assert.equal(scene.children[0].geometry.drawRange.count, 48 * 6);
   const labels = text.mock.calls.map((c) => c.arguments[0]);
-  assert.ok(labels.includes("Market Street") && labels.includes("MARKET"));
+  assert.ok(labels.includes("MARKET"));
   signs.dispose();
 });
 

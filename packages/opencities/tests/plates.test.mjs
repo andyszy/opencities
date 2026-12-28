@@ -9,6 +9,7 @@ import { AMSTERDAM, LONDON, NEW_YORK, PARIS, PLATED } from "../src/engine/explor
 import { roadsOf } from "../src/engine/explore/roads.ts";
 import { roadFactsOf } from "../src/engine/road-facts.ts";
 import { project } from "../src/builder/geo.mjs";
+import { projectedDistricts } from "../src/engine/explore/signs/districts.js";
 
 test("the kind of street has its own line in Paris", () => { assert.deepEqual(PARIS.lines("Rue des Écouffes"), ["RUE", "DES ÉCOUFFES"]); assert.deepEqual(PARIS.lines("Sous le Pont"), ["", "SOUS LE PONT"]); });
 test("a long name takes two lines", () => {
@@ -52,6 +53,16 @@ for (const id of Object.keys(PLATED)) test(`plates in ${id} are on outside walls
   // One corner in every few, because London has 60,000.
   const all = cornersOf(scene.roads, nameOf, outsideOf(not?.map((ring) => ring.map(spot))), style.bare, style.post).all(), corners = all.filter((_, i) => i % Math.ceil(all.length / 3000) === 0), net = roadsOf(scene.roads), plates = corners.map((c) => (c.post ? onPost(world, net, c, style) : mount(world, c, style))).filter(Boolean);
   assert.ok(plates.length > corners.length * 0.2, `${plates.length} of ${corners.length}`);
+  if (id === "gb/london" || id === "us/new-york") {
+    const district = projectedDistricts(id, spot), signed = new Set();
+    for (const c of all) {
+      const local = district(c.line[0], c.name);
+      if (!local) continue;
+      const own = { ...style, inscription: local };
+      if (c.post ? onPost(world, net, c, own) : mount(world, c, own)) signed.add(c.name);
+    }
+    assert.deepEqual(signed, new Set(id === "gb/london" ? ["Gerrard Street", "Brick Lane"] : ["Canal Street", "Mott Street"]));
+  }
   let astray = 0;
   for (const p of plates) {
     assert.ok(Math.abs(Math.hypot(p.nx, p.nz) - 1) < 1e-6);
