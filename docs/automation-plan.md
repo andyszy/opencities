@@ -1,6 +1,6 @@
 # Automation plan: faster reviews, measured speed, and a daily pulse
 
-**Status:** first proposal, December 28, 2026, for William, Andy, Ben, Boxuan and Ruben. Apart from the fix in #732, nothing here is switched on. Section 9 lists who decides what, and the appendices hold the details.
+**Status:** first proposal, December 28, 2026, for William, Andy, Ben, Boxuan and Ruben. Apart from the fix in #732, nothing here is switched on. Section 9 lists what is decided and what is still open, and the appendices hold the details.
 
 Numbers are **measured** unless the text says **calculated** (worked out from measured numbers or listed prices) or **assumed** (a guess to be checked).
 
@@ -15,10 +15,10 @@ Numbers are **measured** unless the text says **calculated** (worked out from me
 | What was asked for | What we found | What to do first |
 | --- | --- | --- |
 | Automate reviews | 72% of merges fit no rule, usually for several reasons at once. Changing the rules moves a quarter of those | Picture and tour report, advice only, and simple habits that keep a place in its own files |
-| Test graphics speed automatically | It works, but noise hides changes of 1 to 3% | Count draws and triangles on every pull request. Time only changes to the viewer, about eight together. Not built yet |
+| Test graphics speed automatically | It works, but noise hides changes of 1 to 3% | Count draws and triangles on every pull request. Time only changes to the viewer, in trains. Not built yet |
 | Judge realism and delight | A model compares two pictures well. Its 0-100 score isn't reliable yet | A "does anything look broken?" check. No public score |
 | Measure how much is filled | 230 places, 5,018,807 buildings, 32,948 km² | A daily page that leads with buildings |
-| Compare machines and costs | Free GitHub machines and two computers that Andy owns are enough for the proof | Rent no graphics machines yet |
+| Compare machines and costs | Free GitHub machines and butter, a small computer that Andy owns, are enough for the proof | Rent no graphics machines yet |
 
 **The two success metrics from the meeting:**
 
@@ -33,7 +33,11 @@ We sorted all 398 merged pull requests and the 44 open ones by the files they ch
 - **The load is growing and sits with one person.** Merges went from 13 on December 24 to 247 on December 27. William's account did 68% of all merges.
 - **Already automatic:** the checks, tests and build, the size report, Claude's reading of every new version, and merging [small changes](reviewing.md#small-changes-merge-by-themselves). That last rule began late on December 27, and did three of the 54 merges since (#659, #663, #677).
 
-**Fixed on December 28:** Claude's check counted very large files as unread. Andy merged the fix, #732, under #720. On #513 the status went from "couldn't read 4 large files" to "Claude isn't sure, so a person decides", and Claude now asks about the license of a photo named in one of them. #567, #507 and #623 still need a rerun. This won't clear most holds: of 19 errors we looked at, 18 said that Claude wasn't sure. #732 also tells Claude that other checks cover generated files, but we haven't shown that this helps.
+**Claude's review** is a scheduled GitHub job that sends each pull request's changes to Claude and sets a status: pass, stop or unsure. Unsure means that a person decides. It shows as an error, and the pull request can't merge by itself.
+
+**Fixed on December 28:** Claude's check counted very large files as unread. Andy merged the fix, #732, under #720. On #513 the status went from "couldn't read 4 large files" to "Claude isn't sure, so a person decides", and Claude now asks about the license of a photo named in one of them. This won't clear most holds: of 19 errors we looked at, 18 said that Claude wasn't sure. #732 also tells Claude that other checks cover generated files, but we haven't shown that this helps.
+
+**Under way on December 28:** Claude's second reading of #567, #507 and #623, a cap of four checks at once, a picture step that waits for a still picture, the first speed gain (section 4), and #687's final review. #797 asks William about GitHub Pages.
 
 ## 3. Automating reviews
 
@@ -102,7 +106,7 @@ The first two rows are the **63 (15.8%)** that need no person. The last four are
 
 **One small trial** worked on one place, at about $0.01 per pull request, but it isn't proof (Appendix A).
 
-**Fix this first:** the picture script waits a fixed 4.5 seconds. It showed the wrong view for three of five landmarks and still reported success.
+**Being fixed first:** the picture script waits a fixed 4.5 seconds. It showed the wrong view for three of five landmarks and still reported success.
 
 ### Safety
 
@@ -116,21 +120,23 @@ The first two rows are the **63 (15.8%)** that need no person. The last four are
 2. A script allows only a fixed list: no network except our own helpers, no files outside its place, no other programs, and no code made while it runs.
 3. Claude reads it by the same rules. That helps, but isn't a wall.
 
-**The real blocker comes after the merge.** Whatever is on `main` can run in the site's build, which can read the site's secrets. So the list must be strict enough to trust, or the build must stop showing its secrets to code from places. We recommend both. Shared code needs a reader until the build has no secrets.
+**The real blocker comes after the merge.** Whatever is on `main` can run in the site's build, which can read the site's secrets. So both must come first: the list as a required check, and a build that hides its secrets from code of places. Shared code needs a reader until the build has no secrets.
 
 Someone still reads drawing scripts until people run them on a throwaway machine (Appendix A says why).
 
 ### Merging in trains, on GitHub only
 
-A train is a group of pull requests that are tested and merged together. Maintainers already push several at once. A job could do the same. **This isn't built:**
+A train is a group of pull requests that are tested and merged together. **It leaves as soon as the last one finishes, with whatever is cleared.** It lives in our own auto-merge job on GitHub, as three jobs. **This isn't built:**
 
-1. **Take the ones that a lane or a person has cleared,** and put them on the newest `main`, one ordinary merge each. Whatever doesn't merge cleanly waits for the next train.
-2. **Check the result once, just before pushing,** on a machine without secrets. If it fails, split the train to find the cause.
-3. **Push them together,** so the site deploys once. If `main` moved, start again.
+1. **Compose:** pick what a lane or a person has cleared, and put it on the newest `main`, one ordinary merge each. What doesn't merge cleanly waits for the next train.
+2. **Check:** test the result on a machine without secrets. Only this job runs code from pull requests. If it fails, find the cause and let the others go on.
+3. **Land:** push everything together, so the site deploys once.
 
-Viewer changes also wait for the timing in section 4, and the same train carries them. A new lane's first merges still go one at a time. We haven't checked whether GitHub's [merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue) can do this here.
+**`main` often moves during a check:** every 2.4 minutes, while a check takes 12.4 (both medians). If only documents or other places changed, the train still lands. Otherwise it is checked again, at most twice. Then small changes land as they do today, and the rest wait for a person. The lasting fix is that maintainers use the train too.
 
-**Don't use Andy's Merge Marshal as it is.** It separates jobs only by user account, so a stranger's code could reach his network or keys. Borrow its trains, and its public reasons why each pull request waits. From holo, his project on governing a shared world, borrow the reason and cost shown for every decision.
+Viewer changes are timed first (section 4). A new lane's first merges still go one at a time.
+
+**Copy the rules of Andy's Merge Marshal, about 280 lines, and don't run the program.** No free tool is ready. GitHub's merge queue needs an organization, and this is a personal repository. The open-source ones need servers or aren't ready. We don't recommend a paid one: Andy tried Mergify and wasn't happy with it. From holo, his project on governing a shared world, borrow the reason and cost shown for every decision. Building this takes 2 to 4 days of agent work, plus 2 to 3 for butter's handover (assumed). [The note on trains](proposals/marshal-trains.md) has the details.
 
 ## 4. Graphics speed
 
@@ -147,28 +153,34 @@ Viewer changes also wait for the timing in section 4, and the same train carries
 
 Draws and triangles were identical every time from the air, and nearly so while walking.
 
-**Thresholds to start with:** look closer when the typical frame changes by 10%, or the slow frame or opening time by 20%. Some results jumped further with no change at all, so compare two versions in turns, seven times. All seven must agree, and a second round must confirm it. Timing stays advice until it has been tested over several days.
+**When we believe a result.** Compare two versions in turns, seven times.
+
+- **Slower beyond noise:** never accepted, however small. That means all seven pairs are slower, and a second run agrees.
+- **Faster by 20% or more:** believed.
+- **Faster by less than 20%:** believed only when all seven pairs agree and a second run confirms it. Noise can look like a small gain, so it needs more proof.
+
+Timing stays advice until it has been tested over several days. Until then, a person stops what is slower.
 
 ### Three tiers
 
 1. **Every pull request: counts,** on free GitHub machines, for the place that it changes. This took 8 seconds for Fareham on butter.
-2. **Changes to the viewer: timed frames, in trains** on butter. Every night, `main` is also compared with the day before on butter and an M4, with hidden routes.
+2. **Changes to the viewer: timed frames, in trains** on butter. Every night, `main` is also compared there with the day before, with hidden routes.
 3. **Now and then: real phones,** for heat, battery and smoothness.
 
 **Only viewer changes need timing,** because the test places, Fareham, Paris and London, stay the same. That was 24% to 40% of past merges, depending on whether `styles.ts` counts. Appendix B lists the exact paths.
 
 ### Timing in trains
 
-**Nobody has to read the code first. This is a design, not built or tested.** A free GitHub machine without secrets builds the viewer and the test places. Butter opens the finished files in Chrome, and runs nothing else from the pull request. A trusted job on `main` posts the numbers. Of the risks, also in Appendix B, one comes first: our browser tool switches Chrome's sandbox off. Switch it on **before any stranger's code runs there**.
+**Nobody has to read the code first,** as Andy decided, because butter is fenced off and only fetches finished files. **This isn't built or tested.** A free GitHub machine without secrets builds the viewer and the test places. Butter opens the finished files in Chrome, and runs nothing else from the pull request. A trusted job on `main` posts the numbers. Of the risks, also in Appendix B, one comes first: our browser tool switches Chrome's sandbox off. Switch it on **before any stranger's code runs there**.
 
-1. **Gather** cleared viewer changes. A train leaves with eight, or when the oldest has waited four hours (both assumed).
+1. **Leave when butter is free,** with the viewer changes that are waiting, up to eight.
 2. **Compare once:** `main` against `main` plus the whole train, about 35 minutes (calculated).
-3. **If it isn't slower,** timing doesn't stop them, and they merge together.
-4. **If it is slower,** confirm it, and test halves until the cause is found: about five more comparisons.
+3. **If it isn't slower,** timing doesn't stop them.
+4. **If it is slower,** confirm it, and test halves until the cause is found: about five more comparisons for a train of eight.
 
-**One butter is enough, even at 250 pull requests a day.** That takes 5 to 8 hours of its day, or 10 to 17 if one train in four is slower (calculated). Timing each one alone would take 35 to 58.
+**One butter is enough at 60 pull requests a day, and only just at 250** (all calculated). An answer takes 41 to 52 minutes. Butter works 8 to 12 hours a day at 60, and 21 to 23 at 250. Slowdowns add to that (Appendix B).
 
-**What trains cost us:** a speed-up can hide a slowdown in the same train, so this protects the speed of `main` as a whole. The answer comes hours later, and three places can't show everything.
+**What trains cost us:** a speed-up can hide a slowdown in the same train, and three places can't show everything.
 
 ### Letting agents improve the speed
 
@@ -176,16 +188,17 @@ An AI agent can change one thing, measure, keep it if it helps, and repeat. Its 
 
 - **Choose one number and one route before starting,** so that luck can't pick them.
 - **Looks must not change.** The main proof is identical shapes, byte for byte, and equal draws and triangles. Pictures come second: at most 0.05% of pixels may differ, as in `BUILDING.md`, after leaving out those that flicker when the old version is compared with itself.
-- **On butter, compare with the old version,** and allow no loss beyond its own noise. The absolute limits are for a faster machine: butter's baseline already breaks some, such as memory in London.
+- **On butter, compare only with the old version.** The absolute limits are for a faster machine: butter's baseline already breaks some, such as memory in London.
+- **Before a merge, it passes the tests and a critical review by a different family of models** than the one that wrote it. This holds for all code that agents write.
 - **Test hidden routes every night,** and reject missing files, lower resolution or less detail.
 
-**The first run, on December 28, kept one change of six.** On butter in phone mode, all 28 warm pairs opened faster: Paris went from 1,967 to 1,868 ms and London from 1,686 to 1,595, and a repeat agreed.
+**The first run, on December 28, kept one change of six.** On butter in phone mode, all 28 warm pairs opened faster: Paris went from 1,967 to 1,868 ms and London from 1,686 to 1,595, and a repeat agreed. At about 5%, it needed both, and it passes.
 
 **The picture check first rejected this win.** But two captures of the *same* version of London from above differed by 0.208%, more than the old and new versions did (0.204%). With the flickering pixels left out, both comparisons gave 0.0036%. All 441,310,894 bytes of compared shapes matched, as did draws and triangles in all 15 views. So measure the noise of pictures too, not only of timing.
 
 ### Which machine
 
-A modest graphics chip is a good thing, as Andy noted, because OpenCities should run well on ordinary visitors' computers. **Our recommendation: butter (an M2 with 8 GB) as the modest machine that must stay fast, and an M4 as the high tier.** Appendix C compares all options, and says what we found about the "Astra 6.3 3D stack".
+OpenCities should run well on ordinary visitors' computers. **So butter alone decides,** a modest M2 with 8 GB: a change must be no worse than `main` beyond noise. The official `npm run speed` verdict stays on a Mac, as today. Appendix C compares all options, and says what we found about the "Astra 6.3 3D stack".
 
 ## 5. Judging realism and delight
 
@@ -201,7 +214,7 @@ We compared 24 spots in Paris, Honolulu and Fareham with open photos, using two 
 | Fareham | 40% | 23% |
 | Honolulu | 30% | 7% |
 
-**First product: "does anything look broken?"** It needs no photos. Both models were sure of a fault at six of the 24 spots. By eye, four look real, including a floating wing of the Louvre. It is the picture check from section 3. Start with `gpt-6.2-sol`. `gemini-4-neon` saw that wing every time, but missed a floating church part in Torbay all 4 times. A blind test with 30 good and 30 broken places has to settle it.
+**First product, as decided: "does anything look broken?"** We publish no 0-100 score yet. The check needs no photos. Both models were sure of a fault at six of the 24 spots. By eye, four look real, including a floating wing of the Louvre. It is the picture check from section 3. Start with `gpt-6.2-sol`. `gemini-4-neon` saw that wing every time, but missed a floating church part in Torbay all 4 times. A blind test with 30 good and 30 broken places has to settle it.
 
 **Before anyone sees a realism score:**
 
@@ -210,9 +223,9 @@ We compared 24 spots in Paris, Honolulu and Fareham with open photos, using two 
 3. **Stop gaming.** Keep the spots secret, change some every week, and keep a hidden fixed set. The model that builds a place never judges it.
 4. **Keep delight separate.** A pretty but wrong city could score well.
 
-### Street View: a question for William
+### Street View: no for now, to be revisited
 
-Andy decided on December 28, 2026 to evaluate both open pictures and Street View, and to ask William about Street View. So far we tested only open pictures.
+So far we tested only open pictures.
 
 | For using Street View | Against |
 | --- | --- |
@@ -220,7 +233,7 @@ Andy decided on December 28, 2026 to evaluate both open pictures and Street View
 | A score isn't a copy of a picture | An agent that keeps improving a place against that score could copy it indirectly |
 | | Our own rule forbids even looking at Google's pictures to draw a shape. Openness is our first principle |
 
-**Recommendation: open pictures only,** unless Google gives written permission. This isn't legal advice.
+Written permission from Google would be a reason to look again. This isn't legal advice.
 
 ## 6. How much is filled, and the daily pulse
 
@@ -229,7 +242,7 @@ Andy decided on December 28, 2026 to report three numbers together, and never ar
 | Number | Today | Read it with care |
 | --- | --- | --- |
 | **Buildings drawn** (the headline) | 5,018,807, plus 2,548,101 blocks that each join several small houses | Dense maps leave some out. London draws 41,665 of 238,100 |
-| **Share with real data** | **Not measured yet.** People have contributed 4,196 building files and 1,791 models, about 0.12% if each is a different building (calculated) | It needs a definition. We suggest: its height or shape comes from a survey, the map or a source, not from an estimate |
+| **Share with real data** | **Not measured yet.** People have contributed 4,196 building files and 1,791 models, about 0.12% if each is a different building (calculated) | It counts when its height or shape comes from a survey, the map or a source, not from an estimate |
 | **Ground covered** | 32,948 km² (354.65 billion sq ft), each spot counted once | Set by each place's chosen size. It includes sea, and parks are 15% of it |
 
 Buildings themselves cover 7.2% of that ground. On December 27, 73 new places added 7,501.2 km². `coverage.mjs` measures all places in 86 seconds, and can say what one pull request adds.
@@ -246,7 +259,7 @@ Waiting for a person: 28, oldest open 31.6 h.
 
 **Delivery, as decided on December 28, 2026:** WhatsApp's terms don't allow an unattended post into our existing group. So one person taps [a prefilled link](https://faq.whatsapp.com/5913398998672934), picks the group and sends. If the group moves to Slack or Discord, a webhook (a private address that accepts messages) is ready to post by itself.
 
-The page goes on GitHub Pages of the main repository. Only an admin can switch that on, and Andy has write access. Until then, the link leads nowhere.
+The page goes on GitHub Pages of the main repository. Only an admin can switch that on, and Andy has write access (#797). Until then, the link leads nowhere.
 
 ## 7. Machines and cost
 
@@ -255,8 +268,9 @@ The page goes on GitHub Pages of the main repository. Only an admin can switch t
 | Checks, pictures, tour, frame counts, pulse, and building files for the timing | GitHub's standard machines | Free for public projects, and thrown away after each job |
 | Reading pictures and text with a model | GitHub, in a job that runs only `main`'s code | The keys stay away from pull requests |
 | Timed trains of viewer changes | butter | A modest, fixed machine that does nothing else. It only opens finished files in a browser |
-| Putting trains together, and merging them | GitHub, in a job that runs only `main`'s code | It has the right to push. The checks of the train run in another job, without secrets |
-| Full comparison every night | butter and an M4 | Both tiers. The M4 gets no code from forks |
+| Putting trains together, and merging them | GitHub, in the auto-merge job | Only its last step can push. The checks run in another job, without secrets |
+| Full comparison every night | butter | The same machine as the trains |
+| The official `npm run speed` | A Mac, as today | The absolute limits are written for a faster machine |
 | Full local reviews | Maintainers' own computers | As today, with the caps below |
 
 **Limit what runs at once.** On December 28, one full `npm run prepare-data` nearly filled a laptop, and a local review of 26 places started 54 checks at the same time. So: at most four checks at once, only the places that a job needs, and one heavy job (a browser or a build) per machine.
@@ -273,9 +287,9 @@ The page goes on GitHub Pages of the main repository. Only an admin can switch t
 | The same, if one train in four needs a search | not used | $737 | $1,597 |
 | *If rented instead:* RunsOn, about $0.16 for each train | not used | about $30 | about $64 |
 
-The rented prices assume that a T4 is as fast as butter, which nobody has tested. The table leaves out Claude's existing review, whose cost we didn't measure, and agents that improve the speed. Realism scores for 280 places at 20 spots, every week, would cost about $300 with both models, or $72 with one.
+Rented trains would gather eight or wait four hours, because small ones cost more. The prices assume that a T4 is as fast as butter, which nobody has tested. The table leaves out Claude's existing review, whose cost we didn't measure, and agents that improve the speed. Realism scores for 280 places at 20 spots, every week, would cost about $300 with both models, or $72 with one.
 
-**The $500 to prove the flow,** on Andy's keys. The split is a proposal, and each stream stops at its budget:
+**The $500 to prove the flow,** on Andy's keys. Andy agreed to this split, and each stream stops at its budget:
 
 | Stream | Budget | Pays for |
 | --- | --- | --- |
@@ -285,7 +299,7 @@ The rented prices assume that a T4 is as fast as butter, which nobody has tested
 | Agents that improve the speed | $150 | A few supervised rounds. We have no measured cost for this |
 | Reserve | $162 | Reruns and surprises |
 
-**Later,** William forms an LLC or C-corp with its own bank account, API account and GitHub Actions billing. The API keys then become the company's repository secrets, and Andy's are deleted. The repository moves to a GitHub organization, where at least two people hold admin.
+**Later, with no date yet,** William forms an LLC or C-corp with its own bank account, API account and GitHub Actions billing. The API keys then become the company's repository secrets, and Andy's are deleted. The repository moves to a GitHub organization, where at least two people hold admin.
 
 ## 8. Rollout
 
@@ -293,69 +307,80 @@ The rented prices assume that a T4 is as fast as butter, which nobody has tested
 | --- | --- | --- | --- |
 | **This week** | Ask each new place to keep its lessons, style and scripts in its own files, and let `npm run ready` name what doesn't | A week of new places, sorted by `lanes.mjs`, against the 44% that fit no rule on December 27 | Withdraw the request |
 | | Give photos and records a file for each place, instead of the shared lists | The next ten new places leave `records.mjs` and `PHOTOS` alone, and all places build as before | Revert |
-| | Rerun Claude on #567, #507 and #623 | None says that it couldn't read a large file | Revert #732 |
-| | Cap local checks at four | A review of 26 places never starts more than four at once | Revert |
-| | Make the picture script wait for a still picture | All five landmarks are right without a graphics card | Revert |
-| | Switch on the pulse page | It appears three days in a row, and one person sends the message | Switch off Pages |
+| | Rerun Claude on #567, #507 and #623 (started) | None says that it couldn't read a large file | Revert #732 |
+| | Cap local checks at four (in progress) | A review of 26 places never starts more than four at once | Revert |
+| | Make the picture script wait for a still picture (in progress) | All five landmarks are right without a graphics card | Revert |
+| | Merge the first speed gain, `0372dc4cf` (in progress) | It passes the tests, the review by a different model family and the normal review | Revert |
+| | Switch on the pulse page, once #797 is settled | It appears three days in a row, and one person sends the message | Switch off Pages |
 | **Next** | Picture and tour report, advice only | It misses nothing that a person finds on 20 real places, and passes the blind test of 30 good and 30 broken ones | Disable the workflow |
 | | Frame counts on every pull request, advice only | It finishes on GitHub, and `main` gives the same counts each time | Disable the workflow |
 | | Sort pull requests by the paths in Appendix B | It gives 96 and 158 for the 398 past merges | Disable the script |
 | | Fence in butter, and switch on Chrome's sandbox | A test page can't reach the network, other files or another user | Disconnect butter |
 | | The fixed list for city files, advice only | It passes the good files on `main`, and stops ten planted bad ones | Disable the check |
-| | Timed frames of `main` on butter and an M4, every night | A week of `main` against itself raises no false alarm | Stop the job |
-| | Timed trains of viewer changes, advice only | It finds a slowdown that we plant in a train of eight. For a week, no files come from the wrong commit, and one butter keeps up | Stop the script on butter |
+| | Trains that only report what they would merge | A planted conflict waits, a planted failure is found, and nothing is pushed | Disable the job |
+| | Timed frames of `main` on butter, every night | A week of `main` against itself raises no false alarm | Stop the job |
+| | Timed trains of viewer changes, advice only | It finds a planted slowdown. For a week, no files come from the wrong commit, and one butter keeps up | Stop the script on butter |
+| | Claude stops answering "unsure" about speed and pictures, once the report exists | Ten pull requests with a report, and no such answer | Revert its instructions |
 | | Compare 100 pairs with three people | We know how often the models agree with people | Nothing to undo |
 | **Later** | Data-only new places from trusted authors merge by themselves, 2 a day at first | 10 audited merges, none taken back | Turn the lane off, revert the merge |
-| | Merge cleared pull requests in trains | Ten trains merge with one deploy each, a planted conflict waits, and a planted failure is found | Merge one at a time again |
+| | Trains merge small changes, then the other lanes, then what maintainers clear | Ten trains at each step, with one deploy each | Merge one at a time again |
 | | Then existing places | The same audits | The same as for new places |
 | | Then new places with a city file, without a reader | The fixed list is required, the build hides its secrets from code of places, and the same audits | The same |
 | | A slower train stops itself | Two weeks of advice with no false stop | Back to advice only |
 | | Let lanes take several places at once, and an existing place's own code (still read) | Sorting the 398 again gives the counts in Appendix A, and the same audits | Turn the rule off |
 | | Before and after proof for new places that change shared code, advice only | It finds every planted change in other cities, and stays quiet when nothing changed | Disable the workflow |
-| | Agents improve the speed. The loop has run once, on butter. Next, if Andy agrees: a pull request for its one gain (`0372dc4cf`), through the normal review | One gain confirmed on both machines and the hidden routes, with the same looks | Revert that change |
+| | Agents go on improving the speed | Each gain is confirmed on butter and the hidden routes, with the same looks | Revert that change |
 | | Move to the company's accounts | Every job runs without Andy's keys | Keep Andy's keys until it does |
 
-## 9. Decisions needed
+## 9. Decisions
+
+### Decided by Andy on December 28, 2026, as #720 allows
+
+- **Speed:** the first gain goes upstream. Section 4 says when to believe one. Butter alone decides, also for unread code, fenced off and fetching finished files.
+- **Trains** leave continuously, with whatever is cleared.
+- **New places** keep their lessons, style and scripts in their own files.
+- **Data-only new places** from authors with three earlier merges may go live without a person, once the picture report passes its test.
+- **A new place's own city file** may too, once the fixed list is a required check and the build hides its secrets from that code. Drawing scripts may not yet.
+- **Claude** stops answering "unsure" about speed and pictures, once the picture report exists.
+- **Realism:** build the "does anything look broken?" check first, and publish no score.
+- **"Real data"** means what section 6 says, and the $500 is split as in section 7.
+- **Code from agents** merges only after tests and a critical review by a different family of models.
+
+### Still open
 
 **William**
 
-1. **May data-only new places from authors with three earlier merges go live without a person?** Yes, after the advice-only step passes its test.
-2. **May the realism judge use Street View?** No. Open pictures only.
-3. **Will you switch on GitHub Pages, or make Andy an admin?** Make Andy an admin.
-4. **Should Claude stop answering "unsure" about speed, pictures and business names?** For speed and pictures, yes, once the picture report exists. For names, only where a script checks them.
-5. **Should new places keep their lessons, style and scripts in their own files, and leave shared documents alone?** Yes. It moves 26 of the 398 into a lane, though someone still reads the code in 12.
-6. **When will the company and its accounts exist?** Before the $500 runs out.
-7. **Should the site's build stop showing its secrets to code from places?** Yes. Build in a step without secrets, and use the keys in a separate one.
-8. **Should maintainers' own pull requests need less review?** Not yet. Of their 96 that fit no rule, 27 change the checks or settings themselves.
+1. **Will you switch on GitHub Pages, or make Andy an admin?** (#797) Make Andy an admin.
+2. **Should the site's build stop showing its secrets to contributed code?** Yes. Use the keys in a separate step. Andy is asking.
+3. **Will maintainers merge through the train too?** Yes, once it works for small changes. He made about half of the recent pushes.
+4. **Should maintainers' own pull requests need less review?** Not yet. Of their 96 that fit no rule, 27 change the checks or settings themselves.
+5. **When will the company and its accounts exist?** Put off for now.
 
 **William or Andy**
 
-9. **May a new place's own code merge without a person, under the fixed list?** Yes for city files, once the list is a required check and question 7 is settled. Not yet for drawing scripts, though that would add 19. `docs/reviewing.md` has to change with it.
-10. **May one pull request with several places use a lane, and may an existing place change its own code?** Yes to both, at most three places at first (assumed), and someone still reads the code.
-11. **Is "95% of data-only places, and a useful answer within the hour for the rest" the right first goal?** Yes.
-12. **What does "real data" mean for a building?** The definition in section 6.
-13. **Who pays for the picture check after the proof, and what is its monthly cap?** The company, with a cap of $100. That covers the one-model check at 250 a day.
+6. **May the realism judge use Street View?** No for now, to be revisited.
+7. **May one pull request with several places use a lane, and may an existing place change its own code?** Yes to both, at most three places at first (assumed), and someone still reads the code.
+8. **Is "95% of data-only places, and a useful answer within the hour for the rest" the right first goal?** Yes.
+9. **May Claude still answer "unsure" about business names?** Only where no script checks them.
+10. **Who pays for the picture check after the proof, and what is its monthly cap?** The company, with a cap of $100. That covers the one-model check at 250 a day.
 
 **Andy**
 
-14. **Which machine is the modest one that must stay fast?** butter, with an M4 as the high tier. On butter, a change must be no worse than the old version beyond its noise. The absolute limits stay for the faster reference machine.
-15. **Who connects butter and fences it in on Tailscale?** Andy. Let it fetch finished files, and don't register it as a runner on the public repository.
-16. **How large is a train, and when does it leave?** Eight, or after four hours. Look again after two weeks of real trains.
-17. **Should every viewer change also get a short timing?** Only when butter is free, and only as a hint.
-18. **What should the proof for shared code cover first?** The 76 new places. Try it on ten past ones before building more.
-19. **Is the split of the $500 right?** Start with it, and look again when half is spent.
+11. **May functions from the Merge Marshal be released under OpenCities' license?** Confirm this before any are copied into this public repository.
+12. **What should the proof for shared code cover first?** The 76 new places. Try it on ten past ones before building more.
 
 ## 10. What isn't done or proven
 
 - **Nothing new has run on GitHub.** All three workflows are drafts.
 - **Timing unread code isn't built.** The handover, the script on butter, its fence, Chrome's sandbox and measuring from outside the page are missing.
-- **Trains and sorting by path aren't built.** We don't know how often a train will be slower, or how often noise will stop a good one.
+- **Trains and sorting by path aren't built.** We don't know how often a train will be slower, how often noise will stop a good one, or how trains behave at 250 real pull requests a day.
+- **Not checked for trains:** which secrets Vercel gives to preview builds, whether a job on `main` can be kept from changing the shared cache, and whether butter can open a stranger's files safely. We tried no other tool, and don't know if GitHub's queue would deploy once for each group. Every number of days is assumed.
 - **Merging code without a reader isn't built.** The fixed list, Claude's narrow rules, a build without secrets, and the comparison of other cities are missing.
 - **The gains from better rules are calculated from file names.** Nobody rewrote those pull requests. The 138 is an upper bound, not a forecast.
 - **The picture check was tried on one place,** and never blind. We don't know how many faults it misses.
-- **Timing noise was measured on one day.** The Mac mini saw only Fareham, and the M4 Pro has no repeat runs.
+- **Timing noise was measured on one day.** The Mac mini saw only Fareham, and its live wallpaper was switched off at about 16:07 KST on December 28, so don't compare its timings from before and after.
 - **We haven't measured a real change in frame speed** with the new test, only in opening time.
-- **The first speed run proves little beyond butter.** It covered one machine, three places and phone mode only, and only Paris and London had paired timings. Real phones, the M4 and hidden routes are untested, and the change isn't a pull request yet.
+- **The first speed run proves little beyond butter.** It covered one machine, three places and phone mode only, and only Paris and London had paired timings. Real phones, faster machines and hidden routes are untested.
 - **The history is about four days of merges,** so trends may not hold.
 
 **Where the trials disagree:**
@@ -424,17 +449,16 @@ One pull request can have several reasons:
 
 96 of the 398 (24.1%) did, not counting `styles.ts`, and 158 (39.7%) with it. A small script could skip the timing when the styles of the three test places are equal before and after. Until it exists, plan for 40%.
 
-**Butter's day,** at 35 minutes for each comparison, one at a time:
+**Butter's day,** calculated by simulating random arrivals, with 35 minutes for each comparison and no slowdowns:
 
-| Calculated, for each day | 60 pull requests | 250 pull requests |
-| --- | --- | --- |
-| Pull requests that need timing (24.1% to 39.7%) | 14 to 24 | 60 to 99 |
-| Trains of eight, rounded up | 2 to 3 | 8 to 13 |
-| Butter's time if no train is slower | 1.2 to 1.8 hours | 4.7 to 7.6 hours |
-| Butter's time if one train in four needs a search | 2.6 to 3.9 hours | 10.5 to 17.1 hours |
-| For comparison: each one timed alone | 8.4 to 14 hours | 35 to 58 hours |
+| Pull requests a day | When trains leave | Viewer changes in each | Average time to an answer | Butter busy each day |
+| --- | --- | --- | --- | --- |
+| 60 | **Continuously** | 1.1 | 41 to 44 minutes | 8 to 12 hours |
+| 60 | With eight, or after four hours | 3.4 to 4.9 | 2.9 to 3.2 hours | 2.5 to 2.8 hours |
+| 250 | **Continuously** | 1.7 to 2.5 | 50 to 52 minutes | 21 to 23 hours |
+| 250 | With eight, or after four hours | 7.8 to 8 | 1.4 to 2 hours | 4.5 to 7 hours |
 
-For the highest number: 250 x 39.7% = 99, 99 / 8 = 13 trains, and 13 x 35 minutes = 7.6 hours. A search adds five comparisons, so with one train in four slower, each takes 2.25 on average: 17.1 hours. On a quiet day, trains leave by the clock: at most six, or 3.5 hours, and 7.9 with searches. This assumes that slowdowns are rare. If every train needed a search, trains would save little. The nightly comparison adds about 35 minutes. Butter can do at most about 41 a day. Add a second modest machine only if trains wait more than four hours for it.
+If one full train of eight in four holds a slowdown, the average answer at 250 takes 1.4 to 2.5 hours, and butter is busy nearly all day. Keep 35 minutes free for the nightly comparison. If answers regularly take longer, add a second modest machine.
 
 | What could go wrong | What we do about it |
 | --- | --- |
@@ -475,4 +499,5 @@ They are trials and aren't on `main` yet. Run them from the top of the repositor
 | [claude-review-pictures.md](proposals/claude-review-pictures.md) | Draft instructions for the model that looks at the pictures |
 | [frames.yml.txt](proposals/frames.yml.txt) | Draft workflow for frame counts. Its notes are out of date: they allow only code that a person has read, and it still prepares every place |
 | [pulse.yml.txt](proposals/pulse.yml.txt) | Draft workflow for the daily pulse |
+| [marshal-trains.md](proposals/marshal-trains.md) | The note on trains, to read: the rules to copy, other tools and the numbers |
 | [startup-climb.md](https://github.com/andyszy/opencities/blob/startup-time-hill-climb/docs/proposals/startup-climb.md) | Report of the first speed run, to read. It is on the branch `startup-time-hill-climb` of Andy's fork |
