@@ -68,6 +68,10 @@ function gone(c, pr, was) {
   if (pr.state !== "OPEN" || pr.isDraft !== false || pr.baseRefName !== "main" || !Array.isArray(pr.labels?.nodes) || pr.labels.nodes.some((l) => l.name === "hold")) return `#${c.number} was closed or put on hold after it was checked`;
   return (mark && mark.state !== "SUCCESS") || (was && !sameMark(mark, c.number, was)) ? `#${c.number} was taken off the train after it was checked` : null;
 }
+/** Whether this one takes a change back, by its own page now. */
+const takes = (c, pr) => Boolean(noteOf(pr.body ?? "") || isBack(c) || pr.headRefName?.startsWith("take-back/"));
+/** Whether a take-back is still word for word what `whileRed` let through. */
+const asGranted = (pr, grant) => pr.lastEditedAt === null && pr.headRefName === grant.branch && pr.body === grant.body;
 /** Asked last, right before the push, because each can change while the others are asked: the failed check that a take-back mends is still that very attempt, finished and failed, too many were not taken back meanwhile, and the newest clear answer of the checks on main still fails for a take-back and passes for anything else. From that same last list of the checks on main, the failed check that a take-back mends must still be the first failure after the newest pass, at that attempt, so a rerun started meanwhile, or a newer version that passed, stops it even when a later one fails too. Every car is read, so a branch with another name can't slip past, and one that was closed, made a draft or got the label "hold" meanwhile lands nothing. Neither does one that was taken off the train, or whose mark isn't the very one in `marks` any more. They are all read once more, in one question, after everything else but main's checks. While main fails, only `grant`, what `whileRed` let through on the main `base` in this same try, may go. Null when all of it stands, or why not. The other options are only for the tests. */
 export async function stands(cars, { grant = null, base = null, marks = new Map(), read = readBack, together = readBacks, runOf = async (id) => JSON.parse(await must("gh", ["api", `repos/${REPO}/actions/runs/${id}`])), halt = () => broken(), cap = (pr, c) => fullFor(pr.author?.login, c.number), runsOf = mainRuns, first = () => standing(process.cwd()), on = taking() } = {}) {
   // Only what `whileRed` let through in this same try may land while main fails. Nothing in a pull request's own text counts for that, as somebody can change it.
@@ -78,11 +82,11 @@ export async function stands(cars, { grant = null, base = null, marks = new Map(
     if (!pr) return `GitHub couldn't say whether #${c.number} takes a change back`;
     const why = gone(c, pr, marks.get(c.number));
     if (why) return why;
-    if (!grant && !noteOf(pr.body ?? "") && !isBack(c) && !pr.headRefName?.startsWith("take-back/")) continue;
+    if (!grant && !takes(c, pr)) continue;
     back.push(`#${c.number}`);
     if (!on) return `${OFF}, and #${c.number} would take a change back`;
     if (!grant) continue;
-    if (pr.lastEditedAt !== null || pr.headRefName !== grant.branch || pr.body !== grant.body) return `#${c.number} changed after it was checked`;
+    if (!asGranted(pr, grant)) return `#${c.number} changed after it was checked`;
     const r = await runOf(grant.run).catch(() => null);
     if (!r || r.id !== grant.run || r.run_attempt !== grant.attempt || r.status !== "completed" || r.conclusion !== "failure") return `the failed check that #${c.number} mends doesn't stand as it was any more`;
     const most = await Promise.resolve().then(() => cap(pr, c)).catch(() => "GitHub couldn't say how many were taken back within a day");
@@ -92,7 +96,7 @@ export async function stands(cars, { grant = null, base = null, marks = new Map(
   if (stop) return stop.replace(/\.$/, "");
   // Main and its pushes are read before the list of checks, which comes last, so nothing can change between that list and the answer.
   const judge = grant ? await Promise.resolve().then(first).catch(() => null) : null;
-  const pages = await Promise.resolve().then(() => together(cars.map((c) => c.number))).catch(() => []), late = cars.map((c, i) => gone(c, pages[i], marks.get(c.number))).find(Boolean);
+  const pages = await Promise.resolve().then(() => together(cars.map((c) => c.number))).catch(() => []), late = cars.map((c, i) => gone(c, pages[i], marks.get(c.number)) ?? ((grant ? !asGranted(pages[i], grant) : takes(c, pages[i]) && !back.includes(`#${c.number}`)) ? `#${c.number} changed after it was checked` : null)).find(Boolean);
   if (late) return late;
   const runs = await runsOf().catch(() => null), now = Array.isArray(runs) ? mainSays(runs) : undefined;
   const blocked = judge && Array.isArray(runs) ? await judge(runs).catch(() => null) : null;

@@ -680,6 +680,12 @@ test("a take-back goes only while the failed run that it mends stands as it was,
   const note = '<!-- take-back {"of":9,"sha":"a","head":"b","first":"a","run":55,"attempt":2,"why":"w","url":"u"} -->', run = { id: 55, run_attempt: 2, status: "completed", conclusion: "failure" };
   const back = { number: 10, sha: "b", from: "william/take-back/9" }, plain = { number: 1, sha: "b", from: "ann/fix" }, A = { ...run, head_branch: "main", event: "push", run_number: 5 }, passed = { ...A, id: 57, run_attempt: 1, conclusion: "success", run_number: 6 }, check = (cars, p, r = run, more = {}) => stands(cars, { grant: cars.includes(back) ? { number: 10, sha: "b", run: 55, attempt: 2, base: "m", branch: "take-back/9", body: note } : null, base: "m", read: async () => ({ ...open, headRefName: "take-back/9", headRefOid: "b", ...p }), runOf: async () => { if (r instanceof Error) throw r; return r; }, halt: () => null, cap: () => null, first: async () => byTime, runsOf: async () => (cars.includes(back) ? [A] : [A, passed]), ...more });
   assert.equal(await check([back], { body: note, headRefName: "take-back/9" }), null);
+  // Edited or renamed after its own read, while the rest was asked: the last question sees it.
+  const last = { ...open, body: note, headRefName: "take-back/9", headRefOid: "b", commits: { nodes: [{ commit: { oid: "b", status: null } }] } }, then = (cars, p) => check(cars, cars.includes(back) ? { body: note } : { body: "", headRefName: "fix" }, run, { together: async () => [{ ...last, ...p }] });
+  assert.equal(await then([back], {}), null);
+  for (const p of [{ body: `${note}\n` }, { headRefName: "take-back/8" }, { lastEditedAt: "2026-12-28T10:00:00Z" }, { lastEditedAt: undefined }]) assert.match(await then([back], p), /^#10 changed after it was checked$/);
+  assert.equal(await then([plain], { body: "", headRefName: "fix" }), null);
+  for (const p of [{ headRefName: "fix" }, { body: "" }]) assert.match(await then([plain], p), /^#1 changed after it was checked$/);
   // Read last: the head, how many were taken back, and the newest answer of the checks on main.
   assert.match(await check([back], { body: note, headRefOid: "c" }), /changed after it was checked/);
   assert.match(await check([back], { body: note }, run, { halt: () => "Too many were taken back." }), /^Too many were taken back$/);
