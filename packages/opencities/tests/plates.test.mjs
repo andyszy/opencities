@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { Scene } from "three";
 import { groundOf } from "../src/engine/hills.ts";
 import { solidsOf } from "../src/engine/pick.ts";
 import { worldOf } from "../src/engine/explore/collide.ts";
-import { cornersOf, mount, onPost, outsideOf, stripOf } from "../src/engine/explore/plates.ts";
+import { cornersOf, mount, onPost, outsideOf, platesOf, stripOf } from "../src/engine/explore/plates.ts";
 import { AMSTERDAM, LONDON, NEW_YORK, PARIS, PLATED } from "../src/engine/explore/plate-styles.ts";
 import { roadsOf } from "../src/engine/explore/roads.ts";
 import { roadFactsOf } from "../src/engine/road-facts.ts";
 import { project } from "../src/builder/geo.mjs";
+import { projectedDistricts } from "../src/engine/explore/signs/districts.js";
+import * as lettering from "../src/engine/explore/signs/index.js";
 
 test("the kind of street has its own line in Paris", () => { assert.deepEqual(PARIS.lines("Rue des Écouffes"), ["RUE", "DES ÉCOUFFES"]); assert.deepEqual(PARIS.lines("Sous le Pont"), ["", "SOUS LE PONT"]); });
 test("a long name takes two lines", () => {
@@ -52,6 +55,16 @@ for (const id of Object.keys(PLATED)) test(`plates in ${id} are on outside walls
   // One corner in every few, because London has 60,000.
   const all = cornersOf(scene.roads, nameOf, outsideOf(not?.map((ring) => ring.map(spot))), style.bare, style.post).all(), corners = all.filter((_, i) => i % Math.ceil(all.length / 3000) === 0), net = roadsOf(scene.roads), plates = corners.map((c) => (c.post ? onPost(world, net, c, style) : mount(world, c, style))).filter(Boolean);
   assert.ok(plates.length > corners.length * 0.2, `${plates.length} of ${corners.length}`);
+  if (id === "gb/london" || id === "us/new-york") {
+    const district = projectedDistricts(id, spot), signed = new Set();
+    for (const c of all) {
+      const local = district(c.line[0], c.name);
+      if (!local) continue;
+      const own = { ...style, inscription: { ...local, lettering } };
+      if (c.post ? onPost(world, net, c, own) : mount(world, c, own)) signed.add(c.name);
+    }
+    assert.deepEqual(signed, new Set(id === "gb/london" ? ["Gerrard Street", "Brick Lane"] : ["Canal Street", "Mott Street"]));
+  }
   let astray = 0;
   for (const p of plates) {
     assert.ok(Math.abs(Math.hypot(p.nx, p.nz) - 1) < 1e-6);
@@ -65,6 +78,24 @@ test("plates are over the shopfronts, on one line at each building", () => {
   assert.ok(Math.abs(stripOf({ low: 20, high: 40 }, 20) - 24.1) < 1e-9);
   assert.equal(stripOf({ low: 20, high: 40 }, 20.8), stripOf({ low: 20, high: 40 }, 20), "a sloping street keeps the line");
   assert.ok(stripOf({ low: 20, high: 40 }, 23) > 25.4, "one floor up where the street is much higher");
+});
+test("a wall stays reserved while a district plate loads and is remeasured without moving", async (t) => {
+  const ring = [[5, -5], [45, -5], [45, -45], [5, -45]].map(([x, z]) => ({ x, y: -z }));
+  const world = worldOf([{ id: "", ring, low: 0, high: 20, box: { min: { x: 5, z: -45 }, max: { x: 45, z: -5 } } }], () => 0, []);
+  const roads = [[12, 0, 0, 200, 0], [12, 0, 0, 0, 200]];
+  const local = { ...LONDON, inscription: { style: "london-chinatown", name2: "爵祿街", lettering } };
+  const ready = Promise.resolve(local);
+  globalThis.document = { createElement: () => ({ getContext: () => ({}) }) };
+  t.after(() => { delete globalThis.document; });
+  const plates = platesOf(new Scene(), world, roads, (i) => ["Gerrard Street", "Other Street"][i], () => true,
+    (_, name) => name === "Gerrard Street" ? ready : LONDON, LONDON, roadsOf(roads), {}, true);
+  t.after(() => plates.dispose());
+  const street = () => plates.around(0, 0).find((p) => p.name === "Gerrard Street");
+  const first = street();
+  assert.equal(first.style, LONDON);
+  await ready;
+  assert.equal(street().style, local);
+  assert.notEqual(street().wide, first.wide);
 });
 test("plates at a corner are as close to it, and as high", () => {
   // Two streets of 6 m that cross, with a house of 20 m in the corner 5 m from both, on a slope.

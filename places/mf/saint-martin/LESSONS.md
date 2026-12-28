@@ -9,3 +9,4 @@
 - **Blue roofs were often sheets.** In 2018 some houses still had a bright blue sheet on the roof, a year after Hurricane Irma. They get a usual roof instead. For the same reason, a building from 2017 or later takes no height from the planes.
 - **The shadow of a cloud on the sea looks like a wood.** The satellite's clearest day for the land had clouds over the sea to the northwest, and 700 trees grew out of the water. `dry: true` in `greenery` keeps them off what WorldCover calls water.
 - **An island needs no `mountains`**, as in Hachijō.
+- **A fort on a hill needs finer ground.** The map's heights lie 20 m apart, so Fort Louis's terraces were one round slope. `site/scripts/art/saint-martin-fort-louis.mjs` puts a height every 2.5 m on the hilltop and draws the walls on it. Run it again after `npm run new`, which takes the finer ground away. Its ground stays low for 2.2 m behind each wall, because otherwise it stuck out through the stones.

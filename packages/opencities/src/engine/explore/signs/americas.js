@@ -1,0 +1,343 @@
+import { center, drawing, frame, panel, plate as blade, path, polygon, put, rect } from './drawing.js';
+import { bladeLabel as label } from './fonts.js';
+import { abbreviate } from './names.js';
+import { gothic } from './gothic.js';
+import { arrow } from './america.js';
+import { inscription } from './inscription.js';
+const white = '#fafaf5', black = '#191b1b', ivory = '#fff4d8';
+const caps = (value) => String(value ?? '').trim().toUpperCase();
+function boston({ name }) {
+    const street = abbreviate('boston', name);
+    const main = gothic(street.name, 39, .82, .13, .16);
+    const end = gothic(street.suffix, 20, .9, .14, .16);
+    const d = blade(Math.max(220, main.width + end.width + 56), 61, .2, white, 9);
+    rect(d, 3, 3, d.width - 6, 55, 7, '#007455');
+    put(d, main, 17, 50);
+    put(d, end, d.width - 15, 50, white, 'right');
+    return d;
+}
+function philadelphia({ name, block }) {
+    const main = label(caps(name), 'Archivo Narrow', 39, .96);
+    const number = label(caps(block), 'Archivo Narrow', 20);
+    const end = number.width ? number.width + 31 : 0;
+    const d = blade(Math.max(220, main.width + 36) + end, 72, .23, '#006442');
+    frame(d, 3, white, 1.8, 2);
+    put(d, main, (d.width - end) / 2, 56, white, 'center');
+    if (end) {
+        rect(d, d.width - end, 13, 1.5, 46, 0, white);
+        put(d, number, d.width - 16, 46, white, 'right');
+    }
+    return d;
+}
+function washington({ name, district }) {
+    const green = '#155638';
+    const main = label(caps(name), 'Overpass', 36, .86);
+    const quadrant = label(caps(district), 'Overpass', 24, .94);
+    const end = quadrant.width ? Math.max(68, quadrant.width + 24) : 0;
+    const d = blade(Math.max(172, main.width + 38) + end, 72, .23, green, 5);
+    frame(d, 4, white, 2, 2);
+    put(d, main, (d.width - end) / 2, 55, white, 'center');
+    if (end) {
+        rect(d, d.width - end, 4, end - 4, 64, 2, white);
+        put(d, quadrant, d.width - end / 2 - 2, 49, green, 'center');
+    }
+    return d;
+}
+function seattle({ name, district }) {
+    const main = label(name, 'Overpass', 40, .9);
+    const direction = label(caps(district), 'Overpass', 23, .92);
+    const end = direction.width ? direction.width + 16 : 0;
+    const d = blade(Math.max(232, main.width + 40) + end, 76, .23, '#007550');
+    for (const y of [3, 71])
+        rect(d, 0, y, d.width, 2, 0, white);
+    put(d, main, (d.width - end) / 2, 56, white, 'center');
+    put(d, direction, d.width - 17, 39, white, 'right');
+    return d;
+}
+function portland({ name, district }) {
+    const main = gothic(name, 39, .82, .13, .16);
+    const quadrant = label(caps(district), 'Barlow Condensed', 27, 1, .03);
+    const start = quadrant.width ? quadrant.width + 26 : 0;
+    const d = blade(Math.max(195, main.width + 34) + start, 74, .23, '#00513e', 2);
+    frame(d, 3, white, 2, 1);
+    if (start) {
+        put(d, quadrant, 15, 51);
+        rect(d, start, 16, 2, 42, 0, white);
+    }
+    put(d, main, (d.width + start) / 2, 58, white, 'center');
+    return d;
+}
+function miamiBeach({ name }) {
+    const teal = '#00646a', coral = '#e37868';
+    const main = label(caps(name), 'Barlow Condensed', 40, .88, .12);
+    const d = blade(Math.max(272, main.width + 114), 94, .27, '#fff5e4', 15);
+    frame(d, 5, teal, 2, 11);
+    for (const y of [12, 82])
+        rect(d, 44, y - 1, d.width - 88, 2, 0, coral);
+    for (const x of [31, d.width - 31]) {
+        path(d, 'M-17 24V-3H-11V-13H-5V-24H5V-13H11V-3H17V24Z', teal, 0, x, 47);
+        path(d, 'M0 -17V24M-7 -6V24M7 -6V24M-13 4V24M13 4V24', ivory, 2, x, 47);
+        rect(d, x - 2, 42, 4, 29, 0, coral);
+    }
+    center(d, main, 67, teal);
+    return d;
+}
+function beverlyHills(sign) {
+    const { name, suffix } = abbreviate('beverly-hills', sign.name);
+    const main = gothic(name, 42, .93, .14, .16);
+    const end = gothic(suffix, 20, .98, .135, .13);
+    const block = gothic(String(sign.block ?? ''), 20, 1.15, .14, .16);
+    const w = Math.max(310, main.width + Math.max(block.width, end.width) + 96);
+    const d = drawing(w, 70, .26, 50);
+    const blue = '#20374c', x = w / 2;
+    const crown = [[x - 82, 51], [x - 82, 39], [x - 66, 39], [x - 66, 27]];
+    for (let i = 0; i <= 24; i++) {
+        const a = Math.PI * i / 24;
+        crown.push([x - 30 * Math.cos(a), 27 - 27 * Math.sin(a)]);
+    }
+    crown.push([x + 66, 27], [x + 66, 39], [x + 82, 39], [x + 82, 51]);
+    polygon(d, crown, white, true);
+    path(d, 'M-25 13Q0 20 25 13Q20 40 0 44Q-20 40 -25 13Z', blue, 0, x);
+    center(d, label('BEVERLY', 'Barlow Condensed', 7, 1, .05), 25);
+    center(d, label('HILLS', 'Barlow Condensed', 7, 1, .05), 35);
+    for (const side of [-1, 1]) {
+        rect(d, x + side * 40 - 13, 36, 26, 1, 0, blue);
+        path(d, 'M-6 0L0 -6L6 0L0 6Z', blue, 0, x + side * 54, 36);
+    }
+    panel(d, white);
+    rect(d, 1, 51, w - 2, 68, 0, blue, 2);
+    put(d, main, 18, 106, blue);
+    put(d, end, w - 58, block.width ? 79 : 95, blue, 'center');
+    put(d, block, w - 58, 108, blue, 'center');
+    if (sign.arrow)
+        arrow(d, w - 35, 71, sign.arrow === 'right', blue, .78);
+    return d;
+}
+function santaFe(sign) {
+    const { name, suffix } = abbreviate('santa-fe', sign.name);
+    const main = gothic(name, 36, .96, .137, .15);
+    const end = gothic(suffix, 23, .98, .14, .15);
+    const w = main.width + end.width + 42 + (suffix ? 17 : 0) + (sign.arrow ? 62 : 0);
+    const d = blade(w, 60, .21, '#005348', 10);
+    put(d, main, 18, 48);
+    put(d, end, main.width + 35, 35);
+    if (sign.arrow)
+        arrow(d, w - 66, 30, sign.arrow === 'right', white, 1.64);
+    return d;
+}
+function savannah({ name }) {
+    const main = gothic(name.replace(/ Street$/i, ' St'), 34, 1, .14, .15);
+    const d = blade(Math.max(212, main.width + 38), 64, .22, '#164934', 5);
+    frame(d, 3, white, 2, 4);
+    put(d, main, d.width / 2, 47, white, 'center');
+    return d;
+}
+function toronto({ name }) {
+    const main = label(caps(name), 'Archivo Narrow', 36, 1, .018);
+    const w = Math.max(222, main.width + 42);
+    const d = drawing(w, 72, .21, 29, 14);
+    // Trace the raised crown and lower lip as part of the same cutout.
+    function edge(i) {
+        const points = [[i, 35 + i], [6 + i, 29 + i], [w / 2 - 65, 29 + i]];
+        for (let j = -20; j <= 20; j++) {
+            const t = j / 20;
+            points.push([w / 2 + t * 55, i + 26 * t * t]);
+        }
+        points.push([w / 2 + 65, 29 + i], [w - 6 - i, 29 + i], [w - i, 35 + i], [w - i, 95 - i], [w - 6 - i, 101 - i], [w / 2 + 52, 101 - i]);
+        for (let j = 16; j >= -16; j--) {
+            const t = j / 16;
+            points.push([w / 2 + t * 44, 115 - i - 12 * t * t]);
+        }
+        points.push([w / 2 - 52, 101 - i], [6 + i, 101 - i], [i, 95 - i]);
+        return points;
+    }
+    polygon(d, edge(0), black, true);
+    polygon(d, edge(4), white);
+    path(d, 'M0 0L3 6L6 4L5 11L10 8L10 11L14 11L8 17L9 19L1 18L1 22H-1V18L-9 19L-8 17L-14 11L-10 11L-10 8L-5 11L-6 4L-3 6Z', '#b42e2b', 0, w / 2, 8);
+    center(d, main, 83, black);
+    rect(d, w / 2 - 23, 100, 46, 2, 1, black);
+    return d;
+}
+function montreal({ name, district }) {
+    const [, kind, street] = /^(rue|avenue|boulevard|chemin|place|allée|côte)\s+(.+)$/i.exec(name) ?? [];
+    const prefix = label(kind ?? '', 'Overpass', 14, .94);
+    const main = label(street ?? name, 'Overpass', 32, .92);
+    const borough = label(String(district ?? '').trim(), 'Overpass', 12, .98);
+    const w = Math.max(222, main.width + 40, prefix.width + 40, borough.width + 64);
+    const h = prefix.width ? 88 : 68;
+    const d = blade(w, h + (borough.width ? 27 : 0), .3, white, 6);
+    frame(d, 2, black, 2, 4);
+    put(d, prefix, 19, 24, black);
+    put(d, main, 18, h - 18, black);
+    if (borough.width) {
+        rect(d, 2, h, w - 4, 25, 3, black);
+        rect(d, 13, h + 6, 14, 14, 2, '#cd2835');
+        put(d, borough, 36, h + 18);
+    }
+    return d;
+}
+function vancouver({ name, district }) {
+    const main = label(name, 'Overpass', 36, .94);
+    const area = label(caps(district), 'Archivo Narrow', 13, 1, .08);
+    const w = Math.max(244, main.width + 40, area.width + 86);
+    const top = area.width ? 29 : 0;
+    const d = blade(w, top + 74, .26, '#144887', 5);
+    if (top) {
+        rect(d, 2, 2, w - 4, top, 3, '#08736b');
+        center(d, area, 23);
+        for (const x of [23, w - 23])
+            path(d, 'M-14 5L-4 -5L1 0L5 -4L14 5', white, 2, x, 16);
+    }
+    frame(d, 3, white, 1.6, 3);
+    rect(d, 3, top + 3, w - 6, 2, 0, white);
+    center(d, main, top + 54);
+    return d;
+}
+// Split only at word boundaries, measuring each candidate in the final typeface.
+function lines(name, type, limit) {
+    const full = type(name);
+    let best = [full], width = full.width;
+    if (width > limit) {
+        for (const match of name.matchAll(/\s+/g)) {
+            const pair = [type(name.slice(0, match.index)), type(name.slice(match.index + match[0].length))];
+            const span = Math.max(pair[0].width, pair[1].width);
+            if (span < width) {
+                best = pair;
+                width = span;
+            }
+        }
+    }
+    return { runs: best, width };
+}
+function ceramic({ name }, mexico) {
+    const ink = mexico ? '#183b76' : '#164f8c', accent = mexico ? '#c4771b' : '#258679';
+    const type = (text) => label(text, 'Cinzel', 24, 1, .035);
+    const { runs, width } = lines(caps(name), type, mexico ? 160 : 300);
+    const w = mexico ? 280 : Math.max(265, width + 102), h = mexico ? 216 : runs.length === 1 ? 100 : 144;
+    const d = blade(w, h, mexico ? .27 : .34, mexico ? '#fff3d9' : '#f9faf0', 2);
+    frame(d, 4, ink, 5);
+    frame(d, 10, accent, 1.5);
+    if (mexico) {
+        for (const x of [28, w - 28])
+            for (const y of [28, h - 28]) {
+                path(d, 'M0 0Q-21 -11 -8 -8Q-11 -21 0 0Q11 -21 8 -8Q21 -11 0 0Q21 11 8 8Q11 21 0 0Q-11 21 -8 8Q-21 11 0 0Z', ink, 0, x, y);
+                rect(d, x - 4, y - 4, 8, 8, 4, accent);
+            }
+        for (const y of [19, h - 19])
+            rect(d, 50, y, w - 100, 1.8, 0, ink);
+    }
+    else {
+        for (const x of [29, w - 29]) {
+            rect(d, x - 12, 17, 24, h - 34, 12, ink);
+            for (const y of [h / 2 - 19, h / 2, h / 2 + 19]) {
+                path(d, 'M0 -9L8 0L0 9L-8 0Z', white, 0, x, y);
+                rect(d, x - 3, y - 3, 6, 6, 3, accent);
+            }
+        }
+        for (const y of [19, h - 19]) {
+            path(d, `M49 ${y}H${w / 2 - 11}m22 0H${w - 49}`, ink, 2);
+            path(d, 'M-9 0L0 -5L9 0L0 5Z', accent, 0, w / 2, y);
+        }
+    }
+    runs.forEach((run, i) => {
+        if (mexico)
+            inscription(d, run.value, runs.length === 1 ? 122 : 93 + 55 * i, 27, w - 54, ink);
+        else
+            center(d, run, 62 + 44 * i, ink);
+    });
+    return d;
+}
+function havana({ name }) {
+    const { runs, width } = lines(caps(name), text => label(text, 'Barlow Condensed', 33, .92), 145);
+    const w = Math.max(154, width + 54), h = runs.length === 1 ? 134 : 179;
+    const d = drawing(w, h, .46);
+    polygon(d, [[0, h], [0, h - 24], [7, 17], [22, 0], [w - 22, 0], [w - 7, 17], [w, h - 24], [w, h]], '#dad5c5', true);
+    polygon(d, [[7, 17], [22, 0], [w - 22, 0], [w - 7, 17]], '#f0eede');
+    polygon(d, [[w - 7, 17], [w, h - 24], [w - 11, h - 24], [w - 15, 17]], '#aca999');
+    rect(d, 0, h - 24, w, 24, 0, black);
+    runs.forEach((run, i) => put(d, run, w / 2 - 4, 80 + 45 * i, black, 'center'));
+    return d;
+}
+function buenosAires({ name, block }) {
+    const main = label(name, 'Overpass', 36, .97);
+    const range = label(caps(block), 'Overpass', 19, .95);
+    const w = Math.max(218, main.width + 36, range.width + 40);
+    const d = blade(w, range.width ? 102 : 72, .3, '#151617', 1);
+    put(d, main, 16, 53);
+    if (range.width) {
+        rect(d, 15, 67, w - 30, 1.8, 0, white);
+        put(d, range, w - 16, 93, white, 'right');
+    }
+    return d;
+}
+function rio({ name, name2 }) {
+    const main = label(caps(name), 'Archivo Narrow', 36, .98, .024);
+    const bio = label(name2?.trim() ?? '', 'Overpass', 13, .92);
+    const w = Math.max(255, main.width + 48, bio.width + 44);
+    const d = blade(w, bio.width ? 116 : 81, .32, '#16438b', 7);
+    frame(d, 5, white, 2, 4);
+    center(d, main, 59);
+    if (bio.width) {
+        rect(d, 19, 74, w - 38, 1.5, 0, white);
+        center(d, bio, 98);
+    }
+    return d;
+}
+// City of Sydney drawing 6.2.1, in millimetres. Gill Sans is a local face only.
+function sydney({ name, block }) {
+    const main = label(abbreviate('sydney', name).name, 'Cabin', 105);
+    const numbers = label(String(block ?? '').trim(), 'Cabin', 44);
+    for (const run of [main, numbers])
+        run.family = `"Gill Sans", ${run.family}`;
+    const needed = 282 + Math.max(main.width, numbers.width) + 140;
+    const w = [905, 1005, 1105, 1205].find(length => length >= needed) ?? Math.ceil(needed);
+    const green = '#253a31';
+    const d = blade(w, 240, .24, green, 0);
+    rect(d, 239, 0, 1, 240, 0, white);
+    const x = 127;
+    path(d, 'M0 0L3 8L12 6L6 13L12 20L3 18L0 27L-3 18L-12 20L-6 13L-12 6L-3 8Z', white, 0, x, 37);
+    rect(d, x - 9, 65, 18, 18, 9, white);
+    rect(d, x - 3, 71, 6, 6, 3, green);
+    path(d, 'M-2 80H2L3 90L23 94L4 98L6 110H-6L-4 98L-23 94L-3 90Z', white, 0, x);
+    for (let row = 0; row < 3; row++) {
+        const count = row === 1 ? 4 : 3;
+        for (let i = 0; i < count; i++) {
+            const offset = i - (count - 1) / 2;
+            rect(d, x + offset * 52 / count - 25 / count, 112 + row * 11 + Math.abs(offset) * 2, 50 / count, 9, 0, white);
+        }
+    }
+    path(d, 'M-6 145H6L3 171Q34 168 43 132L36 138L43 111L51 138L45 132Q41 178 0 183Q-41 178 -45 132L-51 138L-43 111L-36 138L-43 132Q-34 168 -3 171Z', white, 0, x);
+    for (let i = -2; i <= 2; i++)
+        path(d, 'M-10 8L-2 0H10L2 8Z', white, 0, x + i * 17, 190);
+    put(d, main, 282, 142);
+    put(d, numbers, 282, 222);
+    return d;
+}
+function wellington({ name, name2 }) {
+    const main = label(name, 'Overpass', 35, .93);
+    const second = label(name2?.trim() ?? '', 'Overpass', 23, .95);
+    const w = Math.max(234, main.width + 55, second.width + 55);
+    const d = blade(w, second.width ? 108 : 72, .25, '#133752', 4);
+    rect(d, 7, 7, 9, d.height - 14, 1, '#ffc939');
+    put(d, main, 28, 52);
+    if (second.width) {
+        rect(d, 28, 65, w - 44, 1, 0, '#a2c2c8');
+        put(d, second, 28, 96, '#ffde74');
+    }
+    return d;
+}
+function capeTown({ name }) {
+    const main = label(caps(name), 'Barlow Condensed', 46, .96, .062);
+    const d = blade(Math.max(204, main.width + 34), 80, .2, '#f8f7ed', 0);
+    for (const y of [0, 76])
+        rect(d, 0, y, d.width, 4, 0, black);
+    center(d, main, 64, black);
+    return d;
+}
+export const americas = {
+    boston, philadelphia, 'washington-dc': washington, seattle, portland,
+    'miami-beach': miamiBeach, 'beverly-hills': beverlyHills, 'santa-fe': santaFe, savannah,
+    toronto, montreal, vancouver, 'mexico-city': sign => ceramic(sign, true), havana,
+    'san-juan': sign => ceramic(sign, false), 'buenos-aires': buenosAires, 'rio-de-janeiro': rio,
+    sydney, wellington, 'cape-town': capeTown,
+};

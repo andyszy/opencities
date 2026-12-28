@@ -253,23 +253,6 @@
       "id": "n542412470",
       "name": "Fort Louis",
       "wikidata": "Q3077924",
-      "shape": [
-        {
-          "ends": [
-            [
-              18.0705,
-              -63.08545
-            ],
-            [
-              18.0712,
-              -63.0853
-            ]
-          ],
-          "width": 60,
-          "low": 42,
-          "high": 62
-        }
-      ],
       "names": {
         "es": "Fuerte Louis",
         "fr": "Fort Louis",

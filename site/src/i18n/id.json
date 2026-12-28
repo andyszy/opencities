@@ -426,6 +426,7 @@
   "privacy.count.tours": "Layanan ini juga menghitung tur yang dimulai, tempat ikonis yang dikunjungi, tur yang selesai, dan lencana yang dibagikan, hanya dengan nama tempatnya, dan untuk tempat ikonis juga urutannya: pertama, kedua, dan seterusnya.",
   "privacy.count.ways": "Layanan ini juga menghitung cara bepergian yang Anda pilih, seperti mobil atau awan.",
   "privacy.count.music": "Saat kamu memutar musik, layanan ini juga menghitungnya, dengan tempatnya, lagunya, berapa detik lagu itu diputar, dan bagaimana berakhirnya, misalnya dilewati atau dimatikan.",
+  "privacy.count.connector": "Saat aplikasi AI terhubung ke OpenCities, kami menghitung alat kami mana yang dipakainya. Saat aplikasi itu tersambung, kami juga menghitung namanya jika kami mengenalnya, seperti Claude atau Codex. Apa yang dimintanya tidak dikirim ke PostHog.",
   "privacy.count.ip": "Alamat IP-mu dipakai untuk menghitung setiap pengunjung sekali sehari, dan tidak disimpan bersama kunjungan.",
   "privacy.count.never": "Layanan ini tidak menyimpan apa pun di browsermu, tidak merekam layarmu, dan tidak pernah menerima apa yang kamu cari.",
   "privacy.count.once": "Untuk mengetahui berapa banyak orang yang telah menjelajahi Kota Terbuka, kami menghitung setiap browser satu kali, pada kunjungan pertamanya. Browsermu menyimpan catatan bahwa ia sudah dihitung. Catatan itu sama untuk semua orang, jadi tidak bisa memberi tahu kami siapa kamu.",

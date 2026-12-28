@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { GUIDES } from "../src/lib/guides.ts";
 import { answer, TOOLS } from "../src/lib/mcp.ts";
+import { counted } from "../src/lib/mcp-count.ts";
 
 const repo = new URL("../../", import.meta.url);
 const PLACES = [
@@ -49,4 +50,12 @@ test("the tools for contributors still work", async () => {
   assert.equal((await call("find_buildings", { place: "us/chicago", query: " " })).failed, true);
   assert.equal((await call("nothing")).failed, true);
   assert.equal(TOOLS.length, 5);
+});
+test("only connecting and tool calls are counted, with names from our own lists and nothing that was asked", () => {
+  const hello = (clientInfo) => counted({ id: 1, method: "initialize", params: { clientInfo } });
+  assert.deepEqual(counted({ id: 1, method: "tools/call", params: { name: "find_buildings", arguments: { place: "us/chicago", query: "Ana's home" } } }), ["connector tool called", { tool: "find_buildings" }]);
+  for (const name of ["ana@example.org", "toString", undefined, 3]) assert.deepEqual(counted({ id: 1, method: "tools/call", params: { name } }), ["connector tool called", { tool: "unknown" }]);
+  for (const [name, app] of [["claude-code", "Claude Code"], ["claude-ai", "Claude"], ["codex-mcp-client", "Codex"], ["cursor-vscode", "Cursor"], ["Visual Studio Code", "VS Code"], ["Claude of ana@example.org", "Claude"], ["Ana's agent", "other"], ["", "unnamed"], [3, "unnamed"]]) assert.deepEqual(hello({ name, version: "1", title: "Ana" }), ["connector connected", { app }]);
+  assert.deepEqual(hello(undefined), ["connector connected", { app: "unnamed" }]);
+  for (const m of [{ id: 1, method: "tools/list" }, { id: 1, method: "ping" }, { method: "notifications/initialized" }, { method: "tools/call", params: { name: "find_work" } }, { id: 1 }, { id: 1, method: "initialize", params: null }]) assert.equal(counted(m)?.[1].app ?? null, m.method === "initialize" ? "unnamed" : null);
 });
