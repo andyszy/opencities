@@ -96,7 +96,7 @@ const UNITS_WITHIN = 1600;
 
 export type Known = (id: string | 0) => number;
 
-export function buildingGeometry(data: Pick<SceneData, "buildings" | "stadiums" | "gone" | "joinedFrom">, ground: Ground, known: Known, glass?: number, numbers = numbersOf(data.buildings.length, data.gone), localRoofs = false) {
+export function buildingGeometry(data: Pick<SceneData, "buildings" | "stadiums" | "gone" | "joinedFrom">, ground: Ground, known: Known, glass?: number, numbers = numbersOf(data.buildings.length, data.gone), localRoofs = false, packed = false) {
   let foot = 0;
   const all = cornersOf({ position: 3, normal: 3, aWall: 2, aBuild: 4 });
   type About = readonly [seed: number, kind: number, facade: number, height: number];
@@ -178,7 +178,7 @@ export function buildingGeometry(data: Pick<SceneData, "buildings" | "stadiums" 
       for (const [p, y] of [[a, height], [b, height], [inner[j], 2 + under.rise], [a, height], [inner[j], 2 + under.rise], [inner[i], 2 + under.rise]] as const) put(p.x, y, -p.y, slope, 0, -1, [11, 0, FACADE.piers, height]);
     });
   }
-  return all.done();
+  return all.done(packed);
 }
 
 export function flatGeometry(rings: THREE.Vector2[][]) {
@@ -194,23 +194,33 @@ async function flatInSteps(rings: number[][], pause: () => Promise<void> | undef
   return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
 }
 
-export function roadGeometry(roads: SceneData["roads"]) {
-  const position: number[] = [];
-  for (const [width, ...flat] of roads) {
-    const line = pairs(flat);
-    for (let i = 0; i + 1 < line.length; i++) {
-      const [a, b] = [line[i], line[i + 1]];
-      const d = b.clone().sub(a);
-      if (d.lengthSq() < 0.01) continue;
+export function roadGeometry(roads: SceneData["roads"], sidewalks = false) {
+  let count = 0;
+  for (const road of roads) count += Math.max(0, (road.length - 3) >> 1);
+  const position = new Float32Array(count * 18);
+  let at = 0;
+  for (const road of roads) {
+    const width = sidewalks ? road[0] + (road[0] >= 9 ? 7 : 5) : road[0];
+    for (let i = 1; i + 3 < road.length; i += 2) {
+      const x = road[i] / 2, y = road[i + 1] / 2, u = road[i + 2] / 2, v = road[i + 3] / 2;
+      const east = u - x, north = v - y, square = east * east + north * north;
+      if (square < 0.01) continue;
       // Run each piece slightly long so bends have no gaps.
-      const along = d.clone().normalize().multiplyScalar(width * 0.3);
-      const side = new THREE.Vector2(-d.y, d.x).normalize().multiplyScalar(width / 2);
-      const [p, q] = [a.clone().sub(along), b.clone().add(along)];
-      const [ax, ay, bx, by, cx, cy, dx, dy] = [p.x - side.x, p.y - side.y, q.x - side.x, q.y - side.y, q.x + side.x, q.y + side.y, p.x + side.x, p.y + side.y];
-      position.push(ax, 0, -ay, bx, 0, -by, cx, 0, -cy, ax, 0, -ay, cx, 0, -cy, dx, 0, -dy);
+      const one = 1 / Math.sqrt(square), ex = east * one, ey = north * one;
+      const alongX = ex * (width * 0.3), alongY = ey * (width * 0.3), sideX = -ey * (width / 2), sideY = ex * (width / 2);
+      const px = x - alongX, py = y - alongY, qx = u + alongX, qy = v + alongY;
+      position[at] = position[at + 9] = px - sideX;
+      position[at + 2] = position[at + 11] = -(py - sideY);
+      position[at + 3] = qx - sideX;
+      position[at + 5] = -(qy - sideY);
+      position[at + 6] = position[at + 12] = qx + sideX;
+      position[at + 8] = position[at + 14] = -(qy + sideY);
+      position[at + 15] = px + sideX;
+      position[at + 17] = -(py + sideY);
+      at += 18;
     }
   }
-  return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  return new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(position.subarray(0, at), 3));
 }
 
 /** A small car, in the same double size as the plain one: a body, a cabin that narrows toward the roof, and wheels. */
@@ -322,7 +332,7 @@ export async function buildCity(data: SceneData, look: Look, extras: Extras & { 
     // The layers and the ground each take a while on a phone, so the page gets a moment between them.
     await rest();
     // The sharper picture of the middle also has sidewalks, as wide as those that someone sees on foot.
-    const WALK = "#b9b1a2", close = look.close ? { half: look.close, walk: WALK, paint: [...paint.slice(0, -2), { geometry: roadGeometry(data.roads.map(([w, ...line]) => [w + (w >= 9 ? 7 : 5), ...line])), color: WALK, over: true }, ...paint.slice(-2)] } : undefined;
+    const WALK = "#b9b1a2", close = look.close ? { half: look.close, walk: WALK, paint: [...paint.slice(0, -2), { geometry: roadGeometry(data.roads, true), color: WALK, over: true }, ...paint.slice(-2)] } : undefined;
     hills = buildHills(data.hills, paint, { ...sun, ...extra.uniforms, uRoadColor: { value: new THREE.Color(look.road) } }, Boolean(data.beyond), Boolean(look.country), extras.stream, look.rock, close);
     scene.add(hills.mesh);
     // From low down, a rim of the flat land shows between the hills and the water. On a beach it is sand too.
@@ -455,12 +465,12 @@ export async function buildCity(data: SceneData, look: Look, extras: Extras & { 
     const known = (id: string | 0) => k[id] ?? 0;
     const steps: (() => void)[] = [], step = (make: Standing["make"], defines: Defines, model?: number) => steps.push(() => put(make, defines, model));
     const own = { ...data, stadiums: [], buildings: b.map(([, ...rest]) => rest as SceneData["buildings"][number]) }, numbers = b.map(([n]) => n), heavy = new Set(x.map(([group]) => group)), sections = [...p.filter((r) => !heavy.has(r[8])), ...t];
-    if (b.length) step(() => buildingGeometry(own, ground, known, look.glass, numbers, extras.stream), {});
-    for (const some of inTurn(sections)) step(() => partGeometry(some, known, ground, look.glass), { PAINT: 1 });
+    if (b.length) step(() => buildingGeometry(own, ground, known, look.glass, numbers, extras.stream, true), {});
+    for (const some of inTurn(sections)) step(() => partGeometry(some, known, ground, look.glass, [], true), { PAINT: 1 });
     // These stand alone, so their detailed version can take their place.
     for (const group of heavy) { const simple = p.filter((r) => r[8] === group); step(() => partGeometry(simple, known, ground, look.glass), { PAINT: 1 }, group); }
     if (deckShapes && (spot.d || spot.o)) step(() => deckShapes(spot.d ?? [], spot.o ?? []), { PAINT: 1 });
-    for (const [index, model] of m) step(() => modelGeometry([model], known, [index]), { PAINT: 1, MODEL: 1 }, index);
+    for (const [index, model] of m) step(() => modelGeometry([model], known, [index], true), { PAINT: 1, MODEL: 1 }, index);
     return steps;
   };
 

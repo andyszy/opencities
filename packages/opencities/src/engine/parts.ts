@@ -54,7 +54,7 @@ const within = (p: THREE.Vector2, ring: THREE.Vector2[]) => { let on = false; ri
 type Spot = readonly [x: number, y: number, up: number];
 
 /** Real setbacks, tapers, domes and spires, in their real colors where someone recorded them. */
-export function partGeometry(parts: Part[], known: (id: string | 0) => number, ground: Ground, glass?: number, rest: Part[] = []) {
+export function partGeometry(parts: Part[], known: (id: string | 0) => number, ground: Ground, glass?: number, rest: Part[] = [], packed = false) {
   const all = cornersOf({ position: 3, normal: 3, aWall: 2, aBuild: 4, aPaint: 3 });
   const tops = new Map<number, number>();
   // `rest` holds the rest of the same buildings, when that is already drawn. They share its footing.
@@ -213,5 +213,5 @@ export function partGeometry(parts: Part[], known: (id: string | 0) => number, g
       }
     });
   }
-  return all.done();
+  return all.done(packed);
 }
