@@ -846,12 +846,33 @@ export async function buildCity(data: SceneData, look: Look, extras: Extras & { 
       while(!result.done && performance.now()-start<1.2)result=pendingRoof.next()
       if(!result.done)return true
       pendingRoof=undefined
-      const g=result.value
-      if(dressing){dressing.removeFromParent();dressing.geometry.dispose();dressing=undefined}
-      if(!g)return
+      let g=result.value
+      const old=dressing?.geometry
+      dressing?.removeFromParent()
+      dressing=undefined
+      if(!g){old?.dispose();return}
       compactOf(g)
       // Every roof detail has the same (0,-1) surface marker.
       g.setAttribute('aWall',new THREE.BufferAttribute(new Int8Array(g.attributes.aWall.array),2))
+      // Refill the last upload only once the whole replacement is ready.
+      if(old && old.index!.count>=g.index!.count && old.attributes.position.count>=g.attributes.position.count){
+        const refill=(target:THREE.BufferAttribute,source:THREE.BufferAttribute)=>{
+          target.array.set(source.array)
+          target.clearUpdateRanges()
+          target.addUpdateRange(0,source.array.length)
+          target.needsUpdate=true
+        }
+        refill(old.index!,g.index!)
+        for(const name in g.attributes)refill(old.getAttribute(name) as THREE.BufferAttribute,g.getAttribute(name) as THREE.BufferAttribute)
+        old.setDrawRange(0,g.index!.count)
+        old.boundingBox=g.boundingBox
+        old.boundingSphere=g.boundingSphere
+        g=old
+      }else{
+        old?.dispose()
+        g.index!.setUsage(THREE.DynamicDrawUsage)
+        for(const a of Object.values(g.attributes))if(a instanceof THREE.BufferAttribute)a.setUsage(THREE.DynamicDrawUsage)
+      }
       dressing=new THREE.Mesh(g,paintFor({PAINT:1}))
       dressing.renderOrder=10
       scene.add(dressing)
