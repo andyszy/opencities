@@ -148,14 +148,17 @@ export async function explorer({ furniture, fonts, signs, tunnels = [], pits, ci
     if (driving) drive.settle(at, turn);
     if (pack) { pack = false; say(); }
   };
-  const go = async (px: number, pz: number, exact = false) => {
+  const go = async (px: number, pz: number, target: boolean | { facing?: number; rise?: number } = false) => {
     if (closed()) return false;
     finish(false);
     const move = ++moving;
-    const side = exact ? null : streetNear(roads, driving ? motorDecks : decks, px, pz, driving ? { left, facing: yaw } : undefined, walk);
+    const arrival = typeof target === "object" && !driving ? target : null;
+    const side = target === true || arrival ? null : streetNear(roads, driving ? motorDecks : decks, px, pz, driving ? { left, facing: yaw } : undefined, walk);
     if (street && !await street.prepare(side?.x ?? px, side?.z ?? pz)) return false;
     if (closed() || move !== moving) return false;
+    if (arrival) yaw = -(arrival.facing ?? 0) * Math.PI / 180;
     placeAt(px, pz, side);
+    if (arrival) pitch = arrival.rise ?? pitch;
     street?.placed();
     return true;
   };
