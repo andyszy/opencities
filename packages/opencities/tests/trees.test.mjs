@@ -223,10 +223,12 @@ for (const limits of [DESKTOP, PHONE]) test(`crowded rings shrink and stay compl
 
 test("map view centers its leafy trees between the camera and what it looks at, and a high camera gets none", () => {
   const out = { x: 0, y: 0, z: 0 };
-  assert.deepEqual(canopyAt({ x: 0, y: 40, z: 0 }, { x: 0, y: 0, z: -120 }, out), { x: 0, y: 20, z: -60 });
-  const far = canopyAt({ x: 0, y: 150, z: 0 }, { x: 0, y: 0, z: -400 }, out);
-  assert.ok(far && Math.abs(Math.hypot(far.y - 150, far.z) - AHEAD) < 1e-9);
+  assert.deepEqual(canopyAt({ x: 0, y: 40, z: 0 }, { x: 0, y: 0, z: -120 }, out), { x: 0, y: 0, z: -60 });
+  // Far along the line of sight, it stops AHEAD metres from the camera, and stands on the ground there.
+  const far = canopyAt({ x: 0, y: 150, z: 0 }, { x: 0, y: 0, z: -400 }, out, (x, z) => -z / 100);
+  assert.ok(far && Math.abs(Math.hypot((150 * AHEAD) / Math.hypot(150, 400), far.z) - AHEAD) < 1e-9 && far.y === -far.z / 100);
   assert.equal(canopyAt({ x: 0, y: 1400, z: 0 }, { x: 0, y: 0, z: -600 }, out), null);
+  assert.equal(canopyAt({ x: 0, y: 260, z: 0 }, { x: 0, y: 0, z: -100 }, out), null);
   assert.equal(canopyAt({ x: 0, y: 5, z: 0 }, { x: 0, y: 5, z: 0 }, out)?.y, 5);
 });
 

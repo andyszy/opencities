@@ -107,6 +107,7 @@ const fragmentShader = /* glsl */ `
   ${treeLight}
   uniform sampler2D uTwigs, uSlopes;
   uniform highp sampler2DArray uBark;
+  uniform float uLeafFar; // how bright the leaves are far from the camera, so they meet the simple crowns
   varying vec2 vTwig;
   varying vec4 vBough;
   flat varying vec2 vBand;
@@ -168,6 +169,7 @@ const fragmentShader = /* glsl */ `
       slope = texture(uBark, vec3(vTwig, vBough.w + 4.0)).rgb;
       tint *= 0.77 + 0.46 * slope.b;
     }
+    tint *= mix(1.0, uLeafFar, smoothstep(60.0, 240.0, vDist));
     float grain = treeGrain();
     if (grain < vBand.x || grain >= min(vBand.y, vTwigs)) discard;
     vec3 bent = along * (slope.r - 0.502) + up * (slope.g - 0.502);
@@ -323,7 +325,8 @@ function rings(limits: typeof DESKTOP) {
   };
 }
 
-export function leavesOf(city: City, renderer: THREE.WebGLRenderer) {
+/** `far` dims the leaves with distance from the camera, so that seen from above they meet the simple crowns beyond them. Walking keeps 1. */
+export function leavesOf(city: City, renderer: THREE.WebGLRenderer, { far = 1 } = {}) {
   const { grove, scene, skin } = city, { uWalker, uGrown } = grove, limits = city.closeUp.small ? PHONE : DESKTOP;
   const still = matchMedia("(prefers-reduced-motion: reduce)"), uWind = { value: 0 }, bands = rings(limits);
   const meshes: (Batch | undefined)[] = new Array(KINDS * 3);
@@ -336,7 +339,7 @@ export function leavesOf(city: City, renderer: THREE.WebGLRenderer) {
     const cover = !!renderer.getContext().getContextAttributes()?.antialias;
     const settings = { vertexShader, fragmentShader, side: THREE.DoubleSide, alphaToCoverage: cover, alphaTest: 0.5,
       defines: { ...skin.defines, TWIGS: 1, ...(grove.usual === CONE && { CONIFERS: 1 }), ...(cover && { COVER: 1 }) },
-      uniforms: { ...skin.uniforms, uWalker, uGrown, uWind, uTwigs: { value: loaded.sheet }, uSlopes: { value: loaded.bumps }, uBark: { value: loaded.bark } } };
+      uniforms: { ...skin.uniforms, uWalker, uGrown, uWind, uLeafFar: { value: far }, uTwigs: { value: loaded.sheet }, uSlopes: { value: loaded.bumps }, uBark: { value: loaded.bark } } };
     material = new THREE.ShaderMaterial(settings);
     reduced = new THREE.ShaderMaterial({ ...settings, defines: { ...settings.defines, MIDDLE: 1 } });
   }, (error) => { failed = true; console.warn("Trees keep their plain crowns:", error); });

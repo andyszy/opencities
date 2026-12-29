@@ -33,7 +33,7 @@ import type { SmallMap } from "./explore/map.ts";
 import type { wear } from "./explore/vr.ts";
 import { highestOf } from "./hills.ts";
 import { besides, type Neighbor } from "./beside.ts";
-import { BUDGET, canopyAt, canopyWanted } from "./canopy.ts";
+import { BUDGET, FAR, canopyAt, canopyWanted } from "./canopy.ts";
 import type { leavesOf } from "./explore/leaves.ts";
 
 /** Someone who roams, as others see them: a spot on Earth in degrees, meters above the sea, and which way they face. */
@@ -908,7 +908,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
   const canopyStep = (dt: number) => {
     const walking = Boolean(person || enteringStreet), wanted = canopyWanted({ trees: city.grove.cells.size, revealed, walking, riding: Boolean(vehicle?.frame), headset: Boolean(headset), inside: Boolean(inside) });
     if (!wanted) { if (walking || headset) dropCanopy(); else canopy?.rest(); return false; }
-    const near = canopyAt(camera.position, look, canopyCenter);
+    const near = canopyAt(camera.position, look, canopyCenter, groundAt);
     // Nothing loads until the camera first comes close.
     if (!near && !canopy) return false;
     if (!makeCanopy) {
@@ -918,7 +918,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
       }
       return still && !canopyFailed;
     }
-    canopy ??= makeCanopy(city, renderer);
+    canopy ??= makeCanopy(city, renderer, { far: FAR });
     if (near) canopy.follow(canopyCenter, still ? 10 : dt, still ? BUDGET.still : BUDGET.moving);
     else canopy.rest();
     return canopy.busy();
