@@ -3,7 +3,7 @@
 ## Map, ground, buildings and greenery
 
 - **OpenStreetMap contributors** (ODbL-1.0, https://www.openstreetmap.org/copyright): building outlines, streets, water, shops and addresses, from the Geofabrik extract of December 27, 2026.
-- **Overture Maps Foundation** (ODbL-1.0 and CC BY 4.0, https://docs.overturemaps.org/attribution/): houses that OpenStreetMap doesn't have, joined into blocks.
+- **Overture Maps Foundation** (ODbL-1.0 and CC BY 4.0, https://docs.overturemaps.org/attribution/): houses that OpenStreetMap doesn't have, joined into blocks. Outlines on a road or in water are left out: `packages/opencities/src/builder/cities/data/in-tiruvalla-misplaced.json`.
 - **OpenGeoHub, GEDTM30 v1.2** (CC BY 4.0, https://zenodo.org/records/18887460): bare ground.
 - **Copernicus Sentinel-2 and ESA WorldCover 2021** (CC BY 4.0, https://esa-worldcover.org/en/data-access): where the ground is green, where trees stand and where there is farmland. The scene is `S2B_MSIL2A_20250117T051039_R019_T43PFL_20250117T093134`.
 
@@ -58,5 +58,5 @@ The models in `site/scripts/art/tiruvalla.mjs` are original shapes (MIT). These 
 
 These are plain on purpose. Photos are welcome.
 
-- **Sreevallabha Temple**: the round sanctum, the hall and small shrines around it and the halls in the yard are plain blocks on their outlines. Three sides of the long wall are plain, with an opening in the west, where the map has a path.
+- **Sreevallabha Temple**: the round sanctum, the hall and small shrines around it and the halls in the yard are plain blocks on their outlines. Three sides of the long wall are plain, with an opening in the west, where the map has a path. The small building in the north wall and the one in the south wall are plain blocks on their Google Open Buildings outlines.
 - **Kaviyoor Mahadeva Temple**: the sanctum has no outline and no photo, so it is left out. Two halls in the south and a small one in the north are plain blocks.
