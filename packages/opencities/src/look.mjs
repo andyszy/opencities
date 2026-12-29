@@ -39,3 +39,17 @@ export function checkStyleName({ id, style }, own, shared, places) {
   if (!shared.includes(style)) return [`there is no shared style "${style}". Put the place's own colors in ${file}`];
   return places.length === 1 && !["city", "park"].includes(style) ? [`only this place uses the style "${style}" in packages/opencities/src/engine/styles.ts. Move it from there to ${file}, so it doesn't collide with other pull requests`] : [];
 }
+
+/** Check unchanged places that still use a changed place's former shared style. */
+export function checkOtherStyles(folders, touched, former, shared) {
+  if (!former.size) return [];
+  const places = folders.flatMap((folder) => {
+    const file = join(folder, "place.json");
+    return existsSync(file) ? [{ folder, place: JSON.parse(readFileSync(file, "utf8")) }] : [];
+  });
+  return places.flatMap(({ folder, place }) => {
+    if (touched.includes(folder) || !former.has(place.style)) return [];
+    const users = places.filter((p) => p.place.style === place.style);
+    return checkStyleName(place, existsSync(join(folder, "style.json")), shared, users).map((m) => `${folder}: place.json: ${m}`);
+  });
+}
