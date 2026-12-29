@@ -13,9 +13,10 @@ import { COLOGNE_PHOTO } from "./cologne.mjs";
 import { DUBLIN, DUBLIN_PHOTO, dublinPhoto } from "./dublin.mjs";
 import { METERS } from "./geo.mjs";
 import { FUJI, FUJI_PHOTO, fujiPhoto } from "./japan.mjs";
-import { KYOTO, KYOTO_PHOTO, kyotoPhoto } from "./kyoto.mjs";
+import { KYOTO, KYOTO_PHOTO, kyotoPhoto, photoOn } from "./kyoto.mjs";
 import { HACHIJO, HACHIJO_PHOTO, hachijoPhoto } from "./hachijo.mjs";
 import { SAINT_MARTIN, SAINT_MARTIN_PHOTO, saintMartinPhoto } from "./saintmartin.mjs";
+import { paintLawns } from "./lawns.mjs";
 import { getBytes } from "./net.mjs";
 import { MILFORD, milfordPhoto, PHOTO } from "./newzealand.mjs";
 import { MUNNAR, MUNNAR_PHOTO, munnarPhoto } from "./munnar.mjs";
@@ -217,6 +218,11 @@ export const PHOTOS = {
   kyoto: { country: "jp", area: KYOTO, fine: true, read: kyotoPhoto, source: KYOTO_PHOTO },
   // Osaka lies in the same satellite picture, and its aerial photos have the same kind of seams. They run just past the map's south and east edges.
   osaka: { country: "jp", area: [34.58, 135.36, 34.78, 135.6], fine: true, read: kyotoPhoto, source: KYOTO_PHOTO },
+  // Kobe is in that picture too.
+  kobe: { country: "jp", area: [34.6, 135.1, 34.78, 135.3], fine: true, read: kyotoPhoto, source: KYOTO_PHOTO },
+  // Hiroshima and Sapporo, made the same way. Neither day had a cloud over its city, and the woods were in full leaf.
+  hiroshima: { country: "jp", area: [34.3, 132.34, 34.49, 132.57], fine: true, read: photoOn("S2A_MSIL2A_20240510T015651_R060_T53SKU_20240510T051405"), source: KYOTO_PHOTO },
+  sapporo: { country: "jp", area: [42.98, 141.24, 43.145, 141.47], fine: true, read: photoOn("S2A_MSIL2A_20240908T012701_R074_T54TWN_20240908T043648"), source: KYOTO_PHOTO },
   // Only around Hachijō.
   hachijo: { country: "jp", area: HACHIJO, fine: true, read: hachijoPhoto, source: HACHIJO_PHOTO },
   saintMartin: { country: "mf", area: SAINT_MARTIN, fine: true, read: saintMartinPhoto, source: SAINT_MARTIN_PHOTO },
@@ -326,6 +332,12 @@ export const PHOTOS = {
     at: satellite(["S2C_MSIL2A_20260624T110621_R137_T30UWC_20260624T144908", "S2C_MSIL2A_20260624T110621_R137_T30UWB_20260624T144908"], { range: "1000,4000", gamma: 1.6 }),
     source: { name: "Contains modified Copernicus Sentinel data 2026", license: "Copernicus Sentinel data terms (free, full and open)", url: "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice" },
   },
+  // Around Valdivia, for the wetlands, the meadows and the wooded hills. December 3, 2026 had no clouds over any of it, and it is the day that says how green the city is.
+  cl: {
+    area: [-39.95, -73.4, -39.7, -73.1], lawns: true,
+    at: satellite(["S2B_MSIL2A_20261203T143649_R096_T18GXA_20261203T180636"], { range: "1000,4000", gamma: 1.6 }),
+    source: { name: "Contains modified Copernicus Sentinel data 2026", license: "Copernicus Sentinel data terms (free, full and open)", url: "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice" },
+  },
   // Belfast's river and docks from a plane, and the rest from a satellite. June 27, 2019 had no clouds, and the hills were green.
   belfast: { country: "gb", area: BELFAST, read: belfastPhoto(satellite(["S2A_MSIL2A_20190627T113321_R080_T30UUF_20201006T065812"], { range: "1,3000", gamma: 1.6 })), source: BELFAST_PHOTO },
   // Only around Marrakech, for the color of its gardens and palm groves. March 16, 2026 had no clouds, and the winter rains had turned the ground green.
@@ -339,6 +351,12 @@ export const PHOTOS = {
     country: "in", area: [11.49, 76.0, 11.68, 76.19], roads: { strength: 1 },
     at: satellite(["S2B_MSIL2A_20231227T052229_R062_T43PFN_20231227T091447", "S2B_MSIL2A_20231227T052229_R062_T43PFP_20231227T091307", "S2B_MSIL2A_20231227T052229_R062_T43PEN_20231227T091305", "S2B_MSIL2A_20231227T052229_R062_T43PEP_20231227T091449"], { range: "1000,4000", gamma: 1.6 }),
     source: { name: "Contains modified Copernicus Sentinel data 2023", license: "Copernicus Sentinel data terms (free, full and open)", url: "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice" },
+  },
+  // Only around Nilambur, for the teak forests and the sandbanks of the Chaliyar. November 28, 2018 had no clouds, and the forests were green after the monsoon. Read places/in/nilambur/LESSONS.md before choosing a newer day.
+  nilambur: {
+    country: "in", area: [11.2, 76.1, 11.42, 76.35], roads: { strength: 1 },
+    at: satellite(["S2A_MSIL2A_20181128T052141_R062_T43PFN_20201008T222022"], { range: "0,2600", gamma: 1.6 }),
+    source: { name: "Contains modified Copernicus Sentinel data 2018", license: "Copernicus Sentinel data terms (free, full and open)", url: "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice" },
   },
   // Only around Exmoor. June 23, 2020 had no clouds, the fields were green and the heather was dark. In a dry August the fields are brown.
   exmoor: {
@@ -417,7 +435,7 @@ export async function fillGaps(photo, { onLand = () => false, wooded = () => fal
 }
 
 /** Aerial photos of the ground, where a country shares them openly. `at` can move the middle of the `near` and `mid` photos to another spot, as [lat, lon]. `closer` holds the sizes of a sharper `near` photo, for computers and phones. */
-export async function photosFor([lat0, lon0], reach, folder, { country = "us", year, beyond = null, onLand, wooded, at = {}, roads = [], paths = [], closer = null, lakes = false } = {}) {
+export async function photosFor([lat0, lon0], reach, folder, { country = "us", year, beyond = null, onLand, wooded, at = {}, roads = [], paths = [], closer = null, lakes = false, lawns = null } = {}) {
   const kx = METERS * Math.cos((lat0 * Math.PI) / 180), widths = [reach * 0.2, reach * 0.46, reach * 1.05].map(Math.round);
   // Meters east and north of the map's center.
   const middles = ["near", "mid", "far"].map((name) => (at[name] ? [(at[name][1] - lon0) * kx, (at[name][0] - lat0) * METERS] : [0, 0]));
@@ -443,6 +461,8 @@ export async function photosFor([lat0, lon0], reach, folder, { country = "us", y
     if (name === "far") brighter = lift;
     const lit = own || snowy ? photo : photo.linear([lift * 1.03, lift, lift * 0.95], [4, 3, 0]);
     const plain = await lit.removeAlpha().png({ compressionLevel: 1 }).toBuffer();
+    // `lawns` is the scene and the color of its lawns.
+    if (PHOTOS[country].lawns && lawns?.color) return { name, wide, lit: await paintLawns(plain, lawns.scene, { half: w, middle: [mx, my], color: lawns.color }) };
     return { name, wide, lit: PHOTOS[country].roads ? await paintRoads(plain, roads, { half: w, middle: [mx, my], paths, ...PHOTOS[country].roads }) : plain };
   }));
   const EVEN = 40, raw = (b, size) => (size ? sharp(b).resize(size, size, { fit: "fill" }) : sharp(b)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
