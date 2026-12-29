@@ -318,6 +318,8 @@ function rings(limits: typeof DESKTOP) {
         }
       }
     },
+    /** Whether a ring still widens or narrows. */
+    moving: () => moving,
   };
 }
 
@@ -327,7 +329,7 @@ export function leavesOf(city: City, renderer: THREE.WebGLRenderer) {
   const meshes: (Batch | undefined)[] = new Array(KINDS * 3);
   let material: THREE.ShaderMaterial | undefined, reduced: THREE.ShaderMaterial | undefined, pictures: Awaited<ReturnType<typeof twigs>> | undefined;
   let growing: ReturnType<typeof grow> | undefined, key = 0, search: ReturnType<typeof closest> | undefined;
-  let gone = false, change = -1, list = stand(limits.few), next = stand(limits.few), pending = false;
+  let gone = false, failed = false, change = -1, list = stand(limits.few), next = stand(limits.few), pending = false;
   void twigs(city.closeUp.small).then((loaded) => {
     if (gone) return loaded.dispose();
     pictures = loaded;
@@ -337,7 +339,7 @@ export function leavesOf(city: City, renderer: THREE.WebGLRenderer) {
       uniforms: { ...skin.uniforms, uWalker, uGrown, uWind, uTwigs: { value: loaded.sheet }, uSlopes: { value: loaded.bumps }, uBark: { value: loaded.bark } } };
     material = new THREE.ShaderMaterial(settings);
     reduced = new THREE.ShaderMaterial({ ...settings, defines: { ...settings.defines, MIDDLE: 1 } });
-  }, (error) => console.warn("Trees keep their plain crowns:", error));
+  }, (error) => { failed = true; console.warn("Trees keep their plain crowns:", error); });
   function needed() {
     for (let j = 0; j < list.count && j < limits.few; j++) {
       const row = list.rows[j], mid = 2 * KINDS + row.shape;
@@ -347,7 +349,8 @@ export function leavesOf(city: City, renderer: THREE.WebGLRenderer) {
     return 0;
   }
   return {
-    follow(at: THREE.Vector3, dt: number) {
+    /** `budget` is how many milliseconds of this frame the search and growing may take. */
+    follow(at: THREE.Vector3, dt: number, budget = 0.75) {
       if (!material || !reduced || gone) return;
       uWind.value = still.matches ? 0 : uWind.value + dt;
       let changed = false;
@@ -356,7 +359,7 @@ export function leavesOf(city: City, renderer: THREE.WebGLRenderer) {
         change = grove.change;
         search = closest(grove, at, next, limits.reach);
       }
-      const end = search || pending ? performance.now() + 0.75 : 0;
+      const end = search || pending ? performance.now() + budget : 0;
       if (search) {
         let step;
         do { step = search.next(); } while (!step.done && performance.now() < end);
@@ -395,6 +398,16 @@ export function leavesOf(city: City, renderer: THREE.WebGLRenderer) {
       }
       bands.update(at, dt, list, meshes, changed, uWalker.value);
     },
+    /** Hides every leafy tree at once and stops sorting, for a camera too high for any to show. The shapes already grown stay for later. */
+    rest() {
+      if (!material || (!list.count && !search && !uWalker.value.w)) return;
+      search = undefined; pending = false; growing = undefined; change = -1;
+      list.count = 0;
+      bands.update(list.at, 1, list, meshes, true, uWalker.value);
+      bands.update(list.at, 1, list, meshes, true, uWalker.value);
+    },
+    /** Whether the leafy trees would still change if nobody moved: their pictures still load, the nearest trees are still sorted, a shape still grows or a ring still moves. */
+    busy: () => !failed && !gone && (!material || !!search || pending || bands.moving()),
     dispose() {
       gone = true;
       uWalker.value.w = 0;

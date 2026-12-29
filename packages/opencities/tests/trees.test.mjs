@@ -11,6 +11,7 @@ import { middle } from "../src/engine/explore/grow.ts";
 import { closest, DESKTOP, leafy, leavesOf, MOST, PHONE, stand, vertexShader } from "../src/engine/explore/leaves.ts";
 import { levelsOf } from "../src/engine/explore/twigs.ts";
 import { treeVertex } from "../src/engine/shaders.ts";
+import { AHEAD, BUDGET, canopyAt, canopyWanted } from "../src/engine/canopy.ts";
 import { compare, coniferForm, sheet } from "./crowns.mjs";
 
 test("a tree's height and shape share one number, and a file without shapes reads as before", () => {
@@ -218,6 +219,45 @@ for (const limits of [DESKTOP, PHONE]) test(`crowded rings shrink and stay compl
     else assert.ok(uWalker.value.w > 0);
   }
   leaves.dispose();
+});
+
+test("map view centers its leafy trees between the camera and what it looks at, and a high camera gets none", () => {
+  const out = { x: 0, y: 0, z: 0 };
+  assert.deepEqual(canopyAt({ x: 0, y: 40, z: 0 }, { x: 0, y: 0, z: -120 }, out), { x: 0, y: 20, z: -60 });
+  const far = canopyAt({ x: 0, y: 150, z: 0 }, { x: 0, y: 0, z: -400 }, out);
+  assert.ok(far && Math.abs(Math.hypot(far.y - 150, far.z) - AHEAD) < 1e-9);
+  assert.equal(canopyAt({ x: 0, y: 1400, z: 0 }, { x: 0, y: 0, z: -600 }, out), null);
+  assert.equal(canopyAt({ x: 0, y: 5, z: 0 }, { x: 0, y: 5, z: 0 }, out)?.y, 5);
+});
+
+test("map view has leafy trees only on a map with trees, after its first view, and never beside a walker's own", () => {
+  const usual = { trees: 3, revealed: true, walking: false, riding: false, headset: false, inside: false };
+  assert.equal(canopyWanted(usual), true);
+  for (const change of [{ trees: 0 }, { revealed: false }, { walking: true }, { riding: true }, { headset: true }, { inside: true }]) assert.equal(canopyWanted({ ...usual, ...change }), false, JSON.stringify(change));
+});
+
+test("a still picture in map view waits for the leafy trees, which stay complementary, then rest without a trace", async (t) => {
+  const spots = Array.from({ length: 300 }, (_, i) => [Math.fround(4 + i * 0.4), Math.fround((i * 37) % 120 - 60), 120 + i % 7, i * 0.37 % 1]);
+  const { scene, uWalker, leaves, motion } = await walk(t, spots, false);
+  motion.matches = true;
+  const center = new THREE.Vector3(), step = () => { canopyAt({ x: 0, y: 60, z: 0 }, { x: 60, y: 0, z: 0 }, center); leaves.follow(center, 10, BUDGET.still); };
+  let frames = 0;
+  do { step(); frames++; } while (leaves.busy() && frames < 50);
+  assert.ok(frames < 50, "settles");
+  assert.equal(leaves.busy(), false);
+  assert.ok(uWalker.value.w > 100);
+  checkRings(scene, uWalker.value, spots, DESKTOP);
+  assert.equal(scene.children[0].material.uniforms.uWind.value, 0);
+  leaves.rest();
+  assert.equal(uWalker.value.w, 0);
+  assert.ok(scene.children.every((m) => !m.visible));
+  assert.equal(leaves.busy(), false);
+  // The same spot again, after resting, brings them back.
+  for (let i = 0; i < 20 && (i < 1 || leaves.busy()); i++) step();
+  assert.ok(uWalker.value.w > 100);
+  checkRings(scene, uWalker.value, spots, DESKTOP);
+  leaves.dispose();
+  assert.equal(leaves.busy(), false);
 });
 
 test("both reduced levels fit one extra draw and the combined triangle budget including padding", () => {
