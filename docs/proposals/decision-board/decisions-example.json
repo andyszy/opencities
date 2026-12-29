@@ -1,0 +1,114 @@
+{
+  "at": "2026-12-29T02:08:24.059Z",
+  "board": null,
+  "decisions": [
+    {
+      "id": "pr-1053",
+      "number": 1053,
+      "title": "Remember every roof at a busy spot",
+      "sha": "81e38a2da6ee203cf937395377dd6dea961e12e2",
+      "choice": "Go",
+      "note": null,
+      "recommended": "go"
+    },
+    {
+      "id": "pr-928",
+      "number": 928,
+      "title": "Read a city's own list of litter bins, and give metal-clad offices their windows",
+      "sha": "7d55b805d22d3e53dc40792c632e3bc005d29b5b",
+      "choice": "Go",
+      "note": "as a follow up investigate if are things we can apply globally here in a DRY way",
+      "recommended": "go"
+    },
+    {
+      "id": "pr-1050",
+      "number": 1050,
+      "title": "Close city and building pull requests that wait a week for their contributor",
+      "sha": "116dcc896ea93eee3157ef8b33119ba7b2051ec6",
+      "choice": "Go, but leave it off",
+      "note": null,
+      "recommended": "go"
+    },
+    {
+      "id": "pr-968",
+      "number": 968,
+      "title": "Use mapped sidewalks for walking and street paving in Rouen",
+      "sha": "5365a16291bf462fb225eed0382b38338141c16e",
+      "choice": "Go",
+      "note": null,
+      "recommended": "go"
+    },
+    {
+      "id": "pr-1040",
+      "number": 1040,
+      "title": "Give the browser time to draw while entering street mode",
+      "sha": "a31424cb3b4f850dd8b1917e6337427c90e31606",
+      "choice": "Go: shorter freezes are worth it",
+      "note": null,
+      "recommended": "go"
+    },
+    {
+      "id": "pr-872",
+      "number": 872,
+      "title": "Improve the longest freeze after a city opens by 80% in London and 74% in Warsaw",
+      "sha": "260d6cd5cb62b10e61b7e922606906b1262952e4",
+      "choice": "Go if the new timing is good",
+      "note": null,
+      "recommended": "not yet"
+    },
+    {
+      "id": "pr-880",
+      "number": 880,
+      "title": "Improve how soon a city opens on a phone connection: Paris by 13%, Warsaw by 15%",
+      "sha": "db563e9ee63169f1e7ead1886c215d72cd5a354b",
+      "choice": "Not yet: measure again after #872",
+      "note": null,
+      "recommended": "not yet"
+    },
+    {
+      "id": "pr-915",
+      "number": 915,
+      "title": "Give rivers, lakes and the sea ripples, sun glints and the sky's reflection",
+      "sha": "c71d47075b80455737b67461c56e1998ba589798",
+      "choice": "Soften the pattern in rain first",
+      "note": null,
+      "recommended": "not yet"
+    },
+    {
+      "id": "pr-1028",
+      "number": 1028,
+      "title": "Add Yerba Buena, Tucumán",
+      "sha": "e37499ad9222a13c7b48aa31413208605064392d",
+      "choice": "Go once the crossing works",
+      "note": null,
+      "recommended": "go"
+    },
+    {
+      "id": "pr-1046",
+      "number": 1046,
+      "title": "Add Guangzhou, Guangdong",
+      "sha": "7036f3354472fe720bfc457b5a147c8a7283669b",
+      "choice": "Ask William",
+      "note": "defer to william but tell him i recommend leaving it out",
+      "recommended": "no"
+    },
+    {
+      "id": "pr-917",
+      "number": 917,
+      "title": "Show model details when selecting buildings without OpenStreetMap IDs",
+      "sha": "a7a43d0ff2c5160dc09946b3e5231ad2a83f9ee2",
+      "choice": null,
+      "note": "defer to william - tag him on it",
+      "recommended": "not yet"
+    },
+    {
+      "id": "pr-285",
+      "number": 285,
+      "title": "Glasgow's stone colors in the project's history",
+      "sha": "8d33ec22ac43e9fdcff03111808d4b0f24e3c1c3",
+      "choice": "Leave the history and note it",
+      "note": null,
+      "recommended": "no"
+    }
+  ]
+}
