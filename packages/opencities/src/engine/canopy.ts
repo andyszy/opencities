@@ -1,9 +1,9 @@
-// Where the leafy trees stand in map view. They are the walking trees of explore/leaves.ts, and reach as far from a center.
+// Where the leafy trees stand in map view. They are the walking trees of explore/leaves.ts, without its outer ring of sparse trees: 80 m from a center, 57 m on a phone.
 // The viewer loads them only after the first view is up, and only for a map that has trees.
 
-/** The center is on the line of sight, at most this far from the camera, so the nearest trees on the screen are the leafy ones. */
-export const AHEAD = 110;
-/** As far as leafy trees reach from their center, as in explore/leaves.ts. */
+/** How far beyond the ground at the bottom edge of the picture the center is, so the ring of leafy trees starts at that edge, where trees look largest. */
+export const LEAD = 40;
+/** How high above the ground the camera may be and still have leafy trees. */
 export const REACH = 200;
 /** How bright leafy trees are, beyond 240 m of the camera, against the walking ones. Seen from above, the simple crowns past the ring are darker than lit sprays. */
 export const FAR = 0.6;
@@ -14,14 +14,17 @@ type Point = { x: number; y: number; z: number };
 
 /**
  * The center of the leafy trees for a camera at `eye` that looks at `target`, or null when the camera is too high for any to show.
- * On the ground below a point half the way to what it looks at, and at most `AHEAD` metres along the line of sight, so the most detailed ring
- * lies on the trees in the lower middle of the picture. A camera high above has none, so far views cost nothing.
+ * On the ground `LEAD` metres beyond where the bottom edge of the picture meets it, `below` radians under the line of sight, and never beyond
+ * what the camera looks at, so the leafy ring covers the nearest trees on the screen. A camera high above has none, so far views cost nothing.
  */
-export function canopyAt(eye: Point, target: Point, out: Point, ground: (x: number, z: number) => number = () => target.y): Point | null {
-  const dx = target.x - eye.x, dy = target.y - eye.y, dz = target.z - eye.z, length = Math.hypot(dx, dy, dz);
-  const along = length ? Math.min(length / 2, AHEAD) / length : 0;
+export function canopyAt(eye: Point, target: Point, out: Point, ground: (x: number, z: number) => number = () => target.y, below = 0.33): Point | null {
+  const dx = target.x - eye.x, dz = target.z - eye.z, flat = Math.hypot(dx, dz), high = eye.y - ground(eye.x, eye.z);
+  if (high >= REACH) return null;
+  const bottom = Math.atan2(eye.y - target.y, flat) + below;
+  const edge = bottom >= Math.PI / 2 ? 0 : bottom > 0 ? Math.max(0, high) / Math.tan(bottom) : Infinity;
+  const along = flat ? Math.min(edge + LEAD, flat) / flat : 0;
   out.x = eye.x + dx * along; out.z = eye.z + dz * along; out.y = ground(out.x, out.z);
-  return eye.y - out.y < REACH ? out : null;
+  return out;
 }
 
 /** Whether map view should have leafy trees at all: a map with trees, after its first view, while nobody walks, drives, wears a headset or stands inside a building. */

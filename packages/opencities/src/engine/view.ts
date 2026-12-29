@@ -920,7 +920,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
   const canopyStep = (dt: number) => {
     const walking = Boolean(person || enteringStreet), wanted = canopyWanted({ trees: city.grove.cells.size, revealed, walking, riding: Boolean(vehicle?.frame), headset: Boolean(headset), inside: Boolean(inside) });
     if (!wanted) { if (walking || headset) dropCanopy(); else canopy?.rest(); return false; }
-    const near = canopyAt(camera.position, look, canopyCenter, groundAt);
+    const near = canopyAt(camera.position, look, canopyCenter, groundAt, THREE.MathUtils.degToRad(camera.fov) / 2);
     // Nothing loads until the camera first comes close.
     if (!near && !canopy) return false;
     if (!makeCanopy) {
@@ -930,7 +930,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
       }
       return still && !canopyFailed;
     }
-    canopy ??= makeCanopy(city, renderer, { far: FAR });
+    canopy ??= makeCanopy(city, renderer, { far: FAR, sparse: false });
     if (near) canopy.follow(canopyCenter, still ? 10 : dt, still ? BUDGET.still : BUDGET.moving);
     else canopy.rest();
     return canopy.busy();

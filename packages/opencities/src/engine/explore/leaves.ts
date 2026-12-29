@@ -325,9 +325,15 @@ function rings(limits: typeof DESKTOP) {
   };
 }
 
-/** `far` dims the leaves with distance from the camera, so that seen from above they meet the simple crowns beyond them. Walking keeps 1. */
-export function leavesOf(city: City, renderer: THREE.WebGLRenderer, { far = 1 } = {}) {
-  const { grove, scene, skin } = city, { uWalker, uGrown } = grove, limits = city.closeUp.small ? PHONE : DESKTOP;
+/** The limits without the outer ring of sparse trees: leafy trees stop where the fuller ones do, and hand over to the simple crowns there. */
+export const withoutSparse = (limits: typeof DESKTOP) => ({ ...limits, few: limits.half, reach: limits.across });
+
+/**
+ * `far` dims the leaves with distance from the camera, so that seen from above they meet the simple crowns beyond them. Walking keeps 1.
+ * `sparse: false` leaves out the outer ring of thin trees, which from above looks scraggly beside the simple crowns. Walking keeps it.
+ */
+export function leavesOf(city: City, renderer: THREE.WebGLRenderer, { far = 1, sparse = true } = {}) {
+  const { grove, scene, skin } = city, { uWalker, uGrown } = grove, base = city.closeUp.small ? PHONE : DESKTOP, limits = sparse ? base : withoutSparse(base);
   const still = matchMedia("(prefers-reduced-motion: reduce)"), uWind = { value: 0 }, bands = rings(limits);
   const meshes: (Batch | undefined)[] = new Array(KINDS * 3);
   let material: THREE.ShaderMaterial | undefined, reduced: THREE.ShaderMaterial | undefined, pictures: Awaited<ReturnType<typeof twigs>> | undefined;

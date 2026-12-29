@@ -8,10 +8,10 @@ import { BANYAN, CHERRY, KANZAN, LAYERED, SLENDER, COLUMN, CONE, LIVEOAK, OPEN, 
 import { shapeTrees } from "../src/builder/tree-shapes.mjs";
 import { treeGeometry, treeShapes } from "../src/engine/detail.ts";
 import { middle } from "../src/engine/explore/grow.ts";
-import { closest, DESKTOP, leafy, leavesOf, MOST, PHONE, stand, vertexShader } from "../src/engine/explore/leaves.ts";
+import { closest, DESKTOP, leafy, leavesOf, MOST, PHONE, stand, vertexShader, withoutSparse } from "../src/engine/explore/leaves.ts";
 import { levelsOf } from "../src/engine/explore/twigs.ts";
 import { treeVertex } from "../src/engine/shaders.ts";
-import { AHEAD, BUDGET, canopyAt, canopyWanted } from "../src/engine/canopy.ts";
+import { BUDGET, LEAD, canopyAt, canopyWanted } from "../src/engine/canopy.ts";
 import { compare, coniferForm, sheet } from "./crowns.mjs";
 
 test("a tree's height and shape share one number, and a file without shapes reads as before", () => {
@@ -61,7 +61,7 @@ test("a walker sees only the nearest planted trees, with their exact ground and 
   assert.equal(list.rows[2].distance, Math.hypot(1, 35));
 });
 
-async function walk(t, spots, small, usual = ROUND) {
+async function walk(t, spots, small, usual = ROUND, options) {
   const motion = { matches: false }, urls = [];
   globalThis.matchMedia = () => motion;
   globalThis.document = { createElement: () => ({ getContext: () => ({
@@ -77,7 +77,7 @@ async function walk(t, spots, small, usual = ROUND) {
   const [near] = treeShapes(usual === CONE).sort(Float32Array.from(spots.flat()), new Float32Array(spots.length * 3));
   const cell = { middle: new THREE.Vector3(), near: near.map(({ spots, feet }) => ({ geometry: { attributes: { aTree: spots, aGround: feet } } })) };
   const uWalker = { value: new THREE.Vector4(0, 0, 0, 0) }, scene = new THREE.Scene(), grove = { cells: new Set([cell]), usual, change: 0, uWalker };
-  const leaves = leavesOf({ scene, grove, skin: {}, closeUp: { small } }, { getContext: () => ({ getContextAttributes: () => ({ antialias: true }) }) });
+  const leaves = leavesOf({ scene, grove, skin: {}, closeUp: { small } }, { getContext: () => ({ getContextAttributes: () => ({ antialias: true }) }) }, options);
   const at = new THREE.Vector3(), follow = () => leaves.follow(at, 0.05);
   follow();
   assert.equal(uWalker.value.w, 0);
@@ -221,12 +221,20 @@ for (const limits of [DESKTOP, PHONE]) test(`crowded rings shrink and stay compl
   leaves.dispose();
 });
 
-test("map view centers its leafy trees between the camera and what it looks at, and a high camera gets none", () => {
-  const out = { x: 0, y: 0, z: 0 };
-  assert.deepEqual(canopyAt({ x: 0, y: 40, z: 0 }, { x: 0, y: 0, z: -120 }, out), { x: 0, y: 0, z: -60 });
-  // Far along the line of sight, it stops AHEAD metres from the camera, and stands on the ground there.
-  const far = canopyAt({ x: 0, y: 150, z: 0 }, { x: 0, y: 0, z: -400 }, out, (x, z) => -z / 100);
-  assert.ok(far && Math.abs(Math.hypot((150 * AHEAD) / Math.hypot(150, 400), far.z) - AHEAD) < 1e-9 && far.y === -far.z / 100);
+test("map view centers its leafy trees just beyond the bottom edge of the picture, never past what it looks at, and a high camera gets none", () => {
+  const out = { x: 0, y: 0, z: 0 }, near = (a, b) => Math.abs(a - b) < 1e-9;
+  // The bottom edge is 0.33 radians below the line of sight, and the center LEAD metres beyond where it meets the ground.
+  const edge = 40 / Math.tan(Math.atan2(40, 120) + 0.33);
+  const at = canopyAt({ x: 0, y: 40, z: 0 }, { x: 0, y: 0, z: -120 }, out);
+  assert.ok(at && near(at.z, -(edge + LEAD)) && at.x === 0 && at.y === 0);
+  // A wider picture reaches nearer the camera.
+  assert.ok(canopyAt({ x: 0, y: 40, z: 0 }, { x: 0, y: 0, z: -120 }, { x: 0, y: 0, z: 0 }, undefined, 0.5).z > -(edge + LEAD));
+  // A low camera looking at something close keeps the center on it, and the center stands on the ground.
+  assert.deepEqual(canopyAt({ x: 0, y: 10, z: 0 }, { x: 0, y: 0, z: -50 }, out), { x: 0, y: 0, z: -50 });
+  const slope = canopyAt({ x: 0, y: 150, z: 0 }, { x: 0, y: 0, z: -400 }, out, (x, z) => -z / 100);
+  assert.ok(slope && slope.z < 0 && slope.z > -400 && slope.y === -slope.z / 100);
+  // Looking at the horizon, the edge still meets the ground.
+  assert.ok(Number.isFinite(canopyAt({ x: 0, y: 30, z: 0 }, { x: 0, y: 30, z: -1000 }, out).z));
   assert.equal(canopyAt({ x: 0, y: 1400, z: 0 }, { x: 0, y: 0, z: -600 }, out), null);
   assert.equal(canopyAt({ x: 0, y: 260, z: 0 }, { x: 0, y: 0, z: -100 }, out), null);
   assert.equal(canopyAt({ x: 0, y: 5, z: 0 }, { x: 0, y: 5, z: 0 }, out)?.y, 5);
@@ -260,6 +268,18 @@ test("a still picture in map view waits for the leafy trees, which stay compleme
   checkRings(scene, uWalker.value, spots, DESKTOP);
   leaves.dispose();
   assert.equal(leaves.busy(), false);
+});
+
+for (const limits of [DESKTOP, PHONE]) test(`map view leaves out the sparse ring, so leafy trees end where the fuller ones do and hand over there (${limits.few} trees)`, async (t) => {
+  // A wood that walking would fill out to 200 m, and an open field where it would reach out that far for a few trees.
+  for (const spots of [Array.from({ length: 1200 }, (_, i) => [Math.fround(3 + i * 0.16), Math.fround((i * 41) % 90 - 45), 14 + i % 9, i * 0.37 % 1]), [[20, 0, 15, 0.1], [60, 0, 15, 0.3], [120, 0, 15, 0.6], [190, 0, 15, 0.9]]]) {
+    const { scene, uWalker, follow, leaves } = await walk(t, spots, limits === PHONE, ROUND, { sparse: false });
+    for (let i = 0; i < 60; i++) follow();
+    const map = withoutSparse(limits), counts = checkRings(scene, uWalker.value, spots, map);
+    assert.ok(uWalker.value.w > 0 && uWalker.value.w < limits.across, `${uWalker.value.w}`);
+    assert.ok(counts[0] > 0 && counts[1] + counts[2] <= limits.half * 2);
+    leaves.dispose();
+  }
 });
 
 test("both reduced levels fit one extra draw and the combined triangle budget including padding", () => {
