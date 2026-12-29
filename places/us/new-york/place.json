@@ -125,6 +125,12 @@
       "license": "CC-BY-4.0",
       "url": "https://github.com/sqcgl",
       "used": "Original Empire State Building geometry and materials"
+    },
+    {
+      "name": "andyszy",
+      "license": "MIT",
+      "url": "https://github.com/andyszy/opencities/blob/flatiron-plaza-planters/site/scripts/art/flatiron-plaza-planters.mjs",
+      "used": "Flatiron Public Plaza planter geometry and materials"
     }
   ]
 }
