@@ -104,6 +104,9 @@ test("the checks of one version run apart from the checks that let pull requests
   assert.doesNotMatch(probe, /secrets\.|cache:|: write/);
   assert.match(probe, /^permissions:\n  contents: read\n/m);
   assert.deepEqual(runs(probe), runs(check));
+  const limits = (y) => Object.fromEntries([...y.matchAll(/^  ([\w-]+):\n(?:(?!  [\w-]+:).*\n)*?    timeout-minutes: (\d+)/gm)].map((m) => [m[1].replace(/^one-/, ""), Number(m[2])]));
+  assert.deepEqual(limits(probe), limits(check));
+  assert.deepEqual(Object.keys(limits(check)).sort(), ["build", "places", "tests"]);
 });
 test("a stopped check says nothing, and one still running is waited for", () => {
   assert.deepEqual(next(["a", "b"], [{ sha: "b", attempt: 1 }]), {});
