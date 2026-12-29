@@ -9,6 +9,7 @@ import { type Key, localeOf, pathOf, unitsOf } from "@/lib/language";
 import { contributePrompt, usePrompt } from "@/lib/prompts";
 import WORDS from "@/i18n/en.json";
 import { Copy, CopyLine, Share } from "./copy";
+import { ReportWrong } from "./report";
 import { Hours, useOpen } from "./hours";
 import { Exa, useFound } from "./more";
 import { ModelBy } from "./makers";
@@ -117,7 +118,7 @@ function Wild({ picked: { id, sight: s }, place }: { picked: Extract<Picked, { t
         {site && <Go href={site}>{t("fact.website")}</Go>}
         <Go href={`https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: `${s.name}, ${place.english ?? place.name}` })}`}>{t("link.google")}</Go>
       </p>
-      <Copy fold color="bg-[#f3c56b] text-black hover:brightness-110" label={t("improve.sight")} text={contributePrompt(text, { place, building: { id, name: s.name, at: s.at } })} />
+      <Copy fold color="bg-[#f3c56b] text-black hover:brightness-110" label={t("improve.sight")} text={contributePrompt(text, { place, building: { id, name: s.name, at: s.at } })}><ReportWrong key={id} place={place.id} on={id} /></Copy>
       <p className="-mt-2 text-[15px] text-muted">{t("paste.building")}</p>
       <p className="text-[15px]"><Out href={`https://www.openstreetmap.org/node/${id.slice(1)}`}>OpenStreetMap</Out></p>
     </>
@@ -202,7 +203,7 @@ function Building({ picked: { facts: f, edit, id, at }, place, onMakers }: { pic
         <Go href={`https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: named ? [named, a.address, place.name].filter(Boolean).join(", ") : at.join(",") })}`}>{t("link.google")}</Go>
         {a.record && <Go href={a.record}>{t("link.record")}</Go>}
       </p>
-      <Copy fold color="bg-[#f3c56b] text-black hover:brightness-110" label={t("improve")} text={contributePrompt(text, { place, building: { id, name: named, at }, inside: Boolean(named) && PUBLIC.test(f.use ?? "") && !place.insides?.includes(id) })} />
+      <Copy fold color="bg-[#f3c56b] text-black hover:brightness-110" label={t("improve")} text={contributePrompt(text, { place, building: { id, name: named, at }, inside: Boolean(named) && PUBLIC.test(f.use ?? "") && !place.insides?.includes(id) })}><ReportWrong key={id} place={place.id} on={id} /></Copy>
       <p className="-mt-2 text-[15px] text-muted">{t("paste.building")}</p>
       {edit?.notes && <p>{edit.notes}</p>}
       <p className="flex flex-wrap gap-x-5 gap-y-1 text-[15px]">
