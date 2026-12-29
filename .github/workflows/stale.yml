@@ -27,3 +27,4 @@ jobs:
       - run: node site/scripts/stale.mjs ${{ vars.STALE == 'on' && '--go' || '' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          STALE_LABEL_CHECK: ${{ vars.STALE_LABEL_CHECK }}
