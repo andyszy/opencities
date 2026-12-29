@@ -12,12 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/places/*
-            /places/pl/warsaw/
-            /places/us/mesa/
+          fetch-depth: 1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
