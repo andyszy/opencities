@@ -129,11 +129,111 @@
     "rise": -0.08
   },
   "landmarks": [
-    {"id":"w170199428","name":"Gyeongbokgung","wikidata":"Q482485","also":["w170199440","w279958876","w170199469"],"names":{"zh":"景福宫","ja":"景福宮","ko":"경복궁","ru":"Кёнбоккун","he":"ארמון גיונגבוקגונג","fi":"Gyeongbok","ar":"قصر غيونغبوك","id":"Istana Gyeongbok","th":"พระราชวังคย็องบก"}},
-    {"id":"w380863259","name":"Changdeokgung","wikidata":"Q477157","also":["w170199455"],"names":{"zh":"昌德宫","es":"Changdeokgung","fr":"Changdeokgung","ja":"昌徳宮","de":"Changdeokgung","pt":"Complexo de Palácios de Ch'angdokkgung","it":"Changdeokgung","ko":"창덕궁","pl":"Changdeokgung","ru":"Чхандоккун","he":"ארמון צ'אנגדאוקגונג","fi":"Changdokkung","ar":"قصر تشانغدوك","id":"Istana Changdeok","tr":"Changdeokgung","vi":"Xương Đức cung","ne":"चाँगदेओकगुङ","th":"พระราชวังชังด็อก"}},
-    {"id":"w170403802","name":"Jongmyo Shrine","wikidata":"Q490497","names":{"zh":"宗庙","es":"Santuario de Chongmyo","fr":"Sanctuaire de Jongmyo","ja":"宗廟","de":"Jongmyo","pt":"Santuário de Chongmyo","it":"Jongmyo","ko":"종묘","pl":"Jongmyo","ru":"Чонмё","he":"ג'ונגמיו","fi":"Chongmyo","ar":"ضريح جونغميو","id":"Jongmyo","tr":"Jongmyo","vi":"Jongmyo","ne":"जोङ्गम्यो","th":"ศาลเจ้าชงมโย"}},
-    {"id":"r11504980","name":"Tapgol Park","wikidata":"Q483357","names":{"zh":"塔洞公园","ja":"タプコル公園","it":"Tapgol Park","ko":"탑골공원","hi":"टैपगोल पार्क","vi":"Công viên Tapgol"}},
-    {"id":"w210335697","name":"Myeongdong Cathedral","wikidata":"Q487036","names":{"zh":"明洞圣堂","es":"Catedral de la Inmaculada Concepción de la Virgen María","fr":"Cathédrale de Myeong-Dong","ja":"明洞聖堂","pt":"Catedral de Myeong-dong","it":"Cattedrale di Myeong-dong","ko":"명동성당","ru":"Собор Мёндон","ar":"كاتدرائية ميونغ دونغ","id":"Katedral Myeongdong","tr":"Myeongdong Katedrali"}}
+    {
+      "id": "w170199428",
+      "name": "Gyeongbokgung",
+      "wikidata": "Q482485",
+      "also": [
+        "w170199440",
+        "w279958876",
+        "w170199469"
+      ],
+      "names": {
+        "zh": "景福宫",
+        "ja": "景福宮",
+        "ko": "경복궁",
+        "ru": "Кёнбоккун",
+        "he": "ארמון גיונגבוקגונג",
+        "fi": "Gyeongbok",
+        "ar": "قصر غيونغبوك",
+        "id": "Istana Gyeongbok",
+        "th": "พระราชวังคย็องบก"
+      }
+    },
+    {
+      "id": "w380863259",
+      "name": "Changdeokgung",
+      "wikidata": "Q477157",
+      "also": [
+        "w170199455"
+      ],
+      "names": {
+        "zh": "昌德宫",
+        "es": "Changdeokgung",
+        "fr": "Changdeokgung",
+        "ja": "昌徳宮",
+        "de": "Changdeokgung",
+        "pt": "Complexo de Palácios de Ch'angdokkgung",
+        "it": "Changdeokgung",
+        "ko": "창덕궁",
+        "pl": "Changdeokgung",
+        "ru": "Чхандоккун",
+        "he": "ארמון צ'אנגדאוקגונג",
+        "fi": "Changdokkung",
+        "ar": "قصر تشانغدوك",
+        "id": "Istana Changdeok",
+        "tr": "Changdeokgung",
+        "vi": "Xương Đức cung",
+        "ne": "चाँगदेओकगुङ",
+        "th": "พระราชวังชังด็อก"
+      }
+    },
+    {
+      "id": "w170403802",
+      "name": "Jongmyo Shrine",
+      "wikidata": "Q490497",
+      "names": {
+        "zh": "宗庙",
+        "es": "Santuario de Chongmyo",
+        "fr": "Sanctuaire de Jongmyo",
+        "ja": "宗廟",
+        "de": "Jongmyo",
+        "pt": "Santuário de Chongmyo",
+        "it": "Jongmyo",
+        "ko": "종묘",
+        "pl": "Jongmyo",
+        "ru": "Чонмё",
+        "he": "ג'ונגמיו",
+        "fi": "Chongmyo",
+        "ar": "ضريح جونغميو",
+        "id": "Jongmyo",
+        "tr": "Jongmyo",
+        "vi": "Jongmyo",
+        "ne": "जोङ्गम्यो",
+        "th": "ศาลเจ้าชงมโย"
+      }
+    },
+    {
+      "id": "r11504980",
+      "name": "Tapgol Park",
+      "wikidata": "Q483357",
+      "names": {
+        "zh": "塔洞公园",
+        "ja": "タプコル公園",
+        "it": "Tapgol Park",
+        "ko": "탑골공원",
+        "hi": "टैपगोल पार्क",
+        "vi": "Công viên Tapgol"
+      }
+    },
+    {
+      "id": "w210335697",
+      "name": "Myeongdong Cathedral",
+      "wikidata": "Q487036",
+      "names": {
+        "zh": "明洞圣堂",
+        "es": "Catedral de la Inmaculada Concepción de la Virgen María",
+        "fr": "Cathédrale de Myeong-Dong",
+        "ja": "明洞聖堂",
+        "pt": "Catedral de Myeong-dong",
+        "it": "Cattedrale di Myeong-dong",
+        "ko": "명동성당",
+        "ru": "Собор Мёндон",
+        "ar": "كاتدرائية ميونغ دونغ",
+        "id": "Katedral Myeongdong",
+        "tr": "Myeongdong Katedrali"
+      }
+    }
   ],
   "sources": [
     {
@@ -249,6 +349,12 @@
       "license": "ODbL-1.0",
       "url": "https://www.openstreetmap.org/way/239346929",
       "used": "Shape of Nakwon Arcade"
+    },
+    {
+      "name": "OpenStreetMap contributors",
+      "license": "ODbL-1.0",
+      "url": "https://www.openstreetmap.org/way/446766413",
+      "used": "Shape of Amisan Garden Terraces"
     }
   ]
 }
