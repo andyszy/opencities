@@ -59,6 +59,22 @@ test("without --go it only says what it would do", async () => {
   assert.deepEqual(github.wrote, []);
 });
 
+test("the opt-in label check distinguishes a missing label from an unreadable list", async () => {
+  const github = fake(), said = [], run = async (read, go = false) => {
+    said.length = 0;
+    await stale({ go, labelCheck: true, get: read, edits: github.edits, now: t0 + 6 * DAY, say: (s) => said.push(s) });
+    return [...said];
+  };
+  const withLabels = (labels) => (path, ...more) => path.startsWith("labels?") ? Promise.resolve(labels) : github.get(path, ...more);
+  assert.match((await run(withLabels([])))[0], /waiting-on-contributor label is missing/);
+  assert.deepEqual(await run(withLabels([{ name: LABEL }])), ["#7 by ana: remind"]);
+  const broken = (path, ...more) => path.startsWith("labels?") ? Promise.reject(new Error("GitHub is down")) : github.get(path, ...more);
+  assert.match((await run(broken))[0], /Could not check.*GitHub is down/);
+  assert.deepEqual(github.wrote, []);
+  assert.match((await run(withLabels([]), true))[0], /label is missing/);
+  assert.deepEqual(github.wrote, [["POST", "labels"], ["POST", "issues/7/comments"]]);
+});
+
 test("a push after the label counts, even of an older commit", async () => {
   assert.deepEqual(await run(fake({ pushed: at(2) }), 9, false), ["#7 by ana: unlabel"]);
   assert.deepEqual(await run(fake({ events: [{ event: "head_ref_force_pushed", created_at: at(3) }] }), 9, false), ["#7 by ana: unlabel"]);

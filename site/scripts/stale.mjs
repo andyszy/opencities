@@ -85,7 +85,14 @@ async function act(p, what, get, edits, now) {
 }
 
 /** Goes through every pull request with the label. One that can't be read or changed is left as it is. */
-export async function stale({ go = false, get = api, edits = askEdits, now = Date.now(), say = console.log } = {}) {
+export async function stale({ go = false, labelCheck = false, get = api, edits = askEdits, now = Date.now(), say = console.log } = {}) {
+  if (labelCheck) {
+    try {
+      const labels = await pages((page) => get(`labels?per_page=100&page=${page}`), (list) => list.some((l) => l.name === LABEL));
+      if (!labels) say(`Could not check whether the ${LABEL} label exists: too many labels.`);
+      else if (!labels.some((l) => l.name === LABEL)) say(`The ${LABEL} label is missing; it must be created before it can be added to pull requests.`);
+    } catch (e) { say(`Could not check whether the ${LABEL} label exists: ${e.message}`); }
+  }
   // Without the label on the repository, nobody can start the clock.
   if (go) await get("labels", "-X", "POST", "-f", `name=${LABEL}`, "-f", "color=fbca04", "-f", "description=Closes after a week without an answer").catch(() => {});
   const open = await pages((page) => get(`issues?state=open&labels=${LABEL}&per_page=100&page=${page}`), undefined, { part: true });
@@ -101,4 +108,4 @@ export async function stale({ go = false, get = api, edits = askEdits, now = Dat
   return failed;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = (await stale({ go: process.argv.includes("--go") })) ? 1 : 0;
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = (await stale({ go: process.argv.includes("--go"), labelCheck: process.env.STALE_LABEL_CHECK === "on" })) ? 1 : 0;
