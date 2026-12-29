@@ -148,7 +148,7 @@ For now, the site also keeps its own copy of every map file, in case something g
 - **GitHub's checks of a pull request and of a merge train read the saved results too,** and never write any. They build with the same version of Node as Vercel, because another one makes another fingerprint. The checks of `main` make every place, so a change that breaks an untouched place still shows.
 - **To make everything again,** set `FRESH=1` in Vercel for one version.
 
-**Vercel builds the live site from a slim copy.** Downloading the project took more than half of a build in December 2026, and `scene.json`, the photos and `trees.bin` are 70% of it. GitHub keeps every file on `main`, so contributors notice nothing. While the repository variable `SLIM` is `on`, a job moves the branch `slim` after every push to `main`, beside the checks: the same version without those files, and with `slim.json`, which lists them by git's own code for what is in each.
+**Vercel builds the live site from a slim copy.** Downloading the project took more than half of a build in December 2026, and `scene.json`, the photos and `trees.bin` are 70% of it. GitHub keeps every file on `main`, so contributors notice nothing. While the repository variable `SLIM` is `on`, a job normally moves the branch `slim` after every push to `main`, beside the checks: the same version without those files, and with `slim.json`, which lists them by git's own code for what is in each.
 
 - **`site/scripts/slim.mjs` makes it** from git's lists, without downloading a map.
 - **A place that didn't change needs none of them.** R2 keeps its saved result and, under `sent/`, the address of its large files. `site/scripts/bring.mjs` gets the files of every other place from GitHub, where git checks each one.
@@ -156,6 +156,14 @@ For now, the site also keeps its own copy of every map file, in case something g
 - **If `slim` stands still,** the live site does too. Look at the runs of "Slim copy" on GitHub, and start it again there. It also looks twice an hour.
 - **`/api/version` names the version of `main`,** not the commit on `slim`.
 - **Never push to `slim` by hand.** The next version replaces what is there.
+
+**Optional: publish only checked versions.** With both `RELEASE` and `SLIM` on, a maintainer can set the repository variable `SLIM_RELEASE` to `on`. Then `slim` copies `release` instead of the newest `main`; Vercel still builds `slim`. The existing Release job makes the copy itself after moving `release`, so it doesn't depend on a push starting another workflow or add another job. Release runs after checks finish, and its schedule and manual run remain fallbacks. Without `SLIM_RELEASE=on`, everything works as before.
+
+Before switching, wait for any running Slim copy and Release jobs to finish: a job already started uses its old settings. The maintainer then sets `SLIM_RELEASE=on` under GitHub's repository Settings → Secrets and variables → Actions → Variables, and runs Release from Actions. Check its copy step, `slim.json`'s `commit`, that commit's Check run, and `/api/version` after the Vercel build. Leave `TRAIN_MINUTES` and `RELEASE_MINUTES` unchanged until their effects on build frequency have been measured.
+
+On the day it is switched on, `slim` may already represent a newer, unchecked version than `release`. It stays there until `release` reaches that version or a later one; it never replaces it with an older or unrelated version. A missing `slim`, unreadable `slim.json`, or a release outside `main` stops the job. The push to `slim` is still without force, so a concurrent move cannot be overwritten. This cannot undo an unchecked version that is already live.
+
+Only a version whose own checks passed goes live. If a newer check has failed, `slim` waits for a later pass, even though `release` itself can move to an older passing version. The job reads the checks again before publishing; if GitHub cannot answer, it stops. Release opens an issue if it has been behind for more than an hour without a newer pass, when its next job runs; watch that issue and the Release runs. Fix or revert the problem on `main`, or retry a transient failure, and let the checks pass; start Release manually from GitHub Actions if needed. To restore the old behavior, set `SLIM_RELEASE` to `off` or remove it and run Slim copy; this can publish an unchecked `main`. `RELEASE_MINUTES` can add a further wait between releases. See [the release branch](reviewing.md#the-release-branch).
 
 **How it was set up,** and how to do the same for a copy of your own:
 
