@@ -7,6 +7,9 @@ each rebuild. It adds curved eaves over the original walls, leaving the
 inside of L- and U-shaped houses open. A second run skips existing roofs.
 `site/scripts/art/seoul.mjs` regenerates the palace and cathedral models when
 their drawings change.
+After rebuilding the ground, run `node --experimental-strip-types site/scripts/art/seoul-amisan.mjs`.
+The ground already rises about a metre behind Gyotaejeon. Measure the steps
+from the front path, not from the slope beneath each bed.
 Run `node --experimental-strip-types site/scripts/art/seoul-palace.mjs`
 after rebuilding to correct the automatic tower heights on the old palace,
 shrine and school grounds, and to give each wing of a court its own roof.
