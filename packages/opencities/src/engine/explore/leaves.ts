@@ -332,8 +332,9 @@ export const withoutSparse = (limits: typeof DESKTOP) => ({ ...limits, few: limi
  * `far` dims the leaves with distance from the camera, so that seen from above they meet the simple crowns beyond them. Walking keeps 1.
  * `sparse: false` leaves out the outer ring of thin trees, which from above looks scraggly beside the simple crowns. Walking keeps it.
  */
-export function leavesOf(city: City, renderer: THREE.WebGLRenderer, { far = 1, sparse = true } = {}) {
+export function leavesOf(city: City, renderer: THREE.WebGLRenderer, { far = 1, sparse = true, backed = 0 } = {}) {
   const { grove, scene, skin } = city, { uWalker, uGrown } = grove, base = city.closeUp.small ? PHONE : DESKTOP, limits = sparse ? base : withoutSparse(base);
+  grove.uBacked.value = backed;
   const still = matchMedia("(prefers-reduced-motion: reduce)"), uWind = { value: 0 }, bands = rings(limits);
   const meshes: (Batch | undefined)[] = new Array(KINDS * 3);
   let material: THREE.ShaderMaterial | undefined, reduced: THREE.ShaderMaterial | undefined, pictures: Awaited<ReturnType<typeof twigs>> | undefined;
@@ -420,6 +421,7 @@ export function leavesOf(city: City, renderer: THREE.WebGLRenderer, { far = 1, s
     dispose() {
       gone = true;
       uWalker.value.w = 0;
+      grove.uBacked.value = 0;
       for (const m of meshes) if (m) { scene.remove(m); m.geometry.dispose(); }
       growing = undefined;
       search = undefined;

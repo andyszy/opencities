@@ -7,6 +7,8 @@ export const LEAD = 40;
 export const REACH = 200;
 /** How bright leafy trees are, beyond 240 m of the camera, against the walking ones. Seen from above, the simple crowns past the ring are darker than lit sprays. */
 export const FAR = 0.6;
+/** From how far from the camera a simple crown stays behind its leafy one, fully from twice as far. From there the gaps between leaves would show the ground as specks. */
+export const BACKED = 30;
 /** How many milliseconds of a frame the leafy trees may take to sort and grow: as while walking, and more when a picture waits for them. */
 export const BUDGET = { moving: 0.75, still: 12 };
 

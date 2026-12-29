@@ -11,7 +11,7 @@ import { middle } from "../src/engine/explore/grow.ts";
 import { closest, DESKTOP, leafy, leavesOf, MOST, PHONE, stand, vertexShader, withoutSparse } from "../src/engine/explore/leaves.ts";
 import { levelsOf } from "../src/engine/explore/twigs.ts";
 import { treeVertex } from "../src/engine/shaders.ts";
-import { BUDGET, LEAD, canopyAt, canopyWanted } from "../src/engine/canopy.ts";
+import { BACKED, BUDGET, LEAD, canopyAt, canopyWanted } from "../src/engine/canopy.ts";
 import { compare, coniferForm, sheet } from "./crowns.mjs";
 
 test("a tree's height and shape share one number, and a file without shapes reads as before", () => {
@@ -76,7 +76,7 @@ async function walk(t, spots, small, usual = ROUND, options) {
   });
   const [near] = treeShapes(usual === CONE).sort(Float32Array.from(spots.flat()), new Float32Array(spots.length * 3));
   const cell = { middle: new THREE.Vector3(), near: near.map(({ spots, feet }) => ({ geometry: { attributes: { aTree: spots, aGround: feet } } })) };
-  const uWalker = { value: new THREE.Vector4(0, 0, 0, 0) }, scene = new THREE.Scene(), grove = { cells: new Set([cell]), usual, change: 0, uWalker };
+  const uWalker = { value: new THREE.Vector4(0, 0, 0, 0) }, scene = new THREE.Scene(), grove = { cells: new Set([cell]), usual, change: 0, uWalker, uBacked: { value: 0 } };
   const leaves = leavesOf({ scene, grove, skin: {}, closeUp: { small } }, { getContext: () => ({ getContextAttributes: () => ({ antialias: true }) }) }, options);
   const at = new THREE.Vector3(), follow = () => leaves.follow(at, 0.05);
   follow();
@@ -93,6 +93,8 @@ test("a phone grows only nearby kinds, keeping unfinished trees plain and both r
   assert.equal(scene.children.length, 1);
   // Both round trees can use the same reduced model. The third tree is still plain.
   assert.ok(uWalker.value.w > 0 && uWalker.value.w < 3);
+  // A walker sees every gap between the leaves, so no simple crown stays behind them.
+  assert.equal(grove.uBacked.value, 0);
   for (let i = 0; i < 30; i++) follow();
   const full = scene.children.filter((m) => !m.material.defines.MIDDLE);
   const [first, second] = full;
@@ -273,12 +275,15 @@ test("a still picture in map view waits for the leafy trees, which stay compleme
 for (const limits of [DESKTOP, PHONE]) test(`map view leaves out the sparse ring, so leafy trees end where the fuller ones do and hand over there (${limits.few} trees)`, async (t) => {
   // A wood that walking would fill out to 200 m, and an open field where it would reach out that far for a few trees.
   for (const spots of [Array.from({ length: 1200 }, (_, i) => [Math.fround(3 + i * 0.16), Math.fround((i * 41) % 90 - 45), 14 + i % 9, i * 0.37 % 1]), [[20, 0, 15, 0.1], [60, 0, 15, 0.3], [120, 0, 15, 0.6], [190, 0, 15, 0.9]]]) {
-    const { scene, uWalker, follow, leaves } = await walk(t, spots, limits === PHONE, ROUND, { sparse: false });
+    const { scene, uWalker, follow, leaves, grove } = await walk(t, spots, limits === PHONE, ROUND, { sparse: false, backed: BACKED });
+    // Simple crowns stay behind the leafy ones from BACKED metres, so the ground doesn't show between the leaves.
+    assert.equal(grove.uBacked.value, BACKED);
     for (let i = 0; i < 60; i++) follow();
     const map = withoutSparse(limits), counts = checkRings(scene, uWalker.value, spots, map);
     assert.ok(uWalker.value.w > 0 && uWalker.value.w < limits.across, `${uWalker.value.w}`);
     assert.ok(counts[0] > 0 && counts[1] + counts[2] <= limits.half * 2);
     leaves.dispose();
+    assert.equal(grove.uBacked.value, 0);
   }
 });
 
