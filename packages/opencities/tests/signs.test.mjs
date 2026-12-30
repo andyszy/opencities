@@ -136,6 +136,59 @@ test("local plates stop at the city edge and historical examples are not default
   assert.match(toSVG("osaka", { name: "御堂筋", name2: "Midōsuji" }), />御堂筋<.*>Midōsuji</);
   assert.doesNotMatch(toSVG("ottawa", { name: "Main Street" }), />rue</i);
   assert.doesNotMatch(toSVG("warsaw", { name: "Aleje Jerozolimskie" }), />ulica</i);
+  // The city's drawings ask for 97 mm condensed letters. A blade never mixes two faces.
+  const plain = toSVG("warsaw", { name: "ulica Senatorska", district: "Wola" });
+  const polish = toSVG("warsaw", { name: "ulica Marszałkowska", district: "Wola" });
+  assert.equal(plain.match(/Humnst777 Cn BT/g).length, 3);
+  assert.doesNotMatch(polish, /Humnst777/);
+  assert.equal(polish.match(/SMS Encode Sans Condensed&quot;/g).length, 3);
+  assert.equal(measure("warsaw", { name: "ulica Marszałkowska" }).width, 1.05);
+});
+
+test("Santiago keeps plain signs because the drawing only documents Ñuñoa", () => {
+  const read = (f) => JSON.parse(readFileSync(new URL(`../../../places/cl/santiago/${f}.json`, import.meta.url)));
+  assert.equal(signStyle(read("place")), "generic");
+  assert.equal(read("signs").style, "generic");
+});
+
+test("generated street corners reach the local drawing instead of falling back to plain signs", () => {
+  for (const [id, name, ink] of [
+    ["my/kuala-lumpur", "Jalan Imbi", "#14469a"],
+    ["fi/helsinki", "Mannerheimintie", "#20243a"], ["pl/krakow", "Floriana Straszewskiego", "#eeece6"],
+    ["pl/gdansk", "Długa", "#f5eccd"],
+  ]) {
+    const read = (f) => JSON.parse(readFileSync(new URL(`../../../places/${id}/${f}.json`, import.meta.url)));
+    const style = id.split("/")[1], data = { ...read("signs"), id };
+    assert.equal(signStyle(read("place")), style);
+    const index = data.names.findIndex(([n]) => n === name);
+    const c = data.corners.find((c) => !c[6] && (c[2] === index || c[4] === index));
+    assert.ok(c, name);
+    const blade = street(data, c, index, c[2] === index ? c[3] : c[5]);
+    assert.equal(blade.style, style);
+    assert.ok(toSVG(blade.style, { name, name2: data.names[index][1] }).includes(ink));
+  }
+});
+
+test("local lines come from Swedish and former names, not arbitrary translations", () => {
+  const kl = { id: "my/kuala-lumpur", center: [3.15, 101.7], reach: 1000 };
+  const road = { name: "Jalan Imbi", "name:en": "Imbi Road" };
+  assert.deepEqual(crossing(kl, road, { name: "Jalan Sultan", old_name: "Sultan Street" }).names,
+    [["Jalan Imbi"], ["Jalan Sultan", "Sultan Street"]]);
+  assert.deepEqual(crossing(kl, road, { name: "Jalan Hang Lekir", old_name: "Jalan Cecil;Cecil Street" }).names,
+    [["Jalan Hang Lekir"], ["Jalan Imbi"]]);
+  assert.doesNotMatch(toSVG("kuala-lumpur", road), /POSKOD/);
+  const fi = { id: "fi/helsinki", center: [60.17, 24.94], reach: 1000 };
+  assert.deepEqual(crossing(fi, { name: "Mannerheimintie", "name:sv": "Mannerheimvägen" }, { name: "Kaivokatu" }).names,
+    [["Kaivokatu"], ["Mannerheimintie", "Mannerheimvägen"]]);
+  assert.deepEqual(crossing(fi, { name: "Pasilansilta" }, { name: "Kaivokatu" }).corners, []);
+  assert.deepEqual(crossing(kl, road, { name: "Jambatan Test" }).corners, []);
+});
+
+test("Gdańsk only prints a district strip for a known colour", () => {
+  const name = "Długa";
+  assert.equal(toSVG("gdansk", { name, district: "Orunia" }), toSVG("gdansk", { name }));
+  assert.match(toSVG("gdansk", { name, district: "Główne Miasto" }), /#6f4a3c.*>Główne Miasto</);
+  assert.ok(fontsFor("gdansk", { name }).some(f => f.file === "archivo-narrow-latin-ext-400-normal.woff2"));
 });
 
 test("Seoul uses its own local face, with the same bundled fallback as other Korean streets", () => {
@@ -401,6 +454,29 @@ test("only one blade changes on a mixed corner and the same name reverts down th
   const dubai = { ...file, id: "ae/dubai", style: "generic", names: [["شارع المجلس", "Al Majlis Street"]] };
   assert.equal(street(dubai, [25.220382, 55.300058], 0, 0).style, "dubai-zaabeel");
   assert.equal(street(dubai, [25.21, 55.31], 0, 0).style, "generic");
+});
+
+test("local blades stop at city limits without moving crossings or changing the fallback color", () => {
+  for (const [id, name, lettering, font] of [
+    ["us/oakland", "Watts Street", ">Watts</text>", "SMS Overpass"],
+    ["us/redwood-city", "Jefferson Avenue", ">Jefferson Avenue</text>", "SMS Barlow Condensed"],
+    ["id/bandung", "Jalan Braga", ">JALAN BRAGA</text>", "SMS DINish"],
+  ]) {
+    const folder = new URL(`../../../places/${id}/`, import.meta.url);
+    const read = (f) => JSON.parse(readFileSync(new URL(`${f}.json`, folder)));
+    const place = signPlace(folder.pathname, read("place")), data = read("signs");
+    const index = data.names.findIndex(([s]) => s === name);
+    const inside = data.corners.find((c) => !c[6] && (c[2] === index || c[4] === index));
+    const outside = data.corners.find((c) => c[6]);
+    assert.ok(inside && outside);
+    assert.deepEqual(restyle(data, place), data);
+    assert.equal(data.green, id.startsWith("us/") ? true : undefined);
+    const { style } = street(data, inside, index, 0);
+    assert.equal(style, id.split("/")[1]);
+    assert.ok(toSVG(style, { name }).includes(lettering));
+    assert.equal(fontsFor(style, { name })[0].family, font);
+    assert.equal(street(data, outside, outside[2], 0).style, "generic");
+  }
 });
 
 test("Atlanta uses six numbers and green, while a plain corner outside Berlin uses seven and no green", () => {

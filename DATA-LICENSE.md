@@ -15,13 +15,9 @@ This summary is not the license. Please read the full text.
 
 The names, crossings and station entrances in `signs.json` come from OpenStreetMap under the ODbL, as does the City of Sydney boundary in `sydney-sign-border.json`. The [local and bilingual plates](packages/opencities/src/engine/explore/signs/DISTRICTS.md) list the sources for their designs, inscriptions and street limits. The viewer draws them with [SheetMetalSigns](https://github.com/andyszy/sheetmetalsigns/tree/7acc16e4e9492c4a385880b4fa08e48a42f102d2) ([MIT](packages/opencities/src/engine/explore/signs/LICENSE), © 2026 andyszy).
 
-Archivo Narrow, Barlow, Barlow Condensed, Cabin, Cinzel, Daikonic Transit Sans, DINish, Gothic A1, Libre Baskerville, MetroSong TC, Overpass, Stardos Stencil and Tinos are under the SIL Open Font License 1.1. Roboto Slab is under the [Apache License 2.0](packages/opencities/src/engine/explore/signs/fonts/roboto-slab-Apache.txt). The [font list](packages/opencities/src/engine/explore/signs/FONTS.md) links to their sources and license texts and describes the subsets.
+Archivo Narrow, Barlow, Barlow Condensed, Cabin, Cinzel, Daikonic Transit Sans, DINish, Encode Sans Condensed, Gothic A1, Libre Baskerville, MetroSong TC, Overpass, Stardos Stencil and Tinos are under the SIL Open Font License 1.1. Roboto Slab is under the [Apache License 2.0](packages/opencities/src/engine/explore/signs/fonts/roboto-slab-Apache.txt). The [font list](packages/opencities/src/engine/explore/signs/FONTS.md) links to their sources and license texts and describes the subsets.
 
 The plain sign, the low signs on two legs and the 110 m viewing distance are adapted from [Jetpack City](https://github.com/dannomayernotabot/jetpack-city) (MIT, © 2026 dannomayernotabot). See [JETPACK-CITY-LICENSE](packages/opencities/src/engine/explore/signs/JETPACK-CITY-LICENSE). No colors were taken from its table by country, which gives no sources.
-
-## Not included: the music
-
-The background music on opencities.dev is not in this repository and is not covered by the MIT License or the ODbL. It was made with ElevenLabs Music through Higgsfield for the site only. Please don't copy or reuse it.
 
 ## Sources under other terms
 
@@ -225,6 +221,8 @@ SOFTWARE.
 ## The globe
 
 The globe on the site uses NASA's Blue Marble picture, which is public domain.
+
+The sharp squares in `site/public/brand/earth/`, which the contributors globe shows up close, are cut from [Blue Marble: Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/) with topography and bathymetry, July 2004. Credit: NASA Earth Observatory. NASA lets everyone use its pictures [with credit](https://www.nasa.gov/nasa-brand-center/images-and-media/) (checked 2026-12-28).
 
 The large cities that are still open, in `site/src/lib/cities.json`, are the populated places of a million people or more from [Natural Earth](https://www.naturalearthdata.com/), also public domain. The page leaves out the countries.
 

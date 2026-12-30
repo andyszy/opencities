@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import type { Key } from "@/lib/language";
 import { useText } from "./text";
 
-/** A big button that copies a prompt. The prompt shows below it, and with `fold` a link can hide it. What is inside it stands between the two. */
-export function Copy({ text, label, fold, color = "bg-ink text-page hover:opacity-85", children }: { text: string; label: string; fold?: boolean; color?: string; children?: React.ReactNode }) {
+/** A big button that copies a prompt. The prompt shows below it, and with `fold` a link can hide it. */
+export function Copy({ text, label, fold, color = "bg-ink text-page hover:opacity-85" }: { text: string; label: string; fold?: boolean; color?: string }) {
   const { t } = useText(), [state, setState] = useState<"" | "done" | "failed">(""), [seen, setSeen] = useState(true);
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setState("done"); setTimeout(() => setState(""), 2500); } catch { setState("failed"); setSeen(true); }
@@ -14,7 +14,6 @@ export function Copy({ text, label, fold, color = "bg-ink text-page hover:opacit
       <button onClick={copy} className={`min-h-20 rounded-lg px-5 text-2xl font-semibold tracking-tight max-sm:min-h-16 ${color}`}>
         <span aria-live="polite">{state === "done" ? t("copy.done") : state === "failed" ? t("copy.failed") : label}</span>
       </button>
-      {children}
       {fold && (
         <button onClick={() => setSeen(!seen)} aria-expanded={seen} className="flex min-h-11 items-center gap-2 justify-self-start font-medium">
           <svg className={`transition-transform motion-reduce:transition-none ${seen ? "rotate-90" : ""}`} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 5l7 7-7 7" /></svg>

@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { METERS } from "./geo.mjs";
+import { inside, METERS } from "./geo.mjs";
 import { overpass, RECENT } from "./net.mjs";
-import { binsIn } from "./records.mjs";
+import { binsIn, furnishedIn, furnitureIn } from "./records.mjs";
 
 export const KINDS = ["hydrant", "bin", "bench", "planter"];
 const compass = "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW".split(" ");
@@ -10,6 +10,10 @@ function direction(value) {
   const s = String(value).trim().toUpperCase(), i = compass.indexOf(s);
   if (i >= 0) return i * 22.5;
   return /^\d+(\.\d+)?$/.test(s) && +s < 360 ? +s : null;
+}
+
+function localDirection(value) {
+  return Number.isFinite(value) ? ((value % 360) + 360) % 360 : null;
 }
 
 function outside(t) {
@@ -56,7 +60,7 @@ export function paintOf(tags) {
 const COMMON = { hydrant: 5, bin: 5, bench: 5, planter: 0.4 };
 export const mayFill = (kind, n, reach, typed, pillars) => n >= 20 && n >= COMMON[kind] * (reach / 500) ** 2 && (kind !== "hydrant" || (typed >= 20 && pillars * 2 > typed));
 
-export function furnitureFrom(elements, { center: [lat, lon], reach }) {
+export function furnitureFrom(elements, { center: [lat, lon], reach }, { builtIn, benchFacing } = {}) {
   const wide = METERS * Math.cos(lat * Math.PI / 180), here = (x, y) => Math.max(Math.abs(x - lat) * METERS, Math.abs(y - lon) * wide) <= reach;
   const spots = Object.fromEntries(KINDS.map((k) => [k, []])), counts = Object.fromEntries(KINDS.map((k) => [k, 0]));
   let typed = 0, pillars = 0;
@@ -72,7 +76,10 @@ export function furnitureFrom(elements, { center: [lat, lon], reach }) {
     if (!p || !here(p.lat, p.lon)) continue;
     const row = [e.type[0] + e.id, +p.lat.toFixed(6), +p.lon.toFixed(6)];
     if (!here(row[1], row[2])) continue;
-    if (kind === "bench") row.push(direction(t.direction) ?? p.facing ?? null, t.backrest === "yes" ? 1 : t.backrest === "no" ? 0 : null);
+    if (kind === "bench") {
+      if (builtIn?.has(row[0])) continue;
+      row.push(direction(t.direction) ?? p.facing ?? localDirection(benchFacing?.(row[0], t)), t.backrest === "yes" ? 1 : t.backrest === "no" ? 0 : null);
+    }
     if (kind === "hydrant") tags.set(row[0], t);
     (kind === "hydrant" && !type ? untyped : spots[kind]).push(row);
   }
@@ -81,6 +88,9 @@ export function furnitureFrom(elements, { center: [lat, lon], reach }) {
   for (const list of Object.values(spots)) list.sort(([a], [b]) => a.charCodeAt(0) - b.charCodeAt(0) || +a.slice(1) - +b.slice(1));
   const fill = KINDS.filter((k) => mayFill(k, spots[k].length, reach, typed, pillars));
   const paint = paintOf(spots.hydrant.map(([id]) => tags.get(id)));
+  // These still count above, because the city does have them.
+  const furnished = furnishedIn([lat, lon]);
+  if (furnished.length) for (const k of KINDS) spots[k] = spots[k].filter(([, a, b]) => !furnished.some((ring) => inside([a, b], ring)));
   return { counts, file: { source: "OpenStreetMap contributors", license: "ODbL", read: new Date().toISOString().slice(0, 10), fill, typed, pillars, paint, spots } };
 }
 
@@ -104,7 +114,8 @@ export async function addFurniture(folder, say, building = false) {
   const box = [lat - up, lon - side, lat + up, lon + side].map((n) => n.toFixed(7)).join(",");
   const tags = ['"emergency"="fire_hydrant"', '"amenity"~"^(waste_basket|bench)$"', '"man_made"="planter"', '"barrier"="planter"'];
   const query = `[out:json][timeout:180];(${tags.map((t) => `nwr[${t}](${box});`).join("")});out body geom;`;
-  const own = binsIn(place.center), read = furnitureFrom(await overpass(query, { maxAge: RECENT, rounds: building ? 1 : 3 }), place), { counts } = read;
+  const own = binsIn(place.center), rules = furnitureIn(place, folder);
+  const read = furnitureFrom(await overpass(query, { maxAge: RECENT, rounds: building ? 1 : 3 }), place, rules), { counts } = read;
   const file = own ? ownBins(read.file, { source: own.source, rows: await own.read([lat - up, lon - side, lat + up, lon + side]) }, place) : read.file;
   if (own) counts.bin = file.spots.bin.length;
   writeFileSync(join(folder, "furniture.json"), furnitureText(file));

@@ -105,15 +105,15 @@
     "floors": 135,
     "guessed": 197,
     "sections": 81,
-    "bridges": 397,
+    "bridges": 399,
     "trees": 60408,
     "mappedTrees": 408,
-    "joined": 383257,
-    "blocks": 102145,
-    "canopy": 260408
+    "joined": 383254,
+    "blocks": 102139,
+    "canopy": 260410
   },
   "relief": 887,
-  "built": "2026-12-28",
+  "built": "2026-12-29",
   "added": "2026-12-28",
   "view": {
     "at": [
@@ -164,7 +164,7 @@
       "name": "OpenGeoHub, GEDTM30 v1.2, edited by OpenCities",
       "license": "CC BY 4.0",
       "url": "https://zenodo.org/records/18887460",
-      "used": "Ground heights"
+      "used": "Ground heights, with the land under wide roofs laid on the slope around them, one sports ground cut into its hillside, and the squares under three bridges made nearly flat"
     },
     {
       "name": "Overture Maps Foundation, from Microsoft Global ML Building Footprints and Google Open Buildings, with heights from Google Open Buildings 2.5D Temporal (2023)",

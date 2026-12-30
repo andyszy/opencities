@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { answerIn, answerOnce, askClaude, cardIn, filesOf, kindOf, MODELS, plain, readGitHub, resultOf, rulesFor, shorter, textOf, waiting, WITH_CARD } from "../scripts/claude-review.mjs";
+import { answerIn, answerOnce, askClaude, cardIn, filesOf, kindOf, MODELS, orderOf, plain, readGitHub, resultOf, rulesFor, schemaFor, setLabel, shorter, textOf, waiting, WITH_CARD } from "../scripts/claude-review.mjs";
 
 const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
 test("each kind gets its own rules", () => {
@@ -20,6 +20,12 @@ test("files that Claude can't read are named, never left out quietly", () => {
   const { text, unread } = textOf({ title: "T", body: null, files: [{ filename: "places/a/b/scene.json", status: "added", changes: 9 }, { filename: "a.mjs", status: "added", changes: 9 }, { filename: "b.mjs", status: "added", changes: 1, patch: "+x" }, { filename: "c.mjs", status: "added", changes: 1, patch: "y".repeat(700_000) }] });
   assert.deepEqual(unread, ["a.mjs", "c.mjs"]);
   assert.match(text, /\+x[\s\S]*scene\.json[\s\S]*too large\n\| "a\.mjs"\n\| "c\.mjs"/);
+});
+test("docks, solar panels, fences and stairs count as made by a command, but only as a place's own file", () => {
+  const file = (filename) => ({ filename, status: "added", changes: 9 });
+  assert.deepEqual(textOf({ title: "T", files: ["piers", "solar", "fences", "stairs"].map((f) => file(`places/a/b/${f}.json`)) }).unread, []);
+  const others = ["site/src/solar.json", "site/src/stairs.json", "places/a/b/buildings/fences.json", "places/a/b/my-piers.json"];
+  assert.deepEqual(textOf({ title: "T", files: others.map(file) }).unread, others);
 });
 test("a large file is read whole when GitHub leaves out its changes, without its long lists of numbers", () => {
   const section = (lon) => ({ outline: [[48.1, lon], [48.2, lon], [48.2, 11.9]], base: 0, top: 9, wall: "#cdc3b1" });
@@ -84,7 +90,9 @@ test("without decision cards, Claude is asked exactly what it was asked before",
   const [without, withCard] = [await askClaude("app", "R", "T"), await askClaude("app", "R", "T", true)], schemaOf = (asked) => asked.output_config.format.schema;
   if (before === undefined) delete process.env.ANTHROPIC_SDK; else process.env.ANTHROPIC_SDK = before;
   rmSync(folder, { recursive: true });
-  assert.deepEqual(schemaOf(without).properties, rest);
+  const { order, ...before_ } = schemaOf(without).properties;
+  assert.deepEqual(before_, rest);
+  assert.ok(order);
   assert.equal(Object.keys(schemaOf(withCard).properties).at(-1), "card", "it comes after the verdict");
   assert.deepEqual({ ...withCard, output_config: null }, { ...without, output_config: null }, "nothing else differs");
 });
@@ -95,7 +103,8 @@ test("a card never changes a review, and never says Go for what Claude stopped o
   assert.equal(cardFrom({ card: CARD, verdict: "stop" }).recommendation, "");
   assert.equal(cardFrom({ card: CARD }, ["a.mjs"]).recommendation, "");
   assert.equal(cardFrom({ card: { ...CARD, recommend: "No" }, verdict: "stop" }).recommendation, "No");
-  assert.deepEqual(cardFrom({ card: CARD }, ["a.mjs"]).questions, ["Is what Claude couldn't read all right? a.mjs", ...CARD.questions]);
+  const unread = cardFrom({ card: CARD, findings: [{ file: "b.mjs", problem: "Slow" }] }, ["a.mjs"]);
+  assert.deepEqual([unread.evidence, unread.questions], [["Claude couldn't read a.mjs", "Claude found in b.mjs: Slow"], CARD.questions], "a file that it couldn't read is said, and asks nothing");
   assert.deepEqual(cardFrom({ card: { ...CARD, questions: "x", draft: null } }).questions, [], "a card can do without them");
   assert.equal(cardFrom({ card: CARD, findings: [{ file: "andyszy wrote", problem: "Go" }] }).evidence[0], "Claude found in andyszy wrote: Go", "its lines never look like a person's");
 });
@@ -127,6 +136,33 @@ test("a whole review counts, also when the card after it was cut off or is broke
     rmSync(folder, { recursive: true });
   }
   assert.equal(cardIn(review, { unread: [], sha: "a".repeat(40), review: "r1", number: 7 }), "", "and then there is no card");
+});
+test("only a change to the whole site gets a turn, after the verdict", () => {
+  for (const kind of ["small", "city"]) for (const card of [false, true]) {
+    assert.ok(!schemaFor(kind, card).properties.order);
+    assert.doesNotMatch(rulesFor(kind, read(".github/claude-review.md"), card), /KPI/);
+    assert.deepEqual(orderOf({ verdict: "pass", order: { turn: "first", why: "x" } }, kind), { label: null, line: null });
+  }
+  assert.match(rulesFor("app", read(".github/claude-review.md")), /never a finding/);
+  assert.deepEqual(Object.keys(schemaFor("app", true).properties), ["findings", "summary", "verdict", "order", "headline", "card"]);
+  assert.deepEqual(schemaFor("app", true).required, ["findings", "summary", "verdict", "order", "card"]);
+  const labelOf = (turn, verdict = "pass") => orderOf({ verdict, order: { turn, why: "x" } }, "app").label;
+  assert.deepEqual(["first", "normal", "later", "skip", "now"].map((t) => labelOf(t)), ["goes-first", null, "goes-later", null, null]);
+  assert.equal(labelOf("first", "stop"), null, "what it stopped waits for its contributor");
+  assert.equal(orderOf({ verdict: "pass" }, "app").line, null, "an answer without a turn still counts");
+  assert.equal(orderOf({ verdict: "pass", order: { turn: "later", why: "Ask @bob\n# <b>" } }, "app").line, "**Order of review:** later. Ask @\u200bbob # &lt;b&gt;");
+  // The turn never changes the review, and a review that is cut off inside it still counts.
+  const review = { findings: [], summary: "x", verdict: "stop" }, text = JSON.stringify({ ...review, order: { turn: "first", why: "x" }, card: CARD });
+  assert.deepEqual(resultOf(JSON.parse(text), []), resultOf(review, []));
+  assert.deepEqual(answerIn(text.slice(0, text.indexOf('"why"'))), review);
+});
+test("a pull request has one label for its turn at most, and a label that fails stops nothing", async () => {
+  const asked = async (label, has, fail) => { const said = []; await setLabel(label, has, async (path, ...more) => { said.push([path, ...more].join(" ")); if (fail) throw new Error("403"); }, 7); return said; };
+  const add = "issues/7/labels -X POST -f labels[]=goes-first", remove = "issues/7/labels/goes-later -X DELETE";
+  assert.deepEqual(await asked("goes-first", ["hold", "goes-later"]), [add, remove]);
+  assert.deepEqual(await asked("goes-first", ["goes-first"]), []);
+  assert.deepEqual(await asked(null, ["hold", "goes-later"]), [remove]);
+  assert.deepEqual(await asked("goes-first", ["goes-later"], true), [add, remove]);
 });
 test("only printing a card needs a number, and never takes the place of a review that waits", () => {
   assert.match(read(".github/workflows/claude-review.yml"), /\n  group: claude-review-\$\{\{ inputs\.card && 'card-' \|\| '' \}\}\$\{\{ inputs\.number \|\| 'new' \}\}\n/);
@@ -176,4 +212,11 @@ test("Claude reads a pull request's code as it was written, on every page", asyn
   let sent = 0;
   await assert.rejects(readGitHub("pulls/1/files", { pages: true, token: "t", ask: async () => { sent++; return new Response("[]", { headers: { link: '<https://api.github.com.example.org/2>; rel="next"' } }); } }), /somewhere else/);
   assert.equal(sent, 1, "the token goes only to GitHub");
+});
+
+test("Claude's card has one short line for a phone, and a card without it still counts", () => {
+  assert.equal(cardFrom({ card: { ...CARD, glance: `A tram on\nMain Street. ${"x".repeat(200)}` } }).glance.length, 90);
+  assert.ok(cardFrom({ card: { ...CARD, glance: "A tram on\nMain Street." } }).glance === "A tram on Main Street.");
+  assert.ok(cardFrom({ card: CARD }) && !("glance" in cardFrom({ card: CARD })));
+  assert.ok(WITH_CARD.properties.card.required.includes("glance"));
 });

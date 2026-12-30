@@ -44,8 +44,9 @@ export default function Privacy() {
               <Point icon="press"><T k="privacy.count.receives" /></Point>
               <Point icon="flag"><T k="privacy.count.tours" /></Point>
               <Point icon="flag"><T k="privacy.count.ways" /></Point>
-              <Point icon="music"><T k="privacy.count.music" /></Point>
+              <Point icon="press"><T k="privacy.count.versions" /></Point>
               <Point icon="press"><T k="privacy.count.connector" /></Point>
+              <Point icon="day"><T k="privacy.count.kept" /></Point>
               <Point icon="day"><T k="privacy.count.ip" /></Point>
               <Point icon="never"><T k="privacy.count.never" /></Point>
               <Point icon="people"><T k="privacy.count.once" /></Point>
@@ -94,6 +95,13 @@ export default function Privacy() {
             <ul className="grid gap-3.5">
               <Point icon="open"><T k="privacy.github.public" /></Point>
               <Point icon="license"><T k="privacy.github.shown" /></Point>
+            </ul>
+          </Part>
+          <Part wide icon="shield" tone="gold" title="privacy.sign">
+            <ul className="grid gap-x-12 gap-y-3.5 md:grid-cols-2">
+              <Point icon="people"><T k="privacy.sign.get" /></Point>
+              <Point icon="memory"><T k="privacy.sign.cookie" /></Point>
+              <Point icon="open"><T k="privacy.sign.post" /></Point>
             </ul>
           </Part>
           <Part wide icon="fix" tone="green" title="privacy.fix">
