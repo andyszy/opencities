@@ -6,7 +6,7 @@ Title: Choose on the review queue what lands without asking
 
 **Everything here is off, and nothing changes until somebody turns it on.** Two switches do that, `RULES` and `SECOND_READ`. Each is a repository variable and a variable in Vercel, and only the value `on` counts.
 
-- **A box beside each Go.** Ticking "Don't ask me again about guides and words" lets later pull requests of that kind land by themselves, when every check and Claude pass. Before Submit, it says which open ones that lets in now. When Claude wasn't sure, one can instead tell it a sentence for next time, such as "A road that moves less than a meter is fine."
+- **A box beside each Go.** Ticking "Don't ask me again about detailed 3D models" lets later pull requests of that kind land by themselves, when every check and Claude pass. Before Submit, it says which open ones that lets in now. When Claude wasn't sure, one can instead tell it a sentence for next time, such as "A road that moves less than a meter is fine."
 - **A page with every choice,** `/dev/queue/rules`, "When to ask a person". Everybody can read it. It shows who chose what and when, and has a switch for each kind.
 - **Anybody who can write to the repository on GitHub can choose.** GitHub is asked each time, so there is no list of names. Who can merge, and whose Go counts for what, stays as it is.
 - **"Ask me first"** holds a single pull request until somebody gives it a Go. When one that landed is taken back, its kinds ask a person again. Small changes don't, as before.
@@ -17,7 +17,7 @@ It moves developer retention and satisfaction: maintainers answer a question onc
 **Please decide these yourself, because they always need a person:**
 
 - **Cost.** The second read costs up to about $0.72 for each version of a pull request. We expect about $50 to $100 a month, and **Andy hasn't confirmed that yet.** It runs whenever `SECOND_READ` is on, also while nobody has chosen that code lands by itself.
-- **What lands.** Small changes land by themselves today, and can be told to ask. Five more kinds can be let in: guides and words, tests and drawing scripts, detailed 3D models, a live place's map and facts, and site and map code. Tests and code land by themselves only when their author can merge everything. New places, code by everybody else, licenses, privacy, secrets, costs, new packages, sign-in and whatever decides what lands can't be chosen, and always ask. So does any file that `site/scripts/kinds.mjs` doesn't know, and any pull request that a maintainer wrote on.
+- **What lands.** Small changes land by themselves today, and can be told to ask. Five more kinds can be let in: the site's words and guides, tests and drawing scripts, detailed 3D models, a live place's map and facts, and site and map code. Guides, tests and code land by themselves only when their author can merge everything, because people and coding agents run them, or do what they say, on their own computers. Translations can be by anybody. New places, guides, tests and code by everybody else, the site's `prompt.` lines for coding agents, licenses, privacy, secrets, costs, new packages, sign-in and whatever decides what lands can't be chosen, and always ask. So does any file that `site/scripts/kinds.mjs` doesn't know, and any pull request that a maintainer wrote on.
 - **Sign-in and privacy.** With `RULES` on, somebody who can write to the repository but isn't in "Who can merge" also gets the cookie with a sign-in, only to change these choices. Submit still refuses them. The privacy page says so, in all 20 languages.
 - **How small changes land.** With `RULES` on, only merge trains land anything by itself, so `TRAINS` has to be `land`. The older direct merge then does nothing.
 
@@ -27,13 +27,13 @@ A choice is a commit status on the first commit of `main`, because the site's Gi
 
 ## Picture
 
-![The box beside a Go](https://raw.githubusercontent.com/andyszy/opencities/45145c457aa3e1bc88b57fcd4e001756e6e2454e/offer.png)
+![The box beside a Go](https://raw.githubusercontent.com/andyszy/opencities/02bca02f86da7b24e364301c8e422bcaa7bba9d0/offer.png)
 
 | Before Submit writes anything | When to ask a person, on a phone |
 | --- | --- |
-| ![Before Submit writes anything](https://raw.githubusercontent.com/andyszy/opencities/45145c457aa3e1bc88b57fcd4e001756e6e2454e/confirm.png) | ![When to ask a person, on a phone](https://raw.githubusercontent.com/andyszy/opencities/45145c457aa3e1bc88b57fcd4e001756e6e2454e/rules-phone.png) |
+| ![Before Submit writes anything](https://raw.githubusercontent.com/andyszy/opencities/02bca02f86da7b24e364301c8e422bcaa7bba9d0/confirm.png) | ![When to ask a person, on a phone](https://raw.githubusercontent.com/andyszy/opencities/02bca02f86da7b24e364301c8e422bcaa7bba9d0/rules-phone.png) |
 
-![When to ask a person](https://raw.githubusercontent.com/andyszy/opencities/45145c457aa3e1bc88b57fcd4e001756e6e2454e/rules.png)
+![When to ask a person](https://raw.githubusercontent.com/andyszy/opencities/02bca02f86da7b24e364301c8e422bcaa7bba9d0/rules.png)
 
 The pull requests in the pictures are made up.
 
@@ -50,13 +50,13 @@ None: no heights or shapes.
 The first box is open because this was built in a cloud session without the files of all places. The branch has the newest `main` (`01de663c`), no new packages, and no changed limit. What was run there, in `site/`:
 
 - `npx tsc --noEmit` and `npx tsc -p tsconfig.scripts.json --noEmit`: passed.
-- `node --test tests/*.test.mjs`: 784 of 793 passed. The other 9 fail the same way on plain `main` there: seven need the files of all places, and two make commits that this machine can't sign.
+- `node --test tests/*.test.mjs`: 787 of 796 passed. The other 9 fail the same way on plain `main` there: seven need the files of all places, and two make commits that this machine can't sign.
 - `npx next build`: passed, with a stand-in answering for GitHub.
 - Not run: `npm run check`, `npm run neighbors` and `npm run speed`, because nothing in `places/`, the engine or the builder changed.
 - Tried on the running site with a stand-in for GitHub, on a computer's and a phone's width: the box and Submit, a sentence for Claude, turning kinds on and off, "Ask me first", "Undo", a Go that was refused (its choice is then not saved either), somebody who may choose but not merge, and somebody who may do neither. With both switches off, the page and its API answer 404 and the queue is as in #1418.
-- A model from another family reviewed the landing part and the site part, then read the fixes. It found nothing new that is medium or higher. What it would still change is in the list below.
+- A model from another family reviewed the landing part and the site part, then read the fixes. It found nothing new that is medium or higher. It then read the change about guides, and its three medium findings are fixed: the page kept a pull request's kinds after a newer commit, an older kept list had no kinds, and some new texts about privacy didn't ask. What it would still change is in the list below.
 
-**Only the first real use can show:** choices kept as statuses, whether GitHub tells the app who can write, that trains land by a choice, and the second read against the real Claude. Turn on `RULES` first, choose "Guides and words", and watch one land. `SECOND_READ` can follow later.
+**Only the first real use can show:** choices kept as statuses, whether GitHub tells the app who can write, that trains land by a choice, and the second read against the real Claude. Turn on `RULES` first, choose "The site's words, and guides by people who can merge everything", and watch one land. `SECOND_READ` can follow later.
 
 **Small things that stay:**
 
@@ -64,6 +64,8 @@ The first box is open because this was built in a cloud session without the file
 - The sentences go into Claude's instructions as somebody wrote them. Only people who can write to the repository can add one, everybody can see it, and it can't change what always asks, because the scripts decide that and not Claude.
 - When a small change is taken back, small changes don't ask again by themselves. That is how it works today.
 - The page doesn't read what is inside files. One that a train leaves to a person, for example because of an email address in a guide, shows under "Automatic" for an hour and then under "Needs a person".
+- After a newer commit, the page doesn't know a pull request's kinds until it has read the files again, up to 5 minutes later. Until then it shows no box, and one that lands by itself can show under "Needs a person". Trains read the files themselves.
+- Only texts whose name starts with `prompt` count as prompts for coding agents. A few others, such as `report.shape`, are put into a longer prompt and count as ordinary words.
 - The server keeps its answer for 30 seconds, so another visitor can see an older choice for that long.
 - Until the choices have loaded, or while GitHub doesn't answer, small changes show under "Automatic" even if they were told to ask.
 - "This lets in now" asks for the newest list, which can be 30 seconds old. When there is no answer, it names those that the page had last.
