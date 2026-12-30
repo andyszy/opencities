@@ -9,23 +9,66 @@ import { pacedVisit, parseStats, watchGpu } from "../scripts/gpu-state.mjs";
 
 const stats = (util, pstate) => `util0 12\nutil1 ${util}\npstate ${pstate}\n`;
 
-/** A visit with one sample at its start and one each second after that. `skip` leaves the timer waiting before the end. */
-async function watched(t, texts, { skip = 0, visit = { opens: 5 } } = {}) {
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  let time = 0, i = 0;
-  try {
-    return await watchGpu(async () => {
-      for (let n = 1; n < texts.length; n++) { time += 1000; t.mock.timers.tick(1000); }
-      time += skip;
-      return visit;
-    }, { now: () => time, read: () => { const text = texts[i++]; if (text instanceof Error) throw text; return text; } });
-  } finally { t.mock.timers.reset(); }
-}
+const low = stats(97, 3), fine = stats(97, 4);
 
-test("six busy samples stop a visit without waiting for the page", async (t) => {
-  const low = stats(95, 3), fine = [stats(94, 3), stats(100, 4)];
-  assert.deepEqual(await watched(t, [low, low, low, ...fine, low, low, low], { visit: new Promise(() => {}) }), { lowState: true });
-  assert.deepEqual(await watched(t, [low, low, low, ...fine, low, low]), { opens: 5, lowState: false });
+/** A visit in steps. Each may start a timed part, or end it with "", and then lasts `ms` while the chip reads `gpu`. After `skip` the timer comes late. */
+async function watched(t, steps, { visit = { opens: 5 }, ...options } = {}) {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const log = t.mock.method(console, "error", () => {});
+  let time = 0, text = fine;
+  try {
+    const result = await watchGpu(async (mark) => {
+      for (const { part, ms = 0, gpu = fine, skip = 0 } of steps) {
+        text = gpu;
+        time += skip;
+        if (part !== undefined) mark?.(part);
+        for (let n = 0; n < ms; n += 10) { time += 10; t.mock.timers.tick(10); }
+      }
+      return visit;
+    }, { now: () => time, read: () => { if (text instanceof Error) throw text; return text; }, ...options });
+    return { ...result, log: log.mock.calls.map((c) => c.arguments.join(" ")).join("\n") };
+  } finally { log.mock.restore(); t.mock.timers.reset(); }
+}
+/** The timed parts of a visit, with something else in place of a few. */
+const route = (other = {}) => ["opens", "turn", "low", "across"].flatMap((part) => [
+  ...[other[part] ?? [{ ms: part === "opens" ? 400 : 3000 }]].flat().map((step, i) => i ? step : { part, ...step }), { part: "", ms: part === "opens" ? 5000 : 500 }]);
+
+test("a low chip outside the timed parts never costs a visit, and the log says where it was", async (t) => {
+  const loading = await watched(t, [{ ms: 40000, gpu: low }, { ms: 20 }, ...route()]);
+  assert.deepEqual({ ...loading, log: "" }, { opens: 5, lowState: false, log: "" });
+  assert.match(loading.log, /kept\n  loading: 40 of 41 readings low, at 1 to 40 s, util1 97, pstate 3; the others util1 97, pstate 4$/);
+  const between = await watched(t, route().map((step) => step.part === "" ? { ...step, gpu: low } : step), { name: "fr/paris a 7" });
+  assert.equal(between.lowState, false);
+  assert.match(between.log, /^GPU in fr\/paris a 7: kept\n/);
+  assert.match(between.log, /\n  after opens: /);
+  assert.equal((await watched(t, route())).log, "", "nothing to say about a visit without low readings");
+});
+
+test("a low chip in a timed part stops the visit as that part ends, also when it is short or comes and goes", { timeout: 10_000 }, async (t) => {
+  const never = { visit: new Promise(() => {}) };
+  for (const part of ["opens", "turn", "low", "across"]) {
+    const { log, ...result } = await watched(t, route({ [part]: { ms: 1000, gpu: low } }), never);
+    assert.deepEqual(result, { lowState: true }, part);
+    assert.match(log, new RegExp(`discarded, low for 1000 of the 1000 ms of ${part}\\n  ${part}: 101 of 102 readings low, at .* s, util1 97, pstate 3`));
+  }
+  // Six of 120 frames set a p95, wherever they are: 5% of 3000 ms. Each blip of one reading counts from the reading before it to the one after.
+  const blips = (n) => ({ turn: Array.from({ length: 10 }, (_, i) => [{ ms: 290 }, { ms: 10, gpu: i < n ? low : fine }]).flat() });
+  assert.equal((await watched(t, route(blips(8)), never)).lowState, true);
+  assert.equal((await watched(t, route(blips(7)))).lowState, false);
+  // The chip climbs from its rest while a place opens, on every visit.
+  assert.equal((await watched(t, route({ opens: [{ ms: 200 }, { ms: 90, gpu: low }, { ms: 200 }] }), never)).lowState, true);
+  const climb = await watched(t, route({ opens: [{ ms: 200 }, { ms: 80, gpu: low }, { ms: 200 }] }));
+  assert.equal(climb.lowState, false);
+  assert.match(climb.log, /kept\n  opens: 8 of 50 readings low/);
+  // Busy is 95% and low is 3, as before.
+  assert.equal((await watched(t, route({ turn: { ms: 3000, gpu: stats(95, 3) } }), never)).lowState, true);
+  assert.equal((await watched(t, route({ turn: { ms: 3000, gpu: stats(94, 0) } }))).lowState, false);
+});
+
+test("a warm-up is never judged, because nobody keeps its numbers", async (t) => {
+  const { log, lowState } = await watched(t, route({ turn: { ms: 3000, gpu: low } }), { timed: false });
+  assert.equal(lowState, false);
+  assert.match(log, /warm-up, so not judged\n  turn: /);
 });
 
 test("only GPU interruptions get a bounded retry, with a rest before every attempt", async () => {
@@ -45,11 +88,20 @@ test("only GPU interruptions get a bounded retry, with a rest before every attem
 });
 
 test("missing or incomplete samples stop the measurement", async (t) => {
-  const good = stats(50, 8);
   for (const bad of ["", "util1 99\n", "pstate 3\n", "util1 x\npstate 3\n", "util1 101\npstate 3\n", "util1 9\nutil1 99\npstate 3\n"]) assert.throws(() => parseStats(bad), /agx_stats/, bad);
-  await assert.rejects(watched(t, [good, Error("ENOENT"), good]), /Incomplete GPU sampling/);
-  await assert.rejects(watched(t, [good, good], { skip: 2000 }), /Incomplete GPU sampling/);
-  assert.equal((await watched(t, [good, good], { skip: 999 })).lowState, false);
+  const fails = (steps, why, options) => assert.rejects(watched(t, steps, options), (e) => e.message === "Incomplete GPU sampling" && why.test(e.cause.message));
+  const gone = Error("ENOENT");
+  for (const timed of [true, false]) {
+    await fails([{ ms: 1000, gpu: gone }, ...route()], /ENOENT/, { timed });
+    await fails([...route(), { skip: 2000 }], /2500 ms \(after across\)/, { timed });
+    assert.equal((await watched(t, [...route(), { skip: 1400 }], { timed })).lowState, false);
+    await fails([{ ms: 5000 }], /No timed part/, { timed });
+    await fails([...route(), { part: "walk" }], /end of walk/, { timed });
+    await fails([...route(), { part: "" }], /out of order/, { timed });
+  }
+  await fails(route({ turn: { ms: 10, gpu: gone } }), /ENOENT/);
+  await fails(route({ turn: [{ ms: 500 }, { skip: 200, ms: 500 }] }), /210 ms \(turn\)/);
+  assert.equal((await watched(t, route({ turn: [{ ms: 500 }, { skip: 180, ms: 500 }] }))).lowState, false);
 });
 
 test("scheduled attempts close before resting, including warm-ups and retries, without changing pair order", async () => {
@@ -58,8 +110,12 @@ test("scheduled attempts close before resting, including warm-ups and retries, w
   const root = mkdtempSync(join(cache, "gpu-test-"));
   const part = { times: [1], draws: 1, triangles: 1, counts: [[1, 1]] };
   const origins = [];
-  const page = { on() {}, addInitScript() {}, goto(url) { origins.push(url); }, evaluate: async () => ({ opens: origins.length, chip: "Test", parts: { turn: part } }) };
-  const context = { newPage: async () => page, newCDPSession: async () => ({}), close: async () => {} };
+  let due = ["opens", "", "turn", ""], tell;
+  const page = { on() {}, addInitScript() {}, goto(url) { origins.push(url); }, evaluate: async () => {
+    for (const payload of due) tell?.({ name: "timedPart", payload });
+    return { opens: origins.length, chip: "Test", parts: { turn: part } };
+  } };
+  const context = { newPage: async () => page, newCDPSession: async () => { tell = undefined; return { on: (_, fn) => { tell = fn; }, send: async () => {} }; }, close: async () => {} };
   let active = false;
   globalThis.fakeBrowser = () => {
     assert.equal(active, false);
@@ -74,8 +130,16 @@ test("scheduled attempts close before resting, including warm-ups and retries, w
     for (const name of ["B", "PHONE", "OUT", "WALK", "RAF", "COUNTS", "STEPS"]) delete process.env[name];
     Object.assign(process.env, { A: root, B: root, RUNS: "2", ANGLE: "metal" });
     const { measure } = await import("../scripts/frames.mjs");
-    const { results } = await measure(["fr/paris"], async () => assert.ok(active), (attempt) =>
-      pacedVisit(() => attempt(async (visit) => ({ ...await visit(), lowState: origins.length === 4 })), async () => assert.equal(active, false)));
+    const names = [];
+    const schedule = (attempt) => pacedVisit(() => attempt(async (visit, { name, timed }) => {
+      const marks = [], result = await visit((mark) => marks.push(mark));
+      assert.deepEqual(marks, due);
+      assert.equal(timed, !name.endsWith(" 0"));
+      names.push(name);
+      return { ...result, lowState: origins.length === 4 };
+    }), async () => assert.equal(active, false));
+    const { results } = await measure(["fr/paris"], async () => assert.ok(active), schedule);
+    assert.deepEqual(names, ["b 0", "a 0", "a 1", "b 1", "b 1", "b 2", "a 2"].map((name) => `fr/paris ${name}`));
     const [b, a] = origins;
     assert.notEqual(a, b);
     assert.deepEqual(origins, [b, a, a, b, b, b, a]);
@@ -83,6 +147,8 @@ test("scheduled attempts close before resting, including warm-ups and retries, w
     assert.equal(active, false);
     const plain = await measure(["fr/paris"]);
     assert.ok(plain.results[0].visits.every((v) => !("lowState" in v)));
+    // A page that skips a mark, or sends one too many, can't be judged.
+    for (due of [["opens", ""], ["opens", "", "turn", "", "turn", ""]]) await assert.rejects(measure(["fr/paris"], undefined, (attempt) => attempt((visit) => visit(() => {}))), /timed parts came as/);
   } finally {
     process.env = kept;
     hooks.deregister();

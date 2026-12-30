@@ -71,8 +71,11 @@ export function serve(root) {
   });
 }
 
-/** One visit: open the place, wait until everything is in, then fly the route and time every frame. */
-async function visit(browser, site, place) {
+/**
+ * One visit: open the place, wait until everything is in, then fly the route and time every frame.
+ * `part`, if given, hears the name of each timed part as its clock starts, and "" as it stops.
+ */
+async function visit(browser, site, place, part) {
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false, ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) });
   const page = await context.newPage(), wire = await context.newCDPSession(page), problems = [];
   page.on("pageerror", (e) => problems.push(e.message));
@@ -93,10 +96,17 @@ async function visit(browser, site, place) {
       };
     }
   }, countsOnly);
+  const marks = [];
+  if (part) {
+    wire.on("Runtime.bindingCalled", ({ name, payload }) => { if (name === "timedPart") { marks.push(payload); part(payload); } });
+    await wire.send("Runtime.addBinding", { name: "timedPart" });
+  }
   await page.goto(`${site}/blank.html`);
   if (phone) await wire.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   const result = await page.evaluate(async ({ place, STEPS, WARM, raf, walk }) => {
     document.body.innerHTML = '<div id="city" style="position:fixed;inset:0"></div>';
+    const mark = window.timedPart ?? (() => {});
+    delete window.timedPart;
     const { mountCity } = await import("/opencities.js"), m = window.measured;
     const request = requestAnimationFrame.bind(window), frame = () => new Promise(request);
     // During each timed pass the same amount of game time goes by, even on a slower chip.
@@ -104,9 +114,11 @@ async function visit(browser, site, place) {
     const cancel = cancelAnimationFrame.bind(window);
     window.requestAnimationFrame = (fn) => queue ? (queue.set(--next, fn), next) : request(raf ? fn : () => fn(clock));
     window.cancelAnimationFrame = (id) => id < 0 ? queue?.delete(id) : cancel(id);
+    mark("opens");
     const from = performance.now();
     const city = await new Promise((done, fail) => mountCity("#city", { place, base: "/places", trafficUrl: "/drive/traffic", onReady: done, onError: fail }));
     const opens = performance.now() - from;
+    mark("");
     await city.complete?.();
     await new Promise((r) => setTimeout(r, 4000));
     const gl = document.querySelector("#city canvas").getContext("webgl2"), names = gl.getExtension("WEBGL_debug_renderer_info");
@@ -134,6 +146,7 @@ async function visit(browser, site, place) {
       if (!raf) queue = new Map();
       let before = await frame();
       for (let i = -WARM; i < STEPS; i++) {
+        if (i === 0) mark(name);
         m.draws = m.triangles = 0;
         const start = performance.now();
         if (walker) { if (i >= 0) pose(); }
@@ -154,6 +167,7 @@ async function visit(browser, site, place) {
         if (!m.draws || gl.isContextLost()) throw Error(`Missing frame: ${name} ${i}`);
         if (i >= 0) counts.push([m.draws, m.triangles]);
       }
+      mark("");
       if (queue) { const batch = queue; queue = null; for (const draw of batch.values()) requestAnimationFrame(draw); }
       const mean = (k) => counts.reduce((n, c) => n + c[k], 0) / STEPS;
       parts[name] = { times, draws: mean(0), triangles: mean(1), counts, meters: walker?.at.distanceTo(startAt) };
@@ -161,6 +175,12 @@ async function visit(browser, site, place) {
     const assets = performance.getEntriesByType("resource").filter((r) => /\/(street|signs|road-facts)\.json$/.test(r.name) && r.decodedBodySize && r.responseStatus === 200).map((r) => r.name.split("/").pop());
     return { opens, chip, parts, buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight], assets, plate: m.plate };
   }, { place, STEPS, WARM, raf, walk });
+  if (part) {
+    // An answer on the same wire comes after every mark sent before it.
+    await wire.send("Runtime.evaluate", { expression: "0" });
+    const due = ["opens", ...Object.keys(result.parts)].flatMap((name) => [name, ""]);
+    if (marks.join() !== due.join()) throw Error(`The timed parts came as "${marks.join()}", not "${due.join()}"`);
+  }
   await context.close();
   if (problems.length) throw Error(problems.join("; "));
   if (angle !== "swiftshader" && /swiftshader|llvmpipe/i.test(result.chip)) throw Error(`Software renderer: ${result.chip}`);
@@ -196,10 +216,10 @@ export async function measure(places, capture, schedule) {
         // a b, then b a, so neither side always goes first on a computer that is warming up.
         const order = run % 2 ? [...sides.keys()].reverse() : [...sides.keys()];
         for (const i of order) {
-          const go = () => within(visit(browser, `http://127.0.0.1:${servers[i].address().port}`, place), visitSeconds * 1000, `${place} ${sides[i][0]}`);
+          const go = (part) => within(visit(browser, `http://127.0.0.1:${servers[i].address().port}`, place, part), visitSeconds * 1000, `${place} ${sides[i][0]}`);
           const v = schedule ? await schedule(async (watch) => {
             await launch();
-            try { return await watch(go); }
+            try { return await watch(go, { name: `${place} ${sides[i][0]} ${run + 1}`, timed: run >= 0 }); }
             finally { await within(browser.close(), 10_000, "Closing the visit"); }
           }) : await go();
           if (run >= 0) seen[sides[i][0]].push(v);
