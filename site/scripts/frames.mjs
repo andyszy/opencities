@@ -73,13 +73,16 @@ export function serve(root) {
 
 /**
  * One visit: open the place, wait until everything is in, then fly the route and time every frame.
- * `part`, if given, hears the name of each timed part as its clock starts, and "" as it stops.
+ * `part`, if given, hears the name of each timed part as its clock starts, and "" as it stops, with the time on this program's clock.
  */
 async function visit(browser, site, place, part) {
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false, ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) });
   const page = await context.newPage(), wire = await context.newCDPSession(page), problems = [];
-  page.on("pageerror", (e) => problems.push(e.message));
-  page.on("console", (m) => { if (/THREE.WebGLProgram|WebGL: INVALID|Street sign font:/.test(m.text())) problems.push(m.text()); });
+  // With a schedule, a problem ends the visit at once. Otherwise the visit could be repeated for the chip's sake and the problem forgotten.
+  const halt = Promise.withResolvers(), trouble = (text) => { problems.push(text); if (part) halt.reject(Error(text)); };
+  halt.promise.catch(() => {});
+  page.on("pageerror", (e) => trouble(e.message));
+  page.on("console", (m) => { if (/THREE.WebGLProgram|WebGL: INVALID|Street sign font:/.test(m.text())) trouble(m.text()); });
   await page.addInitScript((skip) => {
     // London's map squares can fill the default list before the first street request.
     performance.setResourceTimingBufferSize(4000);
@@ -96,15 +99,16 @@ async function visit(browser, site, place, part) {
       };
     }
   }, countsOnly);
-  const marks = [];
-  let late = 0;
+  const due = ["opens", "turn", "low", "across", ...(walk ? ["walk"] : [])].flatMap((name) => [name, ""]);
+  let heard = 0, ahead, trip = Infinity;
   if (part) {
     wire.on("Runtime.bindingCalled", ({ name, payload }) => {
       if (name !== "timedPart") return;
-      const [mark, sent] = payload.split(" ");
-      late = Math.max(late, Math.abs(Date.now() - sent));
-      marks.push(mark);
-      part(mark);
+      const [, mark, at] = /^(\w*) (\d+(?:\.\d+)?)$/.exec(payload) ?? [];
+      if (mark === undefined || mark !== due[heard]) {
+        trouble(`A timed part came as "${payload}", not "${due[heard]}"`);
+        heard = NaN;
+      } else { heard++; part(mark, Number(at) + ahead + (mark ? 0 : trip)); }
     });
     // Without this, Chrome tells this wire nothing. Playwright's own wire has it on for every page already.
     await wire.send("Runtime.enable");
@@ -112,9 +116,16 @@ async function visit(browser, site, place, part) {
   }
   await page.goto(`${site}/blank.html`);
   if (phone) await wire.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-  const result = await page.evaluate(async ({ place, STEPS, WARM, raf, walk }) => {
+  // Both clocks run steadily from a start of their own. The quickest of five answers says best how far apart they are.
+  // The page looked at its clock at some moment during that answer. So a start is taken as early as it can have been, and an end as late.
+  for (let i = 0; part && i < 5; i++) {
+    const asked = performance.now(), there = await page.evaluate(() => performance.now()), took = performance.now() - asked;
+    if (took < trip) { trip = took; ahead = asked - there; }
+  }
+  if (part && !(trip < 20)) throw Error(`The page's clock can't be compared: an answer took ${trip} ms`);
+  const result = await Promise.race([halt.promise, page.evaluate(async ({ place, STEPS, WARM, raf, walk }) => {
     document.body.innerHTML = '<div id="city" style="position:fixed;inset:0"></div>';
-    const tell = window.timedPart, today = Date.now, mark = (name) => tell?.(`${name} ${today()}`);
+    const tell = window.timedPart, mark = (name) => tell?.(`${name} ${performance.now()}`);
     delete window.timedPart;
     const { mountCity } = await import("/opencities.js"), m = window.measured;
     const request = requestAnimationFrame.bind(window), frame = () => new Promise(request);
@@ -183,14 +194,11 @@ async function visit(browser, site, place, part) {
     }
     const assets = performance.getEntriesByType("resource").filter((r) => /\/(street|signs|road-facts)\.json$/.test(r.name) && r.decodedBodySize && r.responseStatus === 200).map((r) => r.name.split("/").pop());
     return { opens, chip, parts, buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight], assets, plate: m.plate };
-  }, { place, STEPS, WARM, raf, walk });
+  }, { place, STEPS, WARM, raf, walk })]);
   if (part) {
     // An answer on the same wire comes after every mark sent before it.
     await wire.send("Runtime.evaluate", { expression: "0" });
-    const due = ["opens", ...Object.keys(result.parts)].flatMap((name) => [name, ""]);
-    if (marks.join() !== due.join()) throw Error(`The timed parts came as "${marks.join()}", not "${due.join()}"`);
-    // A mark that waited says nothing about when its clock started. Both sides read the same computer's clock.
-    if (!(late < 100)) throw Error(`A timed part was announced ${late} ms late`);
+    if (heard !== due.length) throw Error(problems[0] ?? `Only ${heard} of ${due.length} starts and stops of timed parts came`);
   }
   await context.close();
   if (problems.length) throw Error(problems.join("; "));

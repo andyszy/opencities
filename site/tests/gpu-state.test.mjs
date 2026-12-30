@@ -11,18 +11,22 @@ const stats = (util, pstate) => `util0 12\nutil1 ${util}\npstate ${pstate}\n`;
 
 const low = stats(97, 3), fine = stats(97, 4);
 
-/** A visit in steps. Each may start a timed part, or end it with "", and then lasts `ms` while the chip reads `gpu`. After `skip` the timer comes late. */
+/**
+ * A visit in steps. Each may start a timed part, or end it with "", and then lasts `ms` while the chip reads `gpu`. After `skip` the timer comes late.
+ * `ago` is how long the start or end took to arrive, and `slow` how long the next reading takes.
+ */
 async function watched(t, steps, { visit = { opens: 5 }, ...options } = {}) {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const log = t.mock.method(console, "error", () => {}), seen = [];
-  let time = 0, text = fine, reads = 0, over = false, going;
+  let time = 0, text = fine, reads = 0, wait = 0, over = false, going;
   const go = async (mark) => {
-    for (const { part, ms = 0, gpu = fine, skip = 0 } of steps) {
+    for (const { part, ms = 0, gpu = fine, skip = 0, slow = 0, ago = 0 } of steps) {
       const last = over;
       if (part !== undefined && !last) seen.push(part);
       text = gpu;
       time += skip;
-      if (part !== undefined) mark?.(part);
+      wait = slow;
+      if (part !== undefined) mark?.(part, time - ago);
       for (let n = 0; n < ms; n += 10) { time += 10; t.mock.timers.tick(10); }
       await new Promise(setImmediate);
       // A page goes on until its browser is gone. One step is enough to see that nobody listens.
@@ -30,7 +34,7 @@ async function watched(t, steps, { visit = { opens: 5 }, ...options } = {}) {
     }
   };
   try {
-    const result = await watchGpu((mark) => (going = go(mark)).then(() => visit), { now: () => time, read: () => { reads++; if (text instanceof Error) throw text; return text; }, ...options })
+    const result = await watchGpu((mark) => (going = go(mark)).then(() => visit), { now: () => time, read: () => { reads++; time += wait; wait = 0; if (text instanceof Error) throw text; return text; }, ...options })
       .finally(async () => { over = true; const before = reads; await going; assert.equal(reads, before, "still reading after the end"); });
     return { ...result, seen, log: log.mock.calls.map((c) => c.arguments.join(" ")).join("\n") };
   } finally { log.mock.restore(); t.mock.timers.reset(); }
@@ -42,10 +46,12 @@ const route = (other = {}) => ["opens", "turn", "low", "across"].flatMap((part) 
 test("a low chip outside the timed parts never costs a visit, and the log says where it was", async (t) => {
   const { log, seen, ...result } = await watched(t, [{ ms: 40000, gpu: low }, { ms: 20 }, ...route()]);
   assert.deepEqual(result, { opens: 5, lowState: false });
-  assert.match(log, /kept\n  loading: 40 of 41 readings low, util1 97, pstate 3; the others util1 97, pstate 4; low at 1 to 40 s$/);
-  const between = await watched(t, route().map((step) => step.part === "" ? { ...step, gpu: low, ms: step.ms - 10 } : step).flatMap((step) => step.part === "" ? [{ ...step, part: undefined, gpu: fine, ms: 0 }, { part: "", ms: 0 }, { ms: step.ms, gpu: low }, { ms: 10 }] : [step]), { name: "fr/paris a 7" });
+  assert.match(log, /kept\n  loading: 4000 of 4002 readings low, util1 97, pstate 3; the others util1 97, pstate 4; low at 0\.01 to 40 s$/);
+  const between = await watched(t, route().flatMap((step) => step.part === "" ? [{ part: "", ms: 10 }, { ms: step.ms - 20, gpu: low }, { ms: 10 }] : [step]), { name: "fr/paris a 7" });
   assert.equal(between.lowState, false);
   assert.match(between.log, /^GPU in fr\/paris a 7: kept\n  after opens: /);
+  const often = await watched(t, [...Array(10).fill([{ ms: 10, gpu: low }, { ms: 10 }]).flat(), ...route()]);
+  assert.match(often.log, /low at 0\.01, 0\.03, .*, 0\.15 s and 2 more times$/);
   assert.equal((await watched(t, route())).log, "", "nothing to say about a visit without low readings");
 });
 
@@ -55,20 +61,37 @@ test("a low chip in a timed part stops the visit as that part ends, also when it
     const { log, seen, ...result } = await watched(t, route({ [part]: { ms: 1000, gpu: low } }));
     assert.deepEqual(result, { lowState: true }, part);
     assert.deepEqual(seen, parts.slice(0, parts.indexOf(part) + 1).flatMap((p) => [p, ""]), "nothing after the spoiled part");
-    assert.match(log, new RegExp(`discarded, low for about 1000 of the 1000 ms of ${part}\\n  ${part}: 101 of 102 readings low, util1 97, pstate 3; .*; low at [\\d.]+ to [\\d.]+ s$`));
+    assert.match(log, new RegExp(`discarded, low for about 1000 of the 1000 ms of ${part}\\n  ${part}: 101 of 10\\d readings low, util1 97, pstate 3; .*; low at [\\d.]+ to [\\d.]+ s$`));
   }
   // One slower frame can move a p50 or a p95, so one reading is enough in a flight.
   const blip = [{ ms: 990 }, { ms: 10, gpu: low }, { ms: 500 }];
   for (const part of parts.slice(1)) assert.equal((await watched(t, route({ [part]: blip }))).lowState, true, part);
-  assert.match((await watched(t, route({ turn: [...blip, ...blip] }))).log, /low for about 40 of the 3000 ms of turn\n  turn: 2 of 302 readings low, .*; low at 6\.4, 7\.9 s$/);
+  assert.match((await watched(t, route({ turn: [...blip, ...blip] }))).log, /low for about 40 of the 3000 ms of turn\n  turn: 2 of 303 readings low, .*; low at 6\.4, 7\.9 s$/);
   // The chip wakes from its rest while a place opens.
   assert.equal((await watched(t, route({ opens: [{ ms: 200 }, { ms: 90, gpu: low }, { ms: 200 }] }))).lowState, true);
   const climb = await watched(t, route({ opens: [{ ms: 200 }, { ms: 80, gpu: low }, { ms: 200 }] }));
   assert.equal(climb.lowState, false);
-  assert.match(climb.log, /kept, low for about 90 of the 480 ms of opens\n  opens: 8 of 50 readings low/);
+  assert.match(climb.log, /kept, low for about 90 of the 480 ms of opens\n  opens: 8 of 51 readings low/);
+  // Every short time is in the log, because each could be the one that counts.
+  const often = await watched(t, route({ turn: Array(10).fill([{ ms: 90 }, { ms: 10, gpu: low }]).flat() }));
+  assert.equal(often.log.match(/low at (.*) s$/)[1].split(", ").length, 10);
   // Busy is 95% and low is 3, as before.
   assert.equal((await watched(t, route({ turn: { ms: 3000, gpu: stats(95, 3) } }))).lowState, true);
   assert.equal((await watched(t, route({ turn: { ms: 3000, gpu: stats(94, 0) } }))).lowState, false);
+});
+
+test("a start or an end that is heard late still counts from when it was", async (t) => {
+  const [opens, rest] = [route().slice(0, 1), route().slice(2)];
+  const start = (ago) => watched(t, [...opens, { part: "", ms: 990 }, { ms: 10, gpu: low }, { part: "turn", ago, ms: 3000 }, ...rest.slice(1)]);
+  assert.equal((await start(0)).lowState, false, "low just before the flight");
+  assert.equal((await start(5)).lowState, true, "low just after its start");
+  const end = (ago) => watched(t, [...route().slice(0, 3), { ms: 10, gpu: low }, { ms: 10 }, { part: "", ago, ms: 500 }, ...rest.slice(2)]);
+  assert.equal((await end(20)).lowState, false, "low just after the flight");
+  assert.equal((await end(15)).lowState, true, "low just before its end");
+  const opening = await watched(t, [{ ms: 100 }, { ms: 60, gpu: low }, { part: "opens", ago: 60, ms: 60, gpu: low }, { ms: 280 }, ...route().slice(1)]);
+  assert.match(opening.log, /discarded, low for about 130 of the 400 ms of opens\n/);
+  // However late, as long as the chip was read all along.
+  assert.equal((await watched(t, [{ ms: 1000 }, { part: "opens", ago: 500, ms: 400 }, ...route().slice(1)])).lowState, false);
 });
 
 test("a warm-up is never judged, because nobody keeps its numbers", async (t) => {
@@ -99,49 +122,64 @@ test("missing or incomplete samples stop the measurement", { timeout: 10_000 }, 
   const gone = Error("ENOENT");
   for (const timed of [true, false]) {
     await fails([{ ms: 1000, gpu: gone }, ...route()], /ENOENT/, { timed });
-    await fails([...route(), { skip: 2000 }], /2500 ms \(after across\)/, { timed });
-    assert.equal((await watched(t, [...route(), { skip: 1400 }], { timed })).lowState, false);
+    await fails([...route(), { skip: 2000 }], /2000 ms/, { timed });
+    assert.equal((await watched(t, [...route(), { skip: 1990 }], { timed })).lowState, false);
     await fails([{ ms: 5000 }], /No timed part/, { timed });
     await fails([...route(), { part: "walk" }], /end of walk/, { timed });
     await fails([...route(), { part: "" }], /out of order/, { timed });
   }
   // It stops at once, also when the page never ends.
   await fails(route({ turn: { ms: 10, gpu: gone } }), /ENOENT/, { visit: new Promise(() => {}) });
-  await fails(route({ turn: [{ ms: 500 }, { skip: 90, ms: 500 }] }), /100 ms \(turn\)/);
+  const late = [{ ms: 500 }, { skip: 90, ms: 500 }];
+  await fails(route({ turn: late }), /100 ms \(turn\)/);
+  assert.equal((await watched(t, route({ turn: late }), { timed: false })).lowState, false);
   assert.equal((await watched(t, route({ turn: [{ ms: 500 }, { skip: 80, ms: 500 }] }))).lowState, false);
+  // A slow reading may have seen the chip before or after a low moment.
+  await fails(route({ turn: [{ ms: 500 }, { skip: 70, slow: 80, ms: 500 }] }), /160 ms \(turn\)/);
+  // A missing reading is never mended by trying again, also when the part was low too.
+  await fails(route({ turn: [...late, { ms: 500, gpu: low }] }), /100 ms \(turn\)/);
+  await fails([...route().slice(0, 3), { part: "", ago: 5000 }], /out of order/);
 });
 
-/** Runs the real page code with a pretend city. It notes what the page did, so the marks can be compared with the clocks. */
-function play(fn, args, timedPart, did = []) {
+/** Runs the real page code with a pretend city. It notes what the page did and when it looked at its clock, which started later than ours. */
+function play(fn, args, bindings, did) {
   const gl = { getExtension: () => null, getParameter: () => "Test", readPixels: () => did.push("frame"), isContextLost: () => false, drawingBufferWidth: 1, drawingBufferHeight: 1 };
-  const window = { timedPart, measured: {}, cancelAnimationFrame() {} };
+  const window = { ...bindings, measured: {}, cancelAnimationFrame() {} };
   const city = { place: { center: [0, 0], reach: 1 }, setCamera() { window.measured.draws = 1; }, complete: async () => did.push("complete") };
   const world = {
-    window, document: { body: {}, querySelector: () => ({ getContext: () => gl }) }, requestAnimationFrame: (next) => setImmediate(next), cancelAnimationFrame() {},
+    window, document: { body: {}, querySelector: () => ({ getContext: () => gl }) }, requestAnimationFrame: (next) => setTimeout(next, 5), cancelAnimationFrame() {},
     setTimeout: (next, ms) => { did.push(`wait ${ms}`); setImmediate(next); },
-    performance,
+    performance: { now: () => { did.push("clock"); return performance.now() - began; }, getEntriesByType: () => [] },
     engine: { mountCity: (_, { onReady }) => { did.push("mount"); setImmediate(onReady, city); } },
   };
   return Function(...Object.keys(world), `return ${String(fn).replace('import("/opencities.js")', "engine")}`)(...Object.values(world))(args);
 }
+const began = performance.now();
 
 test("scheduled attempts close before resting, including warm-ups and retries, without changing pair order", async (t) => {
   const cache = fileURLToPath(new URL("../../.cache/", import.meta.url));
   mkdirSync(cache, { recursive: true });
   const root = mkdtempSync(join(cache, "gpu-test-"));
-  const origins = [], due = ["opens", "", "turn", "", "low", "", "across", ""];
-  t.mock.timers.enable({ apis: ["Date"] });
-  let tell, did, meddle = (payload) => [payload];
-  const page = { on() {}, addInitScript() {}, goto(url) { origins.push(url); }, evaluate: async (fn, args) => ({ ...await play(fn, args, tell && ((payload) => { did?.push(payload.split(" ")[0]); tell(payload); }), did), opens: origins.length }) };
+  const origins = [], due = ["opens", "", "turn", "", "low", "", "across", ""], same = (payload) => [payload];
+  let bindings, crash, did = [], meddle = same, answers = 0;
+  const page = {
+    on(event, fn) { if (event === "pageerror") crash = fn; }, addInitScript() {}, goto(url) { origins.push(url); },
+    evaluate: async (fn, args) => {
+      if (!args && answers) await new Promise((done) => setTimeout(done, answers));
+      const result = await play(fn, args, bindings, did);
+      return args ? { ...result, opens: origins.length } : result;
+    },
+  };
   const context = { newPage: async () => page, newCDPSession: async () => {
     // Like Chrome, it only tells a wire that turned Runtime on. The last mark comes with the next answer, at the latest.
-    let hear, sent = [], held = [];
-    const deliver = (payloads) => { for (const payload of payloads) hear({ name: "timedPart", payload }); };
-    tell = undefined;
-    return { on: (_, fn) => { hear = fn; }, send: async (name) => {
-      sent.push(name);
-      if (sent.join() === "Runtime.enable,Runtime.addBinding") tell = (payload) => { deliver(held); held = meddle(payload); };
-      if (name === "Runtime.evaluate") deliver(held);
+    let hear, on = false, held = [];
+    const change = meddle;
+    const deliver = (name, payloads) => { for (const payload of payloads) hear({ name, payload }); };
+    bindings = {};
+    return { on: (event, fn) => { if (event === "Runtime.bindingCalled") hear = fn; }, send: async (what, { name, expression } = {}) => {
+      if (what === "Runtime.enable") on = true;
+      if (what === "Runtime.addBinding" && on) bindings[name] = (payload) => { did.push(payload.split(" ")[0]); deliver(name, held); held = change(payload); };
+      if (what === "Runtime.evaluate" && expression) deliver("timedPart", held);
     } };
   }, close: async () => {} };
   let active = false;
@@ -160,8 +198,11 @@ test("scheduled attempts close before resting, including warm-ups and retries, w
     const { measure } = await import("../scripts/frames.mjs");
     const names = [];
     const schedule = (attempt) => pacedVisit(() => attempt(async (visit, { name, timed }) => {
-      const marks = [], result = await visit((mark) => marks.push(mark));
+      const marks = [], times = [performance.now()], result = await visit((mark, at) => { marks.push(mark); times.push(at); });
       assert.deepEqual(marks, due);
+      // On this program's clock, give or take the length of an answer.
+      times.push(performance.now());
+      assert.ok(times.every((at, i) => !i || at > times[i - 1] - 1), String(times));
       assert.equal(timed, !name.endsWith(" 0"));
       names.push(name);
       return { ...result, lowState: origins.length === 4 };
@@ -175,19 +216,45 @@ test("scheduled attempts close before resting, including warm-ups and retries, w
     assert.equal(active, false);
     const plain = await measure(["fr/paris"]);
     assert.ok(plain.results[0].visits.every((v) => !("lowState" in v)));
-    // Loading, waiting and the 12 frames that warm up each flight stay outside the marks.
+    // Loading, waiting and the 12 frames that warm up each flight stay outside the marks, and the marks stay outside the clocks.
     const once = () => measure(["fr/paris"], undefined, (attempt) => attempt((visit) => visit(() => {})));
     did = [];
     await once();
-    const frames = (n) => Array(n).fill("frame"), one = ["opens", "mount", "", "complete", "wait 4000", ...["turn", "low", "across"].flatMap((name) => [...frames(12), name, ...frames(120), ""])];
+    const times = (n, ...what) => Array(n).fill(what).flat(), mark = (name) => ["clock", name];
+    const one = [...times(5, "clock"), "clock", ...mark("opens"), "clock", "mount", "clock", ...mark(""), "complete", "wait 4000",
+      ...["turn", "low", "across"].flatMap((name) => [...times(12, "clock", "frame"), ...mark(name), ...times(120, "clock", "frame", "clock"), ...mark("")])];
     assert.deepEqual(did.slice(0, one.length), one);
-    did = undefined;
-    // A page that skips a mark or sends one too many can't be judged, and neither can one that is heard late.
-    for (meddle of [(p) => p.startsWith("low") ? [] : [p], (p) => [p, p]]) await assert.rejects(once(), /timed parts came as/);
-    meddle = (p) => [p.replace(/\d+$/, (at) => at - 99)];
-    await once();
-    meddle = (p) => [p.replace(/\d+$/, (at) => at - 100)];
-    await assert.rejects(once(), /announced 100 ms late/);
+    // A page that skips a mark, sends one too many or garbles one can't be judged.
+    const wrong = [(p) => p.startsWith("low") ? [] : [p], (p) => [p, p], (p) => [`${p} 1`], (p) => [p.replace(/ .*/, " NaN")], (p) => p.startsWith("opens") ? [p.replace("opens", "opens,,turn")] : [p]];
+    for (meddle of wrong) await assert.rejects(once(), /A timed part came as/);
+    let count = 0;
+    meddle = (p) => ++count % due.length ? [p] : [];
+    await assert.rejects(once(), /Only 7 of 8/);
+    // With the real guard: a low chip is a reason to try again, but never when the page went wrong too.
+    const guarded = (change) => {
+      let gpu = fine;
+      const first = origins.length;
+      meddle = (p) => {
+        gpu = p.startsWith("turn") ? low : fine;
+        return origins.length > first + 2 ? change(p) : [p];
+      };
+      // On a clock at a tenth of the speed, so a busy computer isn't taken for missing readings.
+      const slowly = (visit, options) => watchGpu((mark) => visit((name, at) => mark(name, at / 10)), { ...options, read: () => gpu, now: () => performance.now() / 10 });
+      return measure(["fr/paris"], undefined, (attempt) => pacedVisit(() => attempt(slowly), async () => {}));
+    };
+    const quiet = t.mock.method(console, "error", () => {}), before = origins.length;
+    await assert.rejects(guarded(same), /stayed low/);
+    const said = quiet.mock.calls.map((call) => call.arguments[0]);
+    assert.match(said[0], /^GPU in fr\/paris b 0: a warm-up, so not judged, low for about [\d.]+ of the [\d.]+ ms of turn\n/);
+    assert.match(said.find((line) => line.startsWith("GPU in fr/paris a 1")), /: discarded, low for about [\d.]+ of the [\d.]+ ms of turn\n/);
+    assert.equal(origins.length, before + 5, "two warm-ups and three tries");
+    let last;
+    await assert.rejects(guarded((p) => { const lost = last === "turn"; last = p.split(" ")[0]; return lost ? [] : [p]; }), /A timed part came as "low /);
+    await assert.rejects(guarded((p) => { if (p.startsWith("turn")) crash(Error("The city broke")); return [p]; }), /The city broke/);
+    quiet.mock.restore();
+    // A page that answers slowly can't say when its clocks ran.
+    [meddle, answers] = [same, 25];
+    await assert.rejects(once(), /clock can't be compared/);
   } finally {
     process.env = kept;
     hooks.deregister();
