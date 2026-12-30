@@ -253,12 +253,13 @@ busy, not at the graphics chip. A dip shorter than that can be missed.
 The chip may rest in the opening, but in a flight it draws every frame. So there a reading
 that looks low without new work counts as well, until a new `util1` arrives. The
 [driver](https://github.com/omacom/linux-aurora/blob/bed544bdf93a496ebf70ba180923bab12b6e01cf/drivers/gpu/drm/asahi/channel.rs#L650-L702)
-sets `util1` and then raises `busy_ns`, unless `util1` is 0. Both are about the time since it
-last did, not about one moment. If that `util1` is 95 or more, we count every reading in
-between with `pstate <= 3` as low. If it is less, we don't count the ones without new work.
-It can also arrive after the flight, and then the flight is judged again. If none arrives, the
-readings count as they look, and the log says how many slow ones that left open. This is from
-the source of a kernel for these chips. Nobody has checked yet that Butter runs the same one.
+sets `util1` and then adds to `busy_ns`, or adds nothing when no queue was busy. Both are
+about the time since it last did, not about one moment. If that `util1` is 95 or more, we
+count every reading in between with `pstate <= 3` as low. If it is less, we don't count the
+ones without new work. It can also arrive after the flight, so every flight is judged again
+at each later start and stop, and at the end of the visit. If none arrives, the readings
+count as they look, and the log says how many slow ones that left open. This is from the
+source of a kernel for these chips. Nobody has checked yet that Butter runs the same one.
 
 The totals must also keep rising in a flight. If both stand still for a second, or for a
 whole shorter flight, nobody can tell work from rest, and the measurement stops. From 100 ms
@@ -267,14 +268,14 @@ on, the log says so.
 "Without new work" means that no total rose, not that the chip surely rested. So an opening
 can have been low for longer than was counted. The log says how many readings only looked low.
 
-A spoiled visit stops at the end of that part, or when a later `util1` shows it. Close the
-browser, rest and repeat the same side in the same pair, at most twice. Persistent low state
-or missing readings stop the measurement without a report. Readings are missing after 100 ms
-of a timed part without one, or 2 seconds elsewhere and in warm-ups. A problem on the page,
-or a start or stop that is missing, out of order or at an impossible time, stops the
-measurement too, also when the chip was low. Only a visit that was already discarded isn't
-checked any further. Never retry for a slow time: a visit over twice its seven-visit median
-on any measure still invalidates the comparison.
+A spoiled visit stops at the end of that part, or at the next start or stop that shows it.
+Close the browser, rest and repeat the same side in the same pair, at most twice. Persistent
+low state or missing readings stop the measurement without a report. Readings are missing
+after 100 ms of a timed part without one, or 2 seconds elsewhere and in warm-ups. A problem
+on the page, or a start or stop that is missing, out of order or at an impossible time, stops
+the measurement too, also when the chip was low. Only a visit that was already discarded
+isn't checked any further. Never retry for a slow time: a visit over twice its seven-visit
+median on any measure still invalidates the comparison.
 
 The log says what was seen in every visit with a low reading, with time that counts as low,
 or with a reading in a timed part that only looked low or was left open, kept or not. It

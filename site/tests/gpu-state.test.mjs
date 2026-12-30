@@ -18,14 +18,14 @@ const low = stats(97, 3), fine = stats(97, 4), rest = frozen(100, 1);
 
 /**
  * A visit in steps. Each may start a timed part, or end it with "", and then lasts `ms` while the chip reads `gpu`. After `skip` the timer comes late.
- * `ago` is how long the start or end took to arrive, and `slow` how long the next reading takes.
+ * `ago` is how long the start or end took to arrive, `slow` how long the next reading takes, and `fails` an error that ends the visit.
  */
 async function watched(t, steps, { visit = { opens: 5 }, ...options } = {}) {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const log = t.mock.method(console, "error", () => {}), seen = [];
   let time = 0, chip = fine, reads = 0, wait = 0, over = false, going;
   const go = async (mark) => {
-    for (const { part, ms = 0, gpu = fine, skip = 0, slow = 0, ago = 0 } of steps) {
+    for (const { part, ms = 0, gpu = fine, skip = 0, slow = 0, ago = 0, fails } of steps) {
       const last = over;
       if (part !== undefined && !last) seen.push(part);
       chip = gpu;
@@ -36,6 +36,7 @@ async function watched(t, steps, { visit = { opens: 5 }, ...options } = {}) {
       await new Promise(setImmediate);
       // A page goes on until its browser is gone. One step is enough to see that nobody listens.
       if (last) break;
+      if (fails) throw fails;
     }
   };
   try {
@@ -165,17 +166,21 @@ test("in a flight the next util1 says whether readings without new work were low
   const unheard = { part: "", gpu: frozen(60, 1) };
   assert.equal((await ends(slow, { part: "", gpu: next(60) })).log, "");
   assert.equal((await ends(slow, unheard, { ms: 10, gpu: next(60) })).log, "");
-  for (const steps of [[{ part: "", gpu: next(100) }], [unheard, { ms: 10, gpu: next(100) }], [unheard, { part: "low", gpu: next(100) }]]) {
-    const { lowState, seen, log } = await watched(t, [...route().slice(0, 2), ...slow, ...steps, { ms: 500 }, ...route().slice(5)]);
+  const begins = { ms: 300, gpu: frozen(60, 1) }, turns = [...route().slice(0, 2), ...slow];
+  for (const steps of [[{ part: "", gpu: next(100) }], [unheard, { ms: 10, gpu: next(100) }, { part: "low" }], [unheard, { part: "low", gpu: next(100) }], [unheard, begins, { part: "low", gpu: frozen(60, 1) }, { ms: 10, gpu: next(100) }]]) {
+    const { lowState, seen, log } = await watched(t, [...turns, ...steps, { ms: 500 }, ...route().slice(5)]);
     assert.equal(lowState, true);
     assert.ok(!seen.includes("across"), "it stops there");
-    assert.match(log, /: discarded, low or unseen for about 30 of the 530 ms of turn\n  turn: \d of \d+ readings low \(\d without new work yet\), util1 60, pstate 1; /);
+    assert.match(log, /: discarded, low or unseen for about 30 of the 530 ms of turn(, .* of low)?\n  turn: \d of \d+ readings low \(\d without new work yet\), util1 60, pstate 1; /);
   }
+  // After an error on the page nothing is judged, so that error stops the measurement.
+  await assert.rejects(watched(t, [...turns, unheard, { ms: 10, gpu: next(100) }, { ms: 500, fails: Error("page") }]), /^Error: page$/);
   // The opening is then judged again too, from the start.
   assert.match((await watched(t, route({ opens: [{ ms: 100 }, { ms: 60, gpu: low }, { ms: 20, gpu: frozen(97, 4) }] }).toSpliced(3, 1, { part: "", gpu: frozen(97, 4) }, { ms: 500 }))).log, /: kept, low or unseen for about 70 of the 180 ms of opens\n/);
   // Without one, readings count as they look, and the log says which nobody can tell.
-  const last = (gpu, end = gpu, ms = 30) => watched(t, [...route().slice(0, 6), { part: "across", ms: 500, gpu: stats(60, 5) }, { ms, gpu }, { part: "", gpu: end }]);
+  const last = (gpu, end = gpu, ms = 30, ...then) => watched(t, [...route().slice(0, 6), { part: "across", ms: 500, gpu: stats(60, 5) }, { ms, gpu }, { part: "", gpu: end }, ...then]);
   assert.equal((await last(frozen(60, 1), next(100))).lowState, true);
+  assert.equal((await last(frozen(60, 1), undefined, 30, { ms: 10, gpu: next(100) })).lowState, true, "after the last mark");
   assert.equal((await last(frozen(60, 5))).log, "");
   assert.match((await last(rest)).log, /: discarded, .* across\n  across: 4 of 56 readings low \(4 without new work yet\), util1 100, pstate 1; the others util1 60 to 97, pstate 4 to 5; new work /);
   await assert.rejects(last(frozen(60, 5), undefined, 1000), (e) => /stood still for 1000 ms \(across\)/.test(e.cause.message));

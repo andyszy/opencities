@@ -66,12 +66,12 @@ function describe(readings, parts, began) {
  * In a flight it draws every frame, and there the next util1 says whether a reading without new work was low, also when that comes after the flight.
  * The visit gets a function to call with a part's name when its clock starts, and with "" when it stops. It can hear about them late, so it also takes
  * when that was, on the clock of `now`. A time still to come is refused. Low readings anywhere else are only logged.
- * It returns as soon as a part turns out to be spoiled, and the caller closes the whole browser before another attempt.
+ * It returns at the first start or end after a part turns out to be spoiled, and the caller closes the whole browser before another attempt.
  * With `timed` false, as for a warm-up whose numbers nobody keeps, nothing is spoiled. Missing readings always throw.
  */
 export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8"), now = () => performance.now(), name = "a visit", timed = true } = {}) {
-  const began = now(), readings = [], parts = [], stop = Promise.withResolvers();
-  let part, spoiled = false, over = false, problem, waiting = [];
+  const began = now(), readings = [], waiting = [], parts = [], stop = Promise.withResolvers();
+  let part, spoiled = false, over = false, problem;
   const fail = (e) => { problem ??= e; stop.resolve(); };
   const missing = (ms, where) => Error(`No GPU reading for ${Math.round(ms)} ms${where}`);
   const sample = () => {
@@ -83,17 +83,13 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
       const reading = { ...is, from, to, newBusy, newJobs, worked, looksLow, low: looksLow && worked, lowIfDrawing: looksLow, open: false };
       readings.push(reading);
       if (gap >= MOST) fail(missing(gap, ""));
-      // The driver sets util1 and then raises busy_ns, unless util1 is 0. Both are about the time since it last did, so also about the readings in between.
-      // The time that it adds to busy_ns tells less: after a rest that holds the whole rest.
+      // The driver sets util1 and then adds to busy_ns, or adds nothing if no queue was busy. Both are about the time since it last did, so also about the
+      // readings in between. The time that it adds to busy_ns tells less: after a rest that holds the whole rest.
       if (newBusy > 0 || is.util !== before.util) {
-        const last = parts.at(-1), explained = waiting;
-        waiting = [];
-        for (const r of explained) {
+        for (const r of waiting.splice(0)) {
           r.lowIfDrawing = r.low || is.util >= 95 && r.pstate <= 3;
           r.open = false;
         }
-        // Some may be from a part that has ended since.
-        if (last?.to >= explained[0]?.from) judge(last);
       } else {
         reading.open = is.pstate <= 3 && !looksLow;
         waiting.push(reading);
@@ -122,6 +118,11 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
     else if (part.still >= Math.min(STILL, part.to - part.from)) fail(Error(`busy_ns and jobs stood still for ${Math.round(part.still)} ms (${part.name})`));
     else if (spoils(part)) stop.resolve(spoiled = true);
   };
+  /**
+   * A util1 can explain the last readings of a part long after its end, so every part that has ended is judged again. Only marks and a good end of the
+   * visit lead here, never the timer: after an error on the page there are none, so a low chip can't turn that error into another attempt.
+   */
+  const judgeAll = () => { for (const p of parts) if (p.to !== undefined) judge(p); };
   const mark = (next, at = now()) => {
     if (over || spoiled || problem) return;
     sample();
@@ -131,9 +132,9 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
     if (next) parts.push(part = { name: next, from: at, low: 0, doubt: false, gap: 0, still: 0 });
     else {
       part.to = at;
-      judge(part);
       part = undefined;
     }
+    judgeAll();
   };
   const tenths = (ms) => Math.floor(ms * 10) / 10;
   const log = (state) => console.error(`GPU in ${name}: ${state}${parts.map((p) => (p.low ? `, low or unseen for about ${tenths(p.low)} of the ${tenths(p.to - p.from)} ms of ${p.name}` : "")
@@ -148,6 +149,7 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
   if (!spoiled && !problem) {
     sample();
     if (part || !parts.length) fail(Error(part ? `The end of ${part.name} is missing` : "No timed part was seen"));
+    judgeAll();
   }
   if (problem) {
     log(problem.message);
