@@ -2,11 +2,11 @@
 <html lang="en">
 <meta charset="utf-8">
 <title>Sketch: submit decisions</title>
-<!-- A sketch, not the site's code. It shows the four states for a phone and then for a computer. Every pull request in it is invented. -->
+<!-- A sketch, not the site's code. It shows seven states for a phone and then for a computer. Every pull request in it is invented. -->
 <style>
 @font-face { font-family: Geist; src: local("Geist"); font-weight: 100 900 }
-@font-face { font-family: GeistMono; src: local("Geist Mono") }
-@font-face { font-family: GeistSerif; src: local("Geist Serif") }
+@font-face { font-family: GeistMono; src: local("Geist Mono"), local("GeistMono-Regular"), local("Geist Mono Regular") }
+@font-face { font-family: GeistSerif; src: local("Geist Serif"), local("GeistSerif-Regular"), local("Geist Serif Regular") }
 :root { --page:#fff; --surface:#f7f7f7; --ink:#0a0a0a; --muted:#565656; --line:#e4e4e4; --link:#0059d1; --good:#1d6b4c; --bad:#b42318; --unsure:#8a5a00 }
 *, *::before { box-sizing: border-box; margin: 0 }
 body { background: var(--page); color: var(--ink); font: 17px/1.5 Geist, system-ui, sans-serif }
@@ -36,6 +36,15 @@ h3 { font-size: 20px; line-height: 1.3; font-weight: 600 } h3 em { font-style: n
 .shade { position: absolute; inset: 0; background: rgb(10 10 10 / .5); display: flex; align-items: center; justify-content: center } .phone .shade { align-items: flex-end }
 .sheet { width: 640px; background: var(--page); border-radius: 14px; padding: 26px; display: grid; gap: 14px; box-shadow: 0 20px 60px rgb(0 0 0 / .3) } .phone .sheet { width: 100%; border-radius: 16px 16px 0 0; padding: 22px 16px }
 .item { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 5px } .tick { display: flex; gap: 9px; align-items: center; font-weight: 500 } .tick::before { content: "✓"; width: 20px; height: 20px; border-radius: 5px; background: var(--link); color: #fff; font-size: 14px; line-height: 20px; text-align: center; flex: none }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px } .tab { border: 1px solid var(--line); border-radius: 99px; padding: 7px 14px; font-size: 16px; font-weight: 500; color: var(--muted) } .tab b { font-weight: 600 } .tab.on { background: var(--ink); color: #fff; border-color: var(--ink) } .phone .tab { padding: 6px 12px; font-size: 15px }
+.me { width: 44px; height: 44px; border-radius: 99px; background: #d7e6ff; color: var(--link); font: 600 17px/44px Geist; text-align: center }
+.why { border-left: 3px solid var(--line); padding-left: 10px; font-size: 15px; color: var(--muted) } .why b { color: var(--ink); font-weight: 500 }
+.again { border: 1px solid var(--line); border-radius: 10px; background: var(--page); padding: 12px; display: grid; gap: 8px; font-size: 16px } .off::before { content: ""; background: var(--page); border: 1.5px solid #8a9099 }
+.opt { display: flex; gap: 9px; align-items: baseline } .opt::before { content: ""; width: 14px; height: 14px; border: 1.5px solid #8a9099; border-radius: 9px; flex: none; transform: translateY(2px) } .opt.on::before { border: 4px solid var(--link) }
+.two { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 15px; font-weight: 500; background: var(--page) } .two span { padding: 7px 12px; color: var(--muted) } .two .on { background: var(--ink); color: #fff }
+.head { font-weight: 600; font-size: 16px }
+.top { position: relative } .menu { position: absolute; right: 16px; top: calc(100% - 4px); z-index: 2; background: var(--page); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .14); font-size: 16px; font-weight: 400; min-width: 180px; letter-spacing: 0 } .menu > * { display: block; padding: 11px 14px } .menu b { font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line) } .in { font-size: 16px; font-weight: 500; white-space: nowrap }
+.phone .rule { flex-wrap: nowrap } .phone .rule .grow { flex-basis: 0 } .phone .two { font-size: 14px; flex: none } .phone .two span { padding: 7px 9px }
 </style>
 <body>
 <script>
@@ -43,41 +52,74 @@ const zoom = new URLSearchParams(location.search).get("zoom") ?? 1;
 const GH = `<svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.5 15.6c.4.1.5-.2.5-.4v-1.4c-2.2.5-2.7-1-2.7-1-.4-.9-.9-1.2-.9-1.2-.7-.5.1-.5.1-.5.8.1 1.2.8 1.2.8.7 1.2 1.9.9 2.3.7.1-.5.3-.9.5-1.1-1.8-.2-3.6-.9-3.6-4 0-.9.3-1.6.8-2.1-.1-.2-.4-1 .1-2.1 0 0 .7-.2 2.2.8a7.500 7.500 0 0 1 4 0c1.500-1 2.200-.8 2.200-.8.4 1.100.2 1.900.1 2.100.5.6.8 1.300.8 2.100 0 3.100-1.900 3.700-3.700 3.900.3.3.6.8.6 1.500v2.200c0 .2.1.5.6.4A8 8 0 0 0 8 0Z"/></svg>`;
 const LANG = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.500h11M8.500 3v2.500M12 5.500c-1 4.200-4 7.500-8 9.500M5.500 8.500c1.300 2.800 3.700 5 6.500 6.200M12 21l4.500-10L21 21M13.600 17.500h5.800"/></svg>`;
 const live = (c, words, more = "") => `<div class="live ${c}"><span class="dot"></span>${words}${more && `<span class="m" style="font-weight:400">${more}</span>`}</div>`;
+const ready = live("good", "Ready", "checks and Claude passed");
 const P = {
-  9001: { kind: "Whole site", title: "Make the tram stops easier to read", sha: "4f21c09ab", live: live("good", "Ready", "every check passed"), text: "Signs at tram stops are larger and face the street. Nothing else moves." },
-  9002: { kind: "Place", title: "Add Exampleville", sha: "a90d3e771", live: live("good", "Ready", "every check passed"), text: "A new town of 12,000 people with its five landmarks." },
-  9003: { kind: "Whole site", title: "Give roofs a softer shadow", sha: "17c6be205", live: live("good", "Ready", "every check passed"), text: "Shadows under roofs fade out instead of ending in a hard line." },
-  9004: { kind: "Whole site", title: "Load street signs later", sha: "c3380ad4e", live: live("go", "Checks running", "2 of 4 done"), text: "Street signs load after the first view, so a city opens sooner." },
+  9001: { kind: "Site", title: "Make the tram stops easier to read", live: ready, why: "site code asks a person", topic: "site code", text: "Signs at tram stops are larger and face the street. Nothing else moves.", rec: 1 },
+  9002: { kind: "Guide", title: "Fix two sentences in the guide", live: ready, why: "guides and words ask a person", topic: "guides and words", text: "Two steps in the guide were in the wrong order.", rec: 1 },
+  9003: { kind: "Place", title: "Smooth the road by the harbor", live: live("unsure", "Claude isn’t sure", "checks passed"), why: "Claude asks: “The road moves 40 cm. Is that fine?”", topic: "this", text: "The harbor road in Exampleville no longer dips under the ground.", rec: 1 },
+  9004: { kind: "Site", title: "Load street signs later", live: live("go", "Checks running", "2 of 4 done"), why: "site code asks a person", text: "Street signs load after the first view, so a city opens sooner." },
+  9005: { kind: "Site", title: "Add neon signs to every shop", live: ready, why: "a new look asks a person", text: "Every shop gets a glowing sign, also in towns that have none." },
 };
-const card = (n, on, note, now) => { const p = P[n]; return `<section class="box"><div class="row"><span class="chip">${p.kind}</span><h3 class="grow"><em>#${n}</em> ${p.title}</h3></div>${now ?? p.live}<p>${p.text}</p>
-  <div class="pills">${["Go", "Not yet", "No", "Decide later"].map((o) => `<span class="pill ${o === (on ?? "Decide later") ? "on" : ""}">${o}${o === "Go" && n !== 9004 && !now ? "<small>recommended</small>" : ""}</span>`).join("")}</div>${note ? `<div class="note">${note}</div>` : ""}</section>`; };
-const me = `<section class="box"><div class="row"><div class="grow"><b>Signed in as @andyszy</b><div class="m s">You may clear any pull request. This sign-in ends at 18:40.</div></div><span class="btn">Sign out</span></div></section>`;
-const guest = `<section class="box"><div class="row"><div class="grow"><b>Sign in to submit your decisions</b><div class="m s">You can read everything without it. OpenCities asks for one permission: to mark commits in this repository. It can’t push, merge or see private code.</div></div><span class="btn dark">${GH}Sign in with GitHub</span></div></section>`;
-const fresh = `<p class="m s">Live from GitHub, read 20 seconds ago.</p>`;
+const card = (n, on, more = "", now) => { const p = P[n]; return `<section class="box"><div class="row"><span class="chip">${p.kind}</span><h3 class="grow"><em>#${n}</em> ${p.title}</h3></div>${now ?? p.live}<p>${p.text}</p><p class="why"><b>Why it’s here:</b> ${p.why}</p>
+  <div class="pills">${["Go", "Not yet", "No", "Decide later"].map((o) => `<span class="pill ${o === (on ?? "Decide later") ? "on" : ""}">${o}${o === "Go" && p.rec && !now ? "<small>recommended</small>" : ""}</span>`).join("")}</div>${more}</section>`; };
+const again = (n) => `<span class="tick off s">Don’t ask me again about ${P[n].topic}</span>`;
+const kind = `<div class="again"><span class="tick">Don’t ask me again about guides and words</span><span class="s">They land by themselves when the checks and Claude pass.</span><span class="m xs">Your last 12 like this: 12 Go.</span></div>`;
+const answer = `<div class="again"><span class="tick">Don’t ask me again about this</span><span class="opt on s">Only this question. Tell Claude:</span><div class="note">A road that moves less than a meter is fine.</div><span class="opt s">Every change to a live place’s map</span></div>`;
+const say = (words, who) => `<div class="note">${words}</div><span class="m xs">${who}</span>`;
+const menu = `<div class="menu"><b>@andyszy</b><span>Sign out</span></div>`;
+const tabs = (on, n) => `<div class="tabs">${[["Needs a person", n ?? 5], ["Automatic", 3], ["With the author", 22], ["Landed", 38], ["All", ""]].map(([w, c], i) => `<span class="tab ${i === on ? "on" : ""}">${w} <b>${c}</b></span>`).join("")}</div>`;
+const fresh = `<div class="row"><p class="m s">Live from GitHub, read 20 seconds ago.</p><a class="s">When to ask a person</a></div>`;
 const bar = (...b) => `<div class="bar">${b.join("")}</div>`;
-const forget = `<span class="btn quiet">Forget my choices</span>`, copy = (d) => `<span class="btn ${d ? "dark" : ""}">Copy decisions as JSON</span>`;
+const forget = `<span class="btn quiet">Forget my choices</span>`;
+const line = (n, title, l, more, b = "") => `<div class="item"><div class="row"><div class="grow"><b>${n ? `<span class="go">#${n}</span> ` : ""}${title}</b>${l}<div class="m s">${more}</div></div>${b}</div></div>`;
+const btn = (w) => `<span class="btn">${w}</span>`;
 const draw = (s, phone) => {
-const chosen = me + fresh + card(9001, "Go") + (phone && s === 3 ? "" : card(9002, "Go")) + (phone ? "" : card(9003, "Go")) + (phone && s === 3 ? "" : card(9004, "Not yet", "Show me the time it saves on a phone first."));
-const row = (n, l, more, b = "") => `<div class="item"><div class="row"><div class="grow"><b><span class="go">#${n}</span> ${P[n].title}</b>${l}<div class="m s">${more}</div></div>${b}</div></div>`;
-const result = `<section class="box"><h2>What happened to your 4 decisions</h2>
-  ${row(9001, live("good", "Live"), "Cleared by you at 17:02. Landed at 17:16.")}
-  ${row(9002, live("go", "Waiting for the next merge train"), "Cleared by you at 17:02. Usually lands within half an hour.", `<span class="btn">Take back</span>`)}
-  ${row(9003, live("bad", "Not cleared: it changed after you chose"), "You chose for 17c6be205. It is now 8be77d1f0. Nothing was sent.", `<span class="btn">See what changed</span>`)}
-  ${row(9004, live("unsure", "Not sent: you chose Not yet"), "Your choice and note are still on this device.", `<span class="btn">Copy for your agent</span>`)}</section>`;
+const chosen = tabs(0) + fresh + (phone ? "" : card(9001, "Go", again(9001))) + card(9002, "Go", kind) + card(9003, "Go", answer) + card(9004, "Not yet", say("Show me the time it saves on a phone first.", "@example-author gets this on GitHub, from you."))
+  + (phone ? "" : card(9005, "No", say("Thank you! Signs in one city, from real photos, would be lovely. On every shop they crowd the map.", "@example-author gets this on GitHub, from you, and it closes. You can open it again.")))
+  + (phone ? `<p class="m s">#9001 (Go) and #9005 (No) are further down the page. The computer sketch shows them.</p>` : "");
+const send = bar(`<span class="m">5 of 5 decided</span>`, `<span class="btn dark">Submit 5 decisions</span>`, forget);
+const rule = (name, on, more, b = "") => `<div class="item"><div class="row rule"><div class="grow"><b>${name}</b><div class="m s">${more}</div></div><span class="two"><span class="${on ? "" : "on"}">Asks</span><span class="${on ? "on" : ""}">By itself</span></span>${b}</div></div>`;
 const views = {
-  1: [guest + fresh + card(9001) + (phone ? "" : card(9002)) + card(9004), bar(`<span class="m">0 of 4 decided</span>`, copy(true), forget)],
-  2: [chosen, bar(`<span class="m">4 of 4 decided</span>`, `<span class="btn dark">Submit 3 of them</span>`, copy(), forget)],
-  3: [chosen, bar(`<span class="m">4 of 4 decided</span>`, `<span class="btn dark">Submit 3 of them</span>`, copy(), forget) + `<div class="shade"><div class="sheet"><h2>Clear 3 pull requests to go live?</h2>
-    <p>A merge train checks each one again and then puts it on the live site. That usually takes 12 to 27 minutes, and you can take it back until then.</p>
-    ${[9001, 9002, 9003].map((n) => `<div class="item"><b><span class="go">#${n}</span> ${P[n].title}</b><span class="s"><a>See the change</a> <span class="m">at <code>${P[n].sha}</code></span></span><span class="tick">I read this change</span></div>`).join("")}
-    <div class="item m s"><span>#9004 is “Not yet”, so it isn’t sent. It stays on this device.</span></div>
-    <div class="row"><span class="btn dark">Clear 3 as @andyszy</span><span class="btn">Go back</span></div></div></div>`],
-  4: [me + result + fresh + card(9003, null, null, live("unsure", "Changed since this card", "now at 8be77d1f0")), bar(`<span class="m">0 of 1 decided</span>`, `<span class="btn dark" style="opacity:.4">Submit</span>`, copy(), forget)],
+  1: [tabs(0) + fresh + card(9001, "Go") + card(9003, "Go") + (phone ? "" : card(9004)), bar(`<span class="m">2 of 5 decided</span>`, `<span class="btn dark">${GH}Sign in to submit</span>`, `<span class="btn">Copy decisions as JSON</span>`)],
+  2: [chosen, send],
+  3: [chosen, send + `<div class="shade"><div class="sheet"><h2>Submit 5 decisions?</h2>
+    <div class="item"><span class="head good">Go live: 3</span><span>${[9001, 9002, 9003].map((n) => `<span class="go">#${n}</span> ${P[n].title}`).join("<br>")}</span><span class="m s">The next merge train checks each one again and lands it, usually within half an hour.</span></div>
+    <div class="item"><span class="head unsure">Not yet, with your note: 1</span><span><span class="go">#9004</span> ${P[9004].title}</span></div>
+    <div class="item"><span class="head bad">No, and close it: 1</span><span><span class="go">#9005</span> ${P[9005].title}</span></div>
+    <div class="item"><span class="head">Don’t ask me again: 2</span><span>Guides and words land by themselves. <b style="font-weight:500">That lets in 2 more now:</b> <span class="go">#9011</span>, <span class="go">#9012</span></span><span>Claude learns: “A road that moves less than a meter is fine.”</span></div>
+    <p class="m s">All of it is public on GitHub, as @andyszy.</p>
+    <div class="row"><span class="btn dark">Submit</span><span class="btn">Go back</span></div></div></div>`],
+  4: [`<section class="box"><h2>What happened</h2>
+    ${line(9001, P[9001].title, live("good", "Live"), "Landed at 17:16 on your Go.")}
+    ${line(9002, P[9002].title, live("go", "Waiting for the next merge train"), "Usually within half an hour.", btn("Take back"))}
+    ${line(9003, P[9003].title, live("bad", "Not sent: it changed after you chose"), "Your answer for Claude was saved. Claude is reading the new version.", btn("See what changed"))}
+    ${line(9004, P[9004].title, live("unsure", "With the author"), "Your note is on GitHub.", btn("See it"))}
+    ${line(9005, P[9005].title, live("", "Closed"), "Your note is on GitHub.", btn("Open it again"))}
+    ${line(0, "Guides and words", live("good", "Land by themselves from now on"), "2 more joined the next train.", btn("Undo"))}</section>` + tabs(0, 1) + fresh + (phone ? "" : card(9003, null, "", live("go", "Claude is reading it", "new version, 1 minute old"))), ""],
+  5: [tabs(1) + fresh + `<section class="box"><h2>In automatic review</h2><p class="m s">Nobody has to do anything here.</p>
+    ${line(9012, "Say where the tests are", live("go", "On a merge train now"), "Guides and words · checks and Claude passed", btn("Ask me first"))}
+    ${line(9013, "Raise the roof of Example Hall", live("go", "Claude is reading it"), "Small change to one place", btn("Ask me first"))}
+    ${line(9014, "Fix the height of Example Tower", live("go", "Checks running"), "Small change to one place", btn("Ask me first"))}</section>`, ""],
+  6: [tabs(3) + fresh + `<section class="box"><h2>Landed today</h2><div class="tabs"><span class="tab on">By itself <b>9</b></span><span class="tab">On somebody’s Go <b>29</b></span></div>
+    ${line(9011, "Explain how to add a park", live("good", "Live", "12 minutes ago"), "Guides and words, by itself since you said so today", btn("Ask me next time"))}
+    ${line(9010, "Give Example Library its dome", live("good", "Live", "40 minutes ago"), "Small change to one place", btn("Ask me next time"))}
+    ${line(9009, "Correct the name of a bridge", live("good", "Live", "2 hours ago"), "Small change to one place", btn("Ask me next time"))}</section>`, ""],
+  7: [`<section class="box"><h2>When to ask a person</h2><p class="m s">“By itself” still needs every check and Claude’s yes. Andy and William can change this list. Everybody can read it.</p>
+    ${rule("Small changes to one place", 1, "William, December 27")}
+    ${rule("Guides and words", 1, "@andyszy, today")}
+    ${rule("Tests and tools", 0, "Last 20: 20 Go")}
+    ${rule("Detailed 3D models", 0, "Last 20: 17 Go, 3 Not yet")}
+    ${rule("A live place’s map and facts", 0, "Last 20: 18 Go, 2 Not yet")}
+    ${rule("New places", 0, "Last 20: 13 Go, 7 Not yet")}
+    ${rule("Site and map code, by people who can merge", 0, "Last 20: 19 Go, 1 No")}
+    ${rule("Site and map code, by everyone else", 0, "Last 20: 14 Go, 6 Not yet")}</section>
+    <section class="box"><h2>Answers that Claude knows</h2>${line(0, "“A road that moves less than a meter is fine.”", "", "@andyszy, today, from #9003", btn("Remove"))}</section>
+    <section class="box"><h2>Always asks</h2><p>Licenses, privacy, secrets, costs, new packages, sign-in, and whatever decides what lands, such as this list.</p></section>`, ""],
 };
-return `<div class="tag">SKETCH ${s} OF 4 · invented pull requests</div><header class="top"><img src="../../../site/public/brand/logo.png" alt="">OpenCities<i><span class="sq">${LANG}<span>English</span></span><span class="sq">${GH}<span>Open source</span></span></i></header>
-  <nav><b>Dev pages</b><b>Metrics</b><b>Review queue</b><b class="on">Decisions</b></nav><main><h1>Decisions</h1>${views[s][0]}</main>${views[s][1]}`;
+return `<div class="tag">SKETCH ${s} OF 7 · everything in it is invented</div><header class="top"><img src="../../../site/public/brand/logo.png" alt="">OpenCities<i><span class="sq">${LANG}<span>English</span></span><span class="sq">${GH}<span>Open source</span></span>${s > 1 ? `<span class="me">A</span>` : `<span class="sq in">Sign in</span>`}</i>${s === 5 ? menu : ""}</header>
+  <nav><b>Dev pages</b><b>Metrics</b><b class="on">Review queue</b></nav><main><h1>${s === 7 ? "When to ask a person" : "Review queue"}</h1>${s === 7 ? views[s][0].replace("<h2>When to ask a person</h2>", "") : views[s][0]}</main>${views[s][1]}`;
 };
-for (const phone of [true, false]) for (const s of [1, 2, 3, 4]) {
+for (const phone of [true, false]) for (const s of [1, 2, 3, 4, 5, 6, 7]) {
   const f = document.createElement("div");
   f.id = `${phone ? "phone" : "computer"}-${s}`; f.className = phone ? "f phone" : "f"; if (phone) f.style.zoom = zoom;
   f.innerHTML = draw(s, phone); document.body.append(f);
