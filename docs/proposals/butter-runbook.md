@@ -226,7 +226,8 @@ compressed files.
 
 The graphics chip is low when it is busy but slow: `util1 >= 95` and `pstate <= 3`. A
 reading counts only if `busy_ns` or `jobs` rose since the one before, because at rest
-`agx_stats` keeps its last values, which can look busy and slow.
+`agx_stats` keeps its last values, which can look busy and slow. Flights are stricter, as
+described below.
 
 A low chip only spoils a visit while something is being timed, so only the timed parts
 count: the opening, and each flight of the route. The chip is read about every 10 ms through
@@ -250,12 +251,14 @@ nobody saw the chip then. So a visit can be spoiled without a low reading. The l
 busy, not at the graphics chip. A dip shorter than that can be missed.
 
 The chip may rest in the opening, but in a flight it draws every frame. So there a reading
-that looks low without new work counts as well, until the next `util1` arrives. The
+that looks low without new work counts as well, until a new `util1` arrives. The
 [driver](https://github.com/omacom/linux-aurora/blob/bed544bdf93a496ebf70ba180923bab12b6e01cf/drivers/gpu/drm/asahi/channel.rs#L650-L702)
-sets `util1` as it raises `busy_ns`, and both are about the time since it last did. If that
-`util1` is 95 or more, every reading in between with `pstate <= 3` was low. If it is less,
-the ones without new work weren't. That is the source of a kernel for these chips. Nobody has
-checked yet that Butter runs the same one.
+sets `util1` and then raises `busy_ns`, unless `util1` is 0. Both are about the time since it
+last did, not about one moment. If that `util1` is 95 or more, we count every reading in
+between with `pstate <= 3` as low. If it is less, we don't count the ones without new work.
+It can also arrive after the flight, and then the flight is judged again. If none arrives, the
+readings count as they look, and the log says how many slow ones that left open. This is from
+the source of a kernel for these chips. Nobody has checked yet that Butter runs the same one.
 
 The totals must also keep rising in a flight. If both stand still for a second, or for a
 whole shorter flight, nobody can tell work from rest, and the measurement stops. From 100 ms
@@ -264,19 +267,19 @@ on, the log says so.
 "Without new work" means that no total rose, not that the chip surely rested. So an opening
 can have been low for longer than was counted. The log says how many readings only looked low.
 
-A spoiled visit stops at the end of that part. Close the browser, rest and repeat the same
-side in the same pair, at most twice. Persistent low state or missing readings stop the
-measurement without a report. Readings are missing after 100 ms of a timed part without one,
-or 2 seconds elsewhere and in warm-ups. A problem on the page, or a start or stop that is
-missing, out of order or at an impossible time, stops the measurement too, also when the chip
-was low. Only a visit that was already discarded isn't checked any further.
-Never retry for a slow time: a visit over twice its seven-visit median on any measure still
-invalidates the comparison.
+A spoiled visit stops at the end of that part, or when a later `util1` shows it. Close the
+browser, rest and repeat the same side in the same pair, at most twice. Persistent low state
+or missing readings stop the measurement without a report. Readings are missing after 100 ms
+of a timed part without one, or 2 seconds elsewhere and in warm-ups. A problem on the page,
+or a start or stop that is missing, out of order or at an impossible time, stops the
+measurement too, also when the chip was low. Only a visit that was already discarded isn't
+checked any further. Never retry for a slow time: a visit over twice its seven-visit median
+on any measure still invalidates the comparison.
 
 The log says what was seen in every visit with a low reading, with time that counts as low,
-or with a reading in a timed part that only looked low, kept or not. It lists every low time
-in a timed part, and the first eight elsewhere. The numbers in this example are made up, and
-`low` is also the name of the second flight:
+or with a reading in a timed part that only looked low or was left open, kept or not. It
+lists every low time in a timed part, and the first eight elsewhere. The numbers in this
+example are made up, and `low` is also the name of the second flight:
 
 ```
 GPU in fr/paris a 7: discarded, low or unseen for about 641.2 of the 3310.4 ms of turn

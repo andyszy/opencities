@@ -152,19 +152,42 @@ test("in a flight the next util1 says whether readings without new work were low
   assert.equal((await flight({ ms: 30, gpu: frozen(97, 3) }, { ms: 10, gpu: stats(97, 4, { busy: 0 }) }, { ms: 10, gpu: stats(97, 4, { busy: 50 }) })).lowState, true);
   assert.equal((await flight({ ms: 10, gpu: stats(60, 3) }, { ms: 30, gpu: frozen(60, 3) }, { ms: 10, gpu: stats(97, 4, { busy: 40 }) })).lowState, true);
   // The chip was only partly busy, or fast, so none of these was low.
-  const light = await flight({ ms: 30, gpu: rest }, { ms: 10, gpu: stats(60, 4, { busy: 8 }) });
+  const light = await flight({ ms: 30, gpu: frozen(97, 1) }, { ms: 10, gpu: stats(60, 4, { busy: 8 }) });
   assert.equal(light.lowState, false);
-  assert.match(light.log, /: kept\n  turn: 0 of 107 readings low; 3 looked low without new work, util1 100, pstate 1; /);
+  assert.match(light.log, /: kept\n  turn: 0 of 107 readings low; 3 looked low without new work, util1 97, pstate 1; /);
   assert.equal((await flight({ ms: 30, gpu: frozen(97, 4) }, { ms: 10, gpu: stats(97, 4, { busy: 40 }) })).log, "");
   assert.equal((await flight({ ms: 10, gpu: stats(97, 3, { busy: 0 }) }, { ms: 10, gpu: stats(60, 4) })).lowState, true, "new jobs are work too");
   // New jobs come without a new util1, so the readings before them wait for the next one.
   assert.equal((await flight({ ms: 30, gpu: frozen(97, 3) }, { ms: 10, gpu: stats(97, 4, { busy: 0 }) }, { ms: 10, gpu: stats(60, 4) })).lowState, false);
-  // Nothing explains the last readings of a flight, so they count as they look.
-  const ends = (steps, end) => watched(t, [...route().slice(0, 2), ...steps, { part: "", ...end }, { ms: 500 }, ...route().slice(4)]);
-  assert.equal((await ends([{ part: "turn", ms: 500 }, { ms: 20, gpu: rest }], { gpu: rest })).lowState, true);
-  await assert.rejects(ends([{ part: "turn", ms: 500 }, { ms: 1000, gpu: frozen(97, 4) }], { gpu: frozen(97, 4) }), (e) => /stood still for 1000 ms/.test(e.cause.message));
+  // The util1 that explains the last readings of a flight can also come after its end, up to the end of the visit.
+  const ends = (steps, ...end) => watched(t, [...route().slice(0, 2), ...steps, ...end, { ms: 500 }, ...route().slice(4)]);
+  const slow = [{ part: "turn", ms: 500, gpu: stats(60, 5) }, { ms: 30, gpu: frozen(60, 1) }], next = (util) => stats(util, 5, { busy: 40 });
+  const unheard = { part: "", gpu: frozen(60, 1) };
+  assert.equal((await ends(slow, { part: "", gpu: next(60) })).log, "");
+  assert.equal((await ends(slow, unheard, { ms: 10, gpu: next(60) })).log, "");
+  for (const steps of [[{ part: "", gpu: next(100) }], [unheard, { ms: 10, gpu: next(100) }], [unheard, { part: "low", gpu: next(100) }]]) {
+    const { lowState, seen, log } = await watched(t, [...route().slice(0, 2), ...slow, ...steps, { ms: 500 }, ...route().slice(5)]);
+    assert.equal(lowState, true);
+    assert.ok(!seen.includes("across"), "it stops there");
+    assert.match(log, /: discarded, low or unseen for about 30 of the 530 ms of turn\n  turn: \d of \d+ readings low \(\d without new work yet\), util1 60, pstate 1; /);
+  }
+  // The opening is then judged again too, from the start.
+  assert.match((await watched(t, route({ opens: [{ ms: 100 }, { ms: 60, gpu: low }, { ms: 20, gpu: frozen(97, 4) }] }).toSpliced(3, 1, { part: "", gpu: frozen(97, 4) }, { ms: 500 }))).log, /: kept, low or unseen for about 70 of the 180 ms of opens\n/);
+  // Without one, readings count as they look, and the log says which nobody can tell.
+  const last = (gpu, end = gpu, ms = 30) => watched(t, [...route().slice(0, 6), { part: "across", ms: 500, gpu: stats(60, 5) }, { ms, gpu }, { part: "", gpu: end }]);
+  assert.equal((await last(frozen(60, 1), next(100))).lowState, true);
+  assert.equal((await last(frozen(60, 5))).log, "");
+  assert.match((await last(rest)).log, /: discarded, .* across\n  across: 4 of 56 readings low \(4 without new work yet\), util1 100, pstate 1; the others util1 60 to 97, pstate 4 to 5; new work /);
+  await assert.rejects(last(frozen(60, 5), undefined, 1000), (e) => /stood still for 1000 ms \(across\)/.test(e.cause.message));
+  const unknown = await last(frozen(60, 1));
+  assert.equal(unknown.lowState, false);
+  assert.match(unknown.log, /: kept\n  across: 0 of 57 readings low; the others util1 60 to 97, pstate 1 to 5; 5 of them slow, and no util1 came to say how busy; /);
+  // A util1 of 0 adds nothing to busy_ns, but it is news too.
+  const none = [{ ms: 10, gpu: stats(60, 5) }, { ms: 20, gpu: frozen(60, 1) }];
+  assert.equal((await flight(...none, { ms: 10, gpu: frozen(0, 5) }, { ms: 10, gpu: next(100) })).lowState, false);
+  assert.equal((await flight(...none, { ms: 10, gpu: next(100) })).lowState, true);
   // One that only began after the end is about something else.
-  assert.equal((await ends([{ part: "turn", ms: 500 }], { skip: 10, ago: 5, gpu: rest })).log, "");
+  assert.equal((await ends([{ part: "turn", ms: 500 }], { part: "", skip: 10, ago: 5, gpu: frozen(97, 1) })).log, "");
   // Only a flight always draws.
   assert.equal((await watched(t, route({ opens: [{ ms: 100 }, { ms: 200, gpu: rest }, { ms: 100 }] }))).lowState, false);
 });
