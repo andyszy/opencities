@@ -249,11 +249,20 @@ nobody saw the chip then. So a visit can be spoiled without a low reading. The l
 `0 of` its readings were low and how far apart they were: look at what kept the processor
 busy, not at the graphics chip. A dip shorter than that can be missed.
 
-The totals may rise less often than we read them. A low reading then also counts for the
-time that `busy_ns` added, back to when the totals last rose. The chip draws every frame of
-a flight, so there they must keep rising. If they stand still for a second, or for a whole
-shorter flight, nobody can tell work from rest, and the measurement stops. From 100 ms on,
-the log says so.
+The chip may rest in the opening, but in a flight it draws every frame. So there a reading
+that looks low without new work counts as well, until the next `util1` arrives. The
+[driver](https://github.com/omacom/linux-aurora/blob/bed544bdf93a496ebf70ba180923bab12b6e01cf/drivers/gpu/drm/asahi/channel.rs#L650-L702)
+sets `util1` as it raises `busy_ns`, and both are about the time since it last did. If that
+`util1` is 95 or more, every reading in between with `pstate <= 3` was low. If it is less,
+the ones without new work weren't. That is the source of a kernel for these chips. Nobody has
+checked yet that Butter runs the same one.
+
+The totals must also keep rising in a flight. If both stand still for a second, or for a
+whole shorter flight, nobody can tell work from rest, and the measurement stops. From 100 ms
+on, the log says so.
+
+"Without new work" means that no total rose, not that the chip surely rested. So an opening
+can have been low for longer than was counted. The log says how many readings only looked low.
 
 A spoiled visit stops at the end of that part. Close the browser, rest and repeat the same
 side in the same pair, at most twice. Persistent low state or missing readings stop the
@@ -272,7 +281,7 @@ in a timed part, and the first eight elsewhere. The numbers in this example are 
 ```
 GPU in fr/paris a 7: discarded, low or unseen for about 641.2 of the 3310.4 ms of turn
   loading: 812 of 5790 readings low, util1 96 to 99, pstate 2 to 3; 1204 looked low without new work, util1 100, pstate 1; the others util1 0 to 88, pstate 1 to 9; new work in 3310, 38211 ms and 9120 jobs; low at 12.004 to 19.96, 31.27 to 31.42 s
-  turn: 63 of 330 readings low, util1 97 to 100, pstate 3; the others util1 97 to 100, pstate 4 to 7; new work in 324, 3240 ms and 780 jobs; low at 61.203 to 61.834 s
+  turn: 63 of 330 readings low (2 without new work yet), util1 97 to 100, pstate 3; the others util1 97 to 100, pstate 4 to 7; new work in 324, 3240 ms and 780 jobs; low at 61.203 to 61.834 s
 ```
 
 See `journalctl -u oc-timing -u oc-publish`; after a bad build,

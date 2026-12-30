@@ -118,7 +118,7 @@ test("a moment without readings counts as low, because it could hide one", async
   assert.equal((await gap(14)).lowState, false);
   const blind = await gap(15);
   assert.equal(blind.lowState, true);
-  assert.match(blind.log, /: discarded, low or unseen for about 25 of the 415 ms of turn with up to 25 ms between readings, at 5\.6 s\n  turn: 0 of 43 readings low; the others util1 97, pstate 4; new work in 43, 420 ms and 42 jobs$/);
+  assert.match(blind.log, /: discarded, low or unseen for about 25 of the 415 ms of turn with up to 25 ms between readings, at 5\.6 s\n  turn: 0 of 43 readings low; the others util1 97, pstate 4; new work in 43, 430 ms and 43 jobs$/);
   // At the very start or end of a flight too, where the readings around it are outside.
   assert.equal((await watched(t, route({ turn: { skip: 90, ago: 90, ms: 3000 } }))).lowState, true);
   assert.equal((await watched(t, [...route().slice(0, 3), { skip: 90, part: "", ms: 500 }, ...route().slice(4)])).lowState, true);
@@ -138,12 +138,35 @@ test("frozen readings from a resting chip never count, however busy and slow the
   assert.equal((await wakes({ ms: 80, gpu: low })).lowState, false);
   for (const some of [low, stats(97, 3, { busy: 0 }), stats(97, 3, { jobs: 0 })]) assert.equal((await wakes({ ms: 90, gpu: some })).lowState, true);
   assert.match((await wakes(...Array(4).fill([{ ms: 10, gpu: low }, { ms: 90, gpu: rest }]).flat())).log, /: kept, low or unseen for about 80 of the 700 ms of opens\n/);
-  // Totals that rise only now and then say how much work each reading is about, at most back to when they last rose.
-  const slowly = (busy) => wakes(...Array(3).fill([{ ms: 90, gpu: frozen(97, 3) }, { ms: 10, gpu: stats(97, 3, { busy }) }]).flat());
-  assert.match((await slowly(100)).log, /: discarded, low or unseen for about 310 of the 600 ms of opens\n/);
-  assert.match((await slowly(900)).log, /: discarded, low or unseen for about 510 of the 600 ms of opens\n/);
-  // Work done side by side can add more busy time than went by. It still isn't about the time before the last reading.
-  assert.match((await watched(t, route({ opens: [{ ms: 200 }, { ms: 10, gpu: stats(97, 3, { busy: 900 }) }, { ms: 190 }] }))).log, /: kept, low or unseen for about 20 of the 400 ms of opens\n/);
+  // After a rest the driver adds all of it to busy_ns. That is no work.
+  assert.match((await wakes({ ms: 10, gpu: stats(100, 3, { busy: 10_000 }) }, { ms: 90 })).log, /: kept, low or unseen for about 20 of the 400 ms of opens\n.* new work in 11, 10100 ms and 11 jobs; low at 0\.21 s$/);
+});
+
+test("in a flight the next util1 says whether readings without new work were low", async (t) => {
+  const flight = (...steps) => watched(t, route({ turn: [{ ms: 500 }, ...steps, { ms: 500 }] }));
+  // 40 ms of work at 97 percent, and only its last reading, when the chip was fast again, shows it.
+  const late = await flight({ ms: 30, gpu: frozen(97, 3) }, { ms: 10, gpu: stats(97, 4, { busy: 40 }) });
+  assert.equal(late.lowState, true);
+  assert.match(late.log, /: discarded, low or unseen for about 40 of the 1040 ms of turn\n  turn: 3 of 107 readings low \(3 without new work yet\), util1 97, pstate 3; .*; low at 5\.91 to 5\.93 s$/);
+  // More jobs say nothing about util1, and the first util1 after a light moment is about the readings before it.
+  assert.equal((await flight({ ms: 30, gpu: frozen(97, 3) }, { ms: 10, gpu: stats(97, 4, { busy: 0 }) }, { ms: 10, gpu: stats(97, 4, { busy: 50 }) })).lowState, true);
+  assert.equal((await flight({ ms: 10, gpu: stats(60, 3) }, { ms: 30, gpu: frozen(60, 3) }, { ms: 10, gpu: stats(97, 4, { busy: 40 }) })).lowState, true);
+  // The chip was only partly busy, or fast, so none of these was low.
+  const light = await flight({ ms: 30, gpu: rest }, { ms: 10, gpu: stats(60, 4, { busy: 8 }) });
+  assert.equal(light.lowState, false);
+  assert.match(light.log, /: kept\n  turn: 0 of 107 readings low; 3 looked low without new work, util1 100, pstate 1; /);
+  assert.equal((await flight({ ms: 30, gpu: frozen(97, 4) }, { ms: 10, gpu: stats(97, 4, { busy: 40 }) })).log, "");
+  assert.equal((await flight({ ms: 10, gpu: stats(97, 3, { busy: 0 }) }, { ms: 10, gpu: stats(60, 4) })).lowState, true, "new jobs are work too");
+  // New jobs come without a new util1, so the readings before them wait for the next one.
+  assert.equal((await flight({ ms: 30, gpu: frozen(97, 3) }, { ms: 10, gpu: stats(97, 4, { busy: 0 }) }, { ms: 10, gpu: stats(60, 4) })).lowState, false);
+  // Nothing explains the last readings of a flight, so they count as they look.
+  const ends = (steps, end) => watched(t, [...route().slice(0, 2), ...steps, { part: "", ...end }, { ms: 500 }, ...route().slice(4)]);
+  assert.equal((await ends([{ part: "turn", ms: 500 }, { ms: 20, gpu: rest }], { gpu: rest })).lowState, true);
+  await assert.rejects(ends([{ part: "turn", ms: 500 }, { ms: 1000, gpu: frozen(97, 4) }], { gpu: frozen(97, 4) }), (e) => /stood still for 1000 ms/.test(e.cause.message));
+  // One that only began after the end is about something else.
+  assert.equal((await ends([{ part: "turn", ms: 500 }], { skip: 10, ago: 5, gpu: rest })).log, "");
+  // Only a flight always draws.
+  assert.equal((await watched(t, route({ opens: [{ ms: 100 }, { ms: 200, gpu: rest }, { ms: 100 }] }))).lowState, false);
 });
 
 test("totals that stand still in a flight can't tell work from rest, so they stop the measurement", async (t) => {
@@ -152,17 +175,17 @@ test("totals that stand still in a flight can't tell work from rest, so they sto
   for (const gpu of [rest, frozen(97, 4)]) {
     for (const steps of [still(gpu, 990), still(gpu, 5000, 0), { ms: 300, gpu }, [{ ms: 500 }, { ms: 1000, gpu }], still(gpu, 990, 0), [{ ms: 100, gpu: low }, ...still(gpu, 990)]])
       await assert.rejects(flight(steps), (e) => e.message === "Incomplete GPU sampling" && /stood still for \d+ ms \(turn\)/.test(e.cause.message));
-    // One slow frame is no reason to stop or to try again. The log says what could hide in it.
-    const slow = await flight(still(gpu, 900));
-    assert.equal(slow.lowState, false);
-    assert.match(slow.log, /: kept, no new work for up to 910 ms of turn\n  turn: 0 of 193 readings low; /);
     assert.equal((await flight(still(gpu, 990), { timed: false })).lowState, false);
     assert.equal((await watched(t, route({ opens: { ms: 1500, gpu } }))).lowState, false);
   }
+  // One slow frame is no reason to stop or to try again. The log says what could hide in it.
+  const slow = await flight(still(frozen(97, 4), 900));
+  assert.equal(slow.lowState, false);
+  assert.match(slow.log, /: kept, no new work for up to 910 ms of turn\n  turn: 0 of 193 readings low; the others /);
   assert.equal((await flight(still(frozen(97, 4), 80))).log, "");
-  // Before work, a chip that only looked low is no reason either, and the first work that it does while low is.
-  assert.match((await flight(still(rest, 50))).log, /: kept\n  turn: 0 of 108 readings low; 5 looked low without new work, util1 100, pstate 1; /);
-  assert.equal((await flight([{ ms: 500 }, { ms: 50, gpu: rest }, { ms: 10, gpu: low }, { ms: 500 }])).lowState, true);
+  // A slow reading that began before the flight says nothing about the time before it.
+  const early = await watched(t, route({ turn: [{ slow: 13, ago: -9 }, { ms: 980, gpu: frozen(97, 4) }, { ms: 500 }] }));
+  assert.equal(early.lowState, false);
 });
 
 test("only GPU interruptions get a bounded retry, with a rest before every attempt", async () => {
