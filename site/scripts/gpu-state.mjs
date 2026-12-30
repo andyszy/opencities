@@ -70,11 +70,14 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
   };
   /** Nobody knows the state between two readings. It counts as low when either of them is. */
   const judge = () => {
+    let counted = part.from;
     for (let i = 1; i < readings.length; i++) {
-      const a = readings[i - 1], b = readings[i], inside = Math.min(b.to, part.to) - Math.max(a.from, part.from);
+      const a = readings[i - 1], b = readings[i], to = Math.min(b.to, part.to), inside = to - Math.max(a.from, part.from);
       if (inside < 0) continue;
       part.gap = Math.max(part.gap, inside);
-      if (a.low || b.low) part.low += inside;
+      if (!a.low && !b.low) continue;
+      part.low += to - Math.max(a.from, counted);
+      counted = to;
     }
     if (!timed) return;
     if (part.gap >= MOST_TIMED) fail(missing(part.gap, ` (${part.name})`));

@@ -72,6 +72,11 @@ test("a low chip in a timed part stops the visit as that part ends, also when it
   const climb = await watched(t, route({ opens: [{ ms: 200 }, { ms: 80, gpu: low }, { ms: 200 }] }));
   assert.equal(climb.lowState, false);
   assert.match(climb.log, /kept, low for about 90 of the 480 ms of opens\n  opens: 8 of 51 readings low/);
+  // The time that a reading takes counts once, not with the time before it and again with the time after it.
+  const slowly = await watched(t, route({ opens: [{ ms: 200 }, { slow: 30, ms: 10, gpu: low }, { slow: 30, ms: 10, gpu: low }, { ms: 200 }] }));
+  assert.match(slowly.log, /kept, low for about 90 of the 480 ms of opens\n/);
+  // The log never says 100 ms of an opening that was kept.
+  assert.match((await watched(t, route({ opens: [{ ms: 200 }, { ms: 80, gpu: low }, { skip: 9.97, ms: 200 }] }))).log, /kept, low for about 99\.9 of/);
   // Every short time is in the log, because each could be the one that counts.
   const often = await watched(t, route({ turn: Array(10).fill([{ ms: 90 }, { ms: 10, gpu: low }]).flat() }));
   assert.equal(often.log.match(/low at (.*) s$/)[1].split(", ").length, 10);
@@ -90,6 +95,8 @@ test("a start or an end that is heard late still counts from when it was", async
   assert.equal((await end(15)).lowState, true, "low just before its end");
   const opening = await watched(t, [{ ms: 100 }, { ms: 60, gpu: low }, { part: "opens", ago: 60, ms: 60, gpu: low }, { ms: 280 }, ...route().slice(1)]);
   assert.match(opening.log, /discarded, low for about 130 of the 400 ms of opens\n/);
+  // It can't have ended after that was heard, whatever the clocks say.
+  assert.equal((await watched(t, [...route().slice(0, 1), { part: "", ago: -15 }, ...route().slice(2)])).lowState, false);
   // However late, as long as the chip was read all along.
   assert.equal((await watched(t, [{ ms: 1000 }, { part: "opens", ago: 500, ms: 400 }, ...route().slice(1)])).lowState, false);
 });
@@ -124,6 +131,7 @@ test("missing or incomplete samples stop the measurement", { timeout: 10_000 }, 
     await fails([{ ms: 1000, gpu: gone }, ...route()], /ENOENT/, { timed });
     await fails([...route(), { skip: 2000 }], /2000 ms/, { timed });
     assert.equal((await watched(t, [...route(), { skip: 1990 }], { timed })).lowState, false);
+    await fails([{ ms: 100 }, { slow: 995, ms: 10 }, { slow: 995, ms: 10 }, ...route()], /2000 ms/, { timed });
     await fails([{ ms: 5000 }], /No timed part/, { timed });
     await fails([...route(), { part: "walk" }], /end of walk/, { timed });
     await fails([...route(), { part: "" }], /out of order/, { timed });
