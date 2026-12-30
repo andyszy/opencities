@@ -8,7 +8,7 @@ export const LIGHT = { sky: "#4a80b4", mid: "#9dbfd6", horizon: "#ecdcc6", storm
 /** Where the sun is: east, up, south. Shadows on the ground use the same direction. */
 export const SUN = [-0.62, 0.6, 0.5] as const;
 
-export type Look = { front?: { bay: number; inset: number; sill: number; frame: number; brick: number; balconies?: boolean }; walls: string[]; roofs: string[]; ground: string; road: string; green: string; /** The country beyond an inland map's edge. */ wild?: string; /** Colors of pitched tile roofs, where small buildings usually have them. */ tiles?: string[]; /** With `tiles`, gives low houses single slopes, gables and peaks at their own pitch, in these colors. */ clay?: string[]; /** Pines and firs instead of trees with round crowns. */ conifers?: boolean; /** Country roads: no sidewalks, crossings, street lamps or traffic lights. */ country?: boolean; /** How common glass fronts are, where 1 is typical and 0.5 is half as many. */ glass?: number; /** How much of the aerial photo shows on streets and roofs, where 1 is all of it. In narrow streets a photo mostly shows leaning buildings. Parks always show it. */ photo?: number; /** On a hilly map, streets and parks within this many meters of the center are painted in a second, sharper picture. It takes 22 MB of graphics memory. */ close?: number; /** Above this many meters over the map's zero, the ground shows all of the photo. For a mountain beside a town whose photo is from a satellite, too coarse for its streets. */ open?: number; /** The color of bare cliffs in high mountains, where snow in the photo stays white on them. Without it, cliffs are pale granite. */ rock?: string; /** How far the air is clear in a park, or in a city in the mountains, in meters, where 11,000 is typical. Thin mountain air is clearer. */ clear?: number; /** The far edge of the country around a park fades into the sky, for a map seen from high up in clear air. */ fades?: boolean };
+export type Look = { front?: { bay: number; inset: number; sill: number; frame: number; brick: number; balconies?: boolean }; walls: string[]; roofs: string[]; ground: string; road: string; green: string; /** The country beyond an inland map's edge. */ wild?: string; /** Colors of pitched tile roofs, where small buildings usually have them. */ tiles?: string[]; /** How many of those small buildings have one, from 0 to 1. Without it, 0.85. The rest are flat. */ pitched?: number; /** Water tanks on flat roofs, and how many roofs have one, from 0 to 1. */ tanks?: { colors: string[]; share: number }; /** With `tiles`, gives low houses single slopes, gables and peaks at their own pitch, in these colors. */ clay?: string[]; /** Pines and firs instead of trees with round crowns. */ conifers?: boolean; /** Country roads: no sidewalks, crossings, street lamps or traffic lights. */ country?: boolean; /** How common glass fronts are, where 1 is typical and 0.5 is half as many. */ glass?: number; /** How much of the aerial photo shows on streets and roofs, where 1 is all of it. In narrow streets a photo mostly shows leaning buildings. Parks always show it. */ photo?: number; /** On a hilly map, streets and parks within this many meters of the center are painted in a second, sharper picture. It takes 22 MB of graphics memory. */ close?: number; /** Above this many meters over the map's zero, the ground shows all of the photo. For a mountain beside a town whose photo is from a satellite, too coarse for its streets. */ open?: number; /** The color of bare cliffs in high mountains, where snow in the photo stays white on them. Without it, cliffs are pale granite. */ rock?: string; /** How far the air is clear in a park, or in a city in the mountains, in meters, where 11,000 is typical. Thin mountain air is clearer. */ clear?: number; /** The far edge of the country around a park fades into the sky, for a map seen from high up in clear air. */ fades?: boolean };
 
 /** The time of day. See light.ts. */
 const day = /* glsl */ `
@@ -163,7 +163,7 @@ export const buildingFragment = /* glsl */ `
   ${photo}
   ${sunlight}
   ${skylight}
-  uniform vec3 uTone[4]; uniform float uHelp; uniform float uShow; uniform vec3 uWalls[6]; uniform vec3 uRoofs[3]; uniform float uStorm; uniform float uHours; uniform vec3 uSky;
+  uniform vec3 uTone[4]; uniform float uHelp; uniform float uShow; uniform vec3 uWalls[6]; uniform vec3 uRoofs[6]; uniform float uStorm; uniform float uHours; uniform vec3 uSky;
   ${mirror}
   // The shared map draws many places at once, so it has no style of its own.
   #ifdef TILED
@@ -206,6 +206,12 @@ export const buildingFragment = /* glsl */ `
   flat varying vec3 vPaint;
   #endif
   float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+  // Soft, uneven patches from 0 to 1, about one to a unit.
+  float cloud(vec2 p) {
+    vec2 i = floor(p), f = p - i;
+    f *= f * (3.0 - 2.0 * f);
+    return mix(mix(hash(vec3(i, 7.0)), hash(vec3(i + vec2(1.0, 0.0), 7.0)), f.x), mix(hash(vec3(i + vec2(0.0, 1.0), 7.0)), hash(vec3(i + 1.0, 7.0)), f.x), f.y);
+  }
   // How much of a pixel this wide falls between a and b in each repeat. Far away it settles on the average, so walls never shimmer.
   float upTo(float x, float a, float b) { return floor(x) * (b - a) + clamp(fract(x) - a, 0.0, b - a); }
   // Two neighboring bands share both pixel endpoints and the center cut.
@@ -234,9 +240,11 @@ export const buildingFragment = /* glsl */ `
     #endif
     float pick = hash(vec3(seed, 1.7, 4.2));
     vec3 paint = roof ? uRoofs[0] : uWalls[0];
-    if (roof) { for (int i = 1; i < 3; i++) if (pick * 3.0 >= float(i)) paint = uRoofs[i]; }
+    if (roof) { for (int i = 1; i < 6; i++) if (pick * 6.0 >= float(i)) paint = uRoofs[i]; }
     else { for (int i = 1; i < 6; i++) if (pick * 6.0 >= float(i)) paint = uWalls[i]; }
     paint *= 0.93 + 0.14 * hash(vec3(seed, 8.1, 2.6));
+    // Towers and glass fronts have roofs of gravel, concrete and metal, whatever the low roofs around them are painted.
+    if (roof) paint = mix(paint, vec3(dot(paint, vec3(0.3, 0.59, 0.11))), (abs(facade - 1.0) < 0.5 ? 1.0 : smoothstep(45.0, 80.0, tall)) * 0.8);
     // Towers are mostly stone, concrete and metal, rarely brick.
     if (!roof) paint = mix(paint, vec3(1.03, 1.0, 0.95) * (dot(paint, vec3(0.3, 0.59, 0.11)) * 0.7 + 0.2), smoothstep(40.0, 75.0, tall) * 0.8);
     if (facade > 3.5 && facade < 4.5) paint = vec3(0.60, 0.61, 0.62) * (0.85 + 0.3 * pick);
@@ -284,6 +292,18 @@ export const buildingFragment = /* glsl */ `
         paint*=1.0+.45*roofSeam*fade;
         if(!euro)paint*=1.0-.11*band(vPos.z*.33,0.,.06,fwidth(vPos.z*.33))*fade;
       }
+      #ifndef MODEL
+      // A flat roof is coated in strips, and wears down to the concrete where people walk and water stands. A photo already shows that.
+      if (!known && kind < 2.5 && facade < 3.5 && n.y > 0.99 && vDist < 900.0) {
+        vec2 at = pick > 0.5 ? vPos.xz : mat2(0.8, 0.6, -0.6, 0.8) * vPos.xz;
+        float size = max(fwidth(at.x), fwidth(at.y)), shown = (1.0 - pictured) * (1.0 - smoothstep(500.0, 900.0, vDist));
+        float strip = at.x / 1.8, fine = 1.0 - smoothstep(0.35, 1.1, size);
+        paint *= 1.0 + shown * fine * (0.09 * (hash(vec3(floor(strip), seed, 3.1)) - 0.5) - 0.1 * band(strip, 0.0, 0.05, fwidth(strip)));
+        float worn = 0.62 * cloud(at * 0.21 + seed) + 0.38 * mix(cloud(at * 0.9 + seed), 0.5, smoothstep(0.5, 1.5, size));
+        paint = mix(paint, vec3(0.52, 0.51, 0.47), shown * smoothstep(0.58, 0.74, worn) * (0.1 + 0.35 * hash(vec3(seed, 5.5, 1.3))));
+        paint *= 1.0 - 0.13 * shown * smoothstep(0.57, 0.75, 1.0 - worn);
+      }
+      #endif
       // Weathering, which fades before it could shimmer.
       float close = 1.0 - smoothstep(500.0, 1800.0, vDist);
       paint *= 1.0 + close * (facade > 2.5 && facade < 3.5 ? 0.0 : 0.045) * sin(vPos.x * 0.31 + 2.0 * sin(vPos.z * 0.17 + seed)) * sin(vPos.z * 0.27 + seed);
@@ -1470,7 +1490,7 @@ export const streetFragment = /* glsl */ `
   ${fog}
   ${photo}
   ${sunlight}
-  uniform float uWalk; uniform float uStorm;
+  uniform float uWalk; uniform float uStorm; uniform vec2 uSett; uniform vec3 uSettDark; uniform vec3 uSettLight;
   varying vec4 vRoad; varying vec3 vPos; varying float vDist;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
@@ -1493,6 +1513,21 @@ export const streetFragment = /* glsl */ `
     float aa = max(fwidth(p.x), fwidth(p.y));
     return 1.0 - smoothstep(0.032 - aa, 0.032 + aa, r);
   }
+  // Stones laid by hand, with their long side across the street: rows wander a little, each is set off from the last by a different amount, and the stones differ in width.
+  // Their corners are round, so the joints widen where four meet. From far away they blend into their average.
+  vec3 setts(float across, float along, float grain) {
+    vec2 sett = vec2(across, along) / uSett, most = uSett / min(uSett.x, uSett.y);
+    // How much of a stone one pixel covers. Joints soften with it and are gone before they are finer than a pixel, or they would form rings.
+    float pixel = max(fwidth(sett.x), fwidth(sett.y)), fine = 1.0 - smoothstep(0.2, 0.7, pixel), blur = 0.4 * pixel;
+    sett.y += 0.3 * (soft(vec2(across, along) * 0.9) - 0.5);
+    float row = floor(sett.y);
+    sett.x += hash(vec2(row, 7.0)) + 0.25 * soft(vec2(sett.x * 0.7, row * 3.1));
+    vec2 corner = (abs(fract(sett) - 0.5) - 0.5) * most + 0.18;
+    float seam = 0.18 - length(max(corner, 0.0)) - min(max(corner.x, corner.y), 0.0);
+    float gap = mix(0.24, 1.0 - smoothstep(0.03 - blur, 0.09 + blur, seam), fine), head = mix(0.45, smoothstep(0.04 - blur, 0.3 + blur, seam), fine);
+    float stone = mix(0.5, hash(floor(sett)), fine) * 0.7 + 0.3 * soft(vec2(across, along) * 1.3);
+    return mix(uSettDark, uSettLight, stone) * (1.0 + 0.12 * grain + 0.10 * (head - 0.45) - 0.42 * gap);
+  }
   void main() {
     #ifdef PITS
     cutPits(vPos.xz);
@@ -1512,18 +1547,7 @@ export const streetFragment = /* glsl */ `
       float mark = bicycle(vec2(mod(along + 24.0, 29.0) - 0.5, across)) * close;
       c = mix(c, vec3(0.90, 0.89, 0.84), max(rim, mark));
     } else if (rows && free < 0.5) {
-      // Setts of about 14 cm laid by hand: rows wander a little, each is set off from the last by a different amount, and the stones differ in width.
-      // Their corners are round, so the joints widen where four meet. From far away they blend into their average.
-      vec2 sett = vec2(across, along) / 0.14;
-      float fine = 1.0 - smoothstep(0.3, 0.9, max(fwidth(sett.x), fwidth(sett.y)));
-      sett.y += 0.3 * (soft(vec2(across, along) * 0.9) - 0.5);
-      float row = floor(sett.y);
-      sett.x += hash(vec2(row, 7.0)) + 0.25 * soft(vec2(sett.x * 0.7, row * 3.1));
-      vec2 corner = abs(fract(sett) - 0.5) - 0.32;
-      float seam = 0.18 - length(max(corner, 0.0)) - min(max(corner.x, corner.y), 0.0);
-      float gap = mix(0.24, 1.0 - smoothstep(0.03, 0.09, seam), fine), head = mix(0.45, smoothstep(0.04, 0.3, seam), fine);
-      float stone = mix(0.5, hash(floor(sett)), fine) * 0.7 + 0.3 * soft(vec2(across, along) * 1.3);
-      c = mix(vec3(0.40, 0.40, 0.405), vec3(0.62, 0.60, 0.57), stone) * (1.0 + 0.12 * grain + 0.10 * (head - 0.45) - 0.42 * gap);
+      c = setts(across, along, grain);
     } else if (uWalk > 1.5) {
       vec2 block = (rows ? vec2(across, along) : vPos.xz) / vec2(0.65, 0.36);
       block.x += 0.5 * mod(floor(block.y), 2.0);
@@ -1549,6 +1573,9 @@ export const streetFragment = /* glsl */ `
         float upright=1.0-smoothstep(.1,.6,abs(face.y));
         c*=1.0-upright*(.31-.09*face.x);
       }
+    } else if (free > 110.0) {
+      // COBBLED in explore/streets.ts. No lines are painted on cobbles.
+      c = setts(across, along, grain);
     } else {
       float gutter = half_-off;
       float track = abs(abs(off-half_*0.5)-0.86);

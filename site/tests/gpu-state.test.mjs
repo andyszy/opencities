@@ -7,9 +7,14 @@ import { fileURLToPath } from "node:url";
 import { places } from "../scripts/butter-result.mjs";
 import { pacedVisit, parseStats, watchGpu } from "../scripts/gpu-state.mjs";
 
-const stats = (util, pstate) => `util0 12\nutil1 ${util}\npstate ${pstate}\n`;
+const total = { busy: 5e9, jobs: 7 };
+const text = (util, pstate) => `busy_ns ${total.busy}\njobs ${total.jobs}\npstate ${pstate}\nutil1 ${util}\nutil2 12\n`;
+/** Each reading comes after 10 ms of work, or after something else. */
+const stats = (util, pstate, { busy = 10, jobs = 1 } = {}) => () => { total.busy += busy * 1e6; total.jobs += jobs; return text(util, pstate); };
+/** Values that stay as they are, as at rest. */
+const frozen = (util, pstate) => () => text(util, pstate);
 
-const low = stats(97, 3), fine = stats(97, 4);
+const low = stats(97, 3), fine = stats(97, 4), rest = frozen(100, 1);
 
 /**
  * A visit in steps. Each may start a timed part, or end it with "", and then lasts `ms` while the chip reads `gpu`. After `skip` the timer comes late.
@@ -18,12 +23,12 @@ const low = stats(97, 3), fine = stats(97, 4);
 async function watched(t, steps, { visit = { opens: 5 }, ...options } = {}) {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const log = t.mock.method(console, "error", () => {}), seen = [];
-  let time = 0, text = fine, reads = 0, wait = 0, over = false, going;
+  let time = 0, chip = fine, reads = 0, wait = 0, over = false, going;
   const go = async (mark) => {
     for (const { part, ms = 0, gpu = fine, skip = 0, slow = 0, ago = 0 } of steps) {
       const last = over;
       if (part !== undefined && !last) seen.push(part);
-      text = gpu;
+      chip = gpu;
       time += skip;
       wait = slow;
       if (part !== undefined) mark?.(part, time - ago);
@@ -34,7 +39,7 @@ async function watched(t, steps, { visit = { opens: 5 }, ...options } = {}) {
     }
   };
   try {
-    const result = await watchGpu((mark) => (going = go(mark)).then(() => visit), { now: () => time, read: () => { reads++; time += wait; wait = 0; if (text instanceof Error) throw text; return text; }, ...options })
+    const result = await watchGpu((mark) => (going = go(mark)).then(() => visit), { now: () => time, read: () => { reads++; time += wait; wait = 0; if (chip instanceof Error) throw chip; return chip(); }, ...options })
       .finally(async () => { over = true; const before = reads; await going; assert.equal(reads, before, "still reading after the end"); });
     return { ...result, seen, log: log.mock.calls.map((c) => c.arguments.join(" ")).join("\n") };
   } finally { log.mock.restore(); t.mock.timers.reset(); }
@@ -46,7 +51,7 @@ const route = (other = {}) => ["opens", "turn", "low", "across"].flatMap((part) 
 test("a low chip outside the timed parts never costs a visit, and the log says where it was", async (t) => {
   const { log, seen, ...result } = await watched(t, [{ ms: 40000, gpu: low }, { ms: 20 }, ...route()]);
   assert.deepEqual(result, { opens: 5, lowState: false });
-  assert.match(log, /kept\n  loading: 4000 of 4002 readings low, util1 97, pstate 3; the others util1 97, pstate 4; low at 0\.01 to 40 s$/);
+  assert.match(log, /kept\n  loading: 4000 of 4002 readings low, util1 97, pstate 3; the others util1 97, pstate 4; new work in 4001, 40010 ms and 4001 jobs; low at 0\.01 to 40 s$/);
   const between = await watched(t, route().flatMap((step) => step.part === "" ? [{ part: "", ms: 10 }, { ms: step.ms - 20, gpu: low }, { ms: 10 }] : [step]), { name: "fr/paris a 7" });
   assert.equal(between.lowState, false);
   assert.match(between.log, /^GPU in fr\/paris a 7: kept\n  after opens: /);
@@ -113,7 +118,7 @@ test("a moment without readings counts as low, because it could hide one", async
   assert.equal((await gap(14)).lowState, false);
   const blind = await gap(15);
   assert.equal(blind.lowState, true);
-  assert.match(blind.log, /: discarded, low or unseen for about 25 of the 415 ms of turn with up to 25 ms between readings, at 5\.6 s\n  turn: 0 of 43 readings low; the others util1 97, pstate 4$/);
+  assert.match(blind.log, /: discarded, low or unseen for about 25 of the 415 ms of turn with up to 25 ms between readings, at 5\.6 s\n  turn: 0 of 43 readings low; the others util1 97, pstate 4; new work in 43, 420 ms and 42 jobs$/);
   // At the very start or end of a flight too, where the readings around it are outside.
   assert.equal((await watched(t, route({ turn: { skip: 90, ago: 90, ms: 3000 } }))).lowState, true);
   assert.equal((await watched(t, [...route().slice(0, 3), { skip: 90, part: "", ms: 500 }, ...route().slice(4)])).lowState, true);
@@ -122,6 +127,42 @@ test("a moment without readings counts as low, because it could hide one", async
   assert.match((await both(30)).log, /: kept, low or unseen for about 90 of the 370 ms of opens with up to 40 ms between readings, at 0\.24 s\n  opens: 4 of/);
   assert.equal((await both(40)).lowState, true);
   assert.match((await gap(20, "opens")).log, /: kept, low or unseen for about 30 of the 420 ms of opens with up to 30 ms between readings, at 0\.2 s\n  opens: 0 of/);
+});
+
+test("frozen readings from a resting chip never count, however busy and slow they look", async (t) => {
+  const { log, lowState } = await watched(t, [{ ms: 40000, gpu: rest }, ...route({ opens: [{ ms: 300, gpu: rest }, { ms: 100 }] })]);
+  assert.equal(lowState, false);
+  assert.match(log, /: kept\n  opens: 0 of 43 readings low; 32 looked low without new work, util1 100, pstate 1; the others util1 97, pstate 4; new work in 11, 110 ms and 11 jobs$/);
+  // The chip wakes in the opening. Only the time that it worked counts, also when it rests in between.
+  const wakes = (...steps) => watched(t, route({ opens: [{ ms: 200, gpu: rest }, ...steps, { ms: 100, gpu: rest }] }));
+  assert.equal((await wakes({ ms: 80, gpu: low })).lowState, false);
+  for (const some of [low, stats(97, 3, { busy: 0 }), stats(97, 3, { jobs: 0 })]) assert.equal((await wakes({ ms: 90, gpu: some })).lowState, true);
+  assert.match((await wakes(...Array(4).fill([{ ms: 10, gpu: low }, { ms: 90, gpu: rest }]).flat())).log, /: kept, low or unseen for about 80 of the 700 ms of opens\n/);
+  // Totals that rise only now and then say how much work each reading is about, at most back to when they last rose.
+  const slowly = (busy) => wakes(...Array(3).fill([{ ms: 90, gpu: frozen(97, 3) }, { ms: 10, gpu: stats(97, 3, { busy }) }]).flat());
+  assert.match((await slowly(100)).log, /: discarded, low or unseen for about 310 of the 600 ms of opens\n/);
+  assert.match((await slowly(900)).log, /: discarded, low or unseen for about 510 of the 600 ms of opens\n/);
+  // Work done side by side can add more busy time than went by. It still isn't about the time before the last reading.
+  assert.match((await watched(t, route({ opens: [{ ms: 200 }, { ms: 10, gpu: stats(97, 3, { busy: 900 }) }, { ms: 190 }] }))).log, /: kept, low or unseen for about 20 of the 400 ms of opens\n/);
+});
+
+test("totals that stand still in a flight can't tell work from rest, so they stop the measurement", async (t) => {
+  const flight = (steps, options) => watched(t, route({ turn: steps }), options);
+  const still = (gpu, ms, before = 500) => [{ ms: before }, { ms, gpu }, { ms: 500 }];
+  for (const gpu of [rest, frozen(97, 4)]) {
+    for (const steps of [still(gpu, 990), still(gpu, 5000, 0), { ms: 300, gpu }, [{ ms: 500 }, { ms: 1000, gpu }], still(gpu, 990, 0), [{ ms: 100, gpu: low }, ...still(gpu, 990)]])
+      await assert.rejects(flight(steps), (e) => e.message === "Incomplete GPU sampling" && /stood still for \d+ ms \(turn\)/.test(e.cause.message));
+    // One slow frame is no reason to stop or to try again. The log says what could hide in it.
+    const slow = await flight(still(gpu, 900));
+    assert.equal(slow.lowState, false);
+    assert.match(slow.log, /: kept, no new work for up to 910 ms of turn\n  turn: 0 of 193 readings low; /);
+    assert.equal((await flight(still(gpu, 990), { timed: false })).lowState, false);
+    assert.equal((await watched(t, route({ opens: { ms: 1500, gpu } }))).lowState, false);
+  }
+  assert.equal((await flight(still(frozen(97, 4), 80))).log, "");
+  // Before work, a chip that only looked low is no reason either, and the first work that it does while low is.
+  assert.match((await flight(still(rest, 50))).log, /: kept\n  turn: 0 of 108 readings low; 5 looked low without new work, util1 100, pstate 1; /);
+  assert.equal((await flight([{ ms: 500 }, { ms: 50, gpu: rest }, { ms: 10, gpu: low }, { ms: 500 }])).lowState, true);
 });
 
 test("only GPU interruptions get a bounded retry, with a rest before every attempt", async () => {
@@ -141,7 +182,12 @@ test("only GPU interruptions get a bounded retry, with a rest before every attem
 });
 
 test("missing or incomplete samples stop the measurement", { timeout: 10_000 }, async (t) => {
-  for (const bad of ["", "util1 99\n", "pstate 3\n", "util1 x\npstate 3\n", "util1 101\npstate 3\n", "util1 9\nutil1 99\npstate 3\n", "util1 97\npstate 4\npstate 0003\n"]) assert.throws(() => parseStats(bad), /agx_stats/, bad);
+  const good = text(50, 8);
+  for (const [from, to] of [[/^.*$/s, ""], [/busy_ns .*\n/, ""], [/jobs .*\n/, ""], [/pstate .*\n/, ""], [/util1 .*\n/, ""], ["util1 50", "util1 x"], ["util1 50", "util1 101"], ["util1 50", "util1 9\nutil1 50"], ["pstate 8", "pstate 8\npstate 0003"]]) {
+    const bad = good.replace(from, to);
+    assert.notEqual(bad, good);
+    assert.throws(() => parseStats(bad), /agx_stats/, bad);
+  }
   const fails = (steps, why, options) => assert.rejects(watched(t, steps, options), (e) => e.message === "Incomplete GPU sampling" && why.test(e.cause.message));
   const gone = Error("ENOENT");
   for (const timed of [true, false]) {
@@ -283,7 +329,7 @@ test("scheduled attempts close before resting, including warm-ups and retries, w
         return origins.length > first + 2 ? change(p) : [p];
       };
       // On a clock at a tenth of the speed, so a busy computer isn't taken for missing readings.
-      const slowly = (visit, options) => watchGpu((mark) => visit((name, at) => mark(name, at / 10)), { ...options, read: () => gpu, now: () => performance.now() / 10 });
+      const slowly = (visit, options) => watchGpu((mark) => visit((name, at) => mark(name, at / 10)), { ...options, read: () => gpu(), now: () => performance.now() / 10 });
       return measure(["fr/paris"], undefined, (attempt) => pacedVisit(() => attempt(slowly), async () => {}));
     };
     const quiet = t.mock.method(console, "error", () => {}), before = origins.length;

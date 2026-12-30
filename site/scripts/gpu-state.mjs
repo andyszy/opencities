@@ -7,13 +7,18 @@ const STATS = "/sys/devices/platform/soc/206400000.gpu/agx_stats";
 const EVERY = 10, MOST = 2000, MOST_TIMED = 100;
 /** In a timed part, this long without a reading, about one frame, could hide a low moment that matters. So it counts as low. */
 const UNSEEN = 25;
+/** The chip draws every frame of a flight. Totals that stand still this long there, or for all of a shorter one, can't tell work from rest. */
+const STILL = 1000;
 /**
  * How much low time spoils a timed part. In a flight it is any at all: one slower frame can move its p50 or p95, wherever it falls, and one visit can
  * turn a verdict that needs every pair to agree. The opening starts on a chip that wakes from its rest, so there it takes 100 ms, and less is only logged.
  */
 const spoils = ({ name, low }) => name === "opens" ? low >= 100 : low > 0;
 
-/** Reads "util1 99" and "pstate 3". Throws unless each is there exactly once. */
+/** Low or unseen time, readings that only looked low, or totals that told little: each may explain a number later, also when the visit is kept. */
+const worthLogging = ({ low, frozen, still }) => low > 0 || frozen || still >= MOST_TIMED;
+
+/** Reads lines such as "util1 99". Throws unless each is there exactly once. `busy` and `jobs` are running totals. */
 export function parseStats(text) {
   const read = (name) => {
     const found = [...text.matchAll(new RegExp(`^[ \\t]*${name}[ \\t]+(\\d+)[ \\t]*$`, "gm"))];
@@ -22,7 +27,7 @@ export function parseStats(text) {
   };
   const util = read("util1"), pstate = read("pstate");
   if (util > 100) throw Error(`Impossible util1 in agx_stats: ${util}`);
-  return { util, pstate };
+  return { util, pstate, busy: read("busy_ns"), jobs: read("jobs") };
 }
 
 /** What the readings looked like in each part with a low one or with unseen time, and when the low ones came, for the log. */
@@ -37,19 +42,22 @@ function describe(readings, parts, began) {
     return !before ? "loading" : from <= (before.to ?? Infinity) ? before.name : `after ${before.name}`;
   };
   return [...Map.groupBy(readings, whereIs)].flatMap(([where, all]) => {
-    const low = all.filter((r) => r.low), rest = all.filter((r) => !r.low), part = parts.find((p) => p.name === where);
-    if (!low.length && !part?.low) return [];
+    const part = parts.find((p) => p.name === where), frozen = all.filter((r) => r.frozen), low = all.filter((r) => r.low), rest = all.filter((r) => !r.low && !r.frozen);
+    if (!low.length && !(part && worthLogging(part))) return [];
     const times = [];
     all.forEach((r, i) => { if (r.low) all[i - 1]?.low ? times.at(-1).push(r) : times.push([r]); });
     // Every time in a timed part, because those decide. The others may come by the hundred.
     const shown = part ? times : times.slice(0, 8), states = (list) => `util1 ${span(list, (r) => r.util)}, pstate ${span(list, (r) => r.pstate)}`;
-    return `\n  ${where}: ${low.length} of ${all.length} readings low${low.length ? `, ${states(low)}` : ""}${rest.length ? `; the others ${states(rest)}` : ""}`
+    return `\n  ${where}: ${low.length} of ${all.length} readings low${low.length ? `, ${states(low)}` : ""}${frozen.length ? `; ${frozen.length} looked low without new work, ${states(frozen)}` : ""}`
+      + (rest.length ? `; the others ${states(rest)}` : "")
+      + `; new work in ${all.filter((r) => r.rose).length}, ${Math.round((all.at(-1).busy - all[0].busy) / 1e6)} ms and ${all.at(-1).jobs - all[0].jobs} jobs`
       + (low.length ? `; low at ${shown.map((t) => span(t, (r) => seconds(r.to))).join(", ")} s${times.length > shown.length ? ` and ${times.length - shown.length} more times` : ""}` : "");
   }).join("");
 }
 
 /**
  * Reads the chip's state during a visit and says whether it was low in a timed part, where that can change its numbers.
+ * At rest agx_stats keeps its last values, which can look busy and low, so a reading is only low if the chip worked since the one before.
  * The visit gets a function to call with a part's name when its clock starts, and with "" when it stops. It can hear about them late, so it also takes
  * when that was, on the clock of `now`. A time still to come is refused. Low readings anywhere else are only logged.
  * It returns at the end of the first spoiled part, and the caller closes the whole browser before another attempt.
@@ -57,32 +65,41 @@ function describe(readings, parts, began) {
  */
 export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8"), now = () => performance.now(), name = "a visit", timed = true } = {}) {
   const began = now(), readings = [], parts = [], stop = Promise.withResolvers();
-  let part, spoiled = false, over = false, problem;
+  let part, spoiled = false, over = false, problem, worked = began;
   const fail = (e) => { problem ??= e; stop.resolve(); };
   const missing = (ms, where) => Error(`No GPU reading for ${Math.round(ms)} ms${where}`);
   const sample = () => {
     // A slow read could have seen the chip at any moment between these two.
     const from = now();
     try {
-      const { util, pstate } = parseStats(read()), to = now(), gap = to - (readings.at(-1) ?? { from }).from;
-      readings.push({ from, to, util, pstate, low: util >= 95 && pstate <= 3 });
+      const is = parseStats(read()), to = now(), before = readings.at(-1) ?? { ...is, from }, gap = to - before.from;
+      const rose = is.busy > before.busy || is.jobs > before.jobs, looksLow = is.util >= 95 && is.pstate <= 3;
+      // The totals may rise less often than we read them. Then this reading is also about the busy time that they add, back to when they last rose.
+      const since = Math.min(before.from, Math.max(worked, to - (is.busy - before.busy) / 1e6));
+      if (rose) worked = from;
+      readings.push({ ...is, from, to, since, rose, low: looksLow && rose, frozen: looksLow && !rose });
       if (gap >= MOST) fail(missing(gap, ""));
     } catch (e) { fail(e); }
   };
   /** Nobody knows the state between two readings. It counts as low when either of them was low during this part, or when they are far apart. */
   const judge = () => {
     const wasLow = (r) => r.low && r.to >= part.from && r.from <= part.to;
-    let counted = part.from;
+    let counted = part.from, moved = part.from;
     for (let i = 1; i < readings.length; i++) {
       const a = readings[i - 1], b = readings[i], from = Math.max(a.from, part.from), to = Math.min(b.to, part.to), inside = to - from;
       if (inside < 0) continue;
       if (inside > part.gap) [part.gap, part.gapAt] = [inside, from];
+      if (b.frozen && b.from <= part.to) part.frozen = true;
+      // An opening may well rest, but a flight never does.
+      if (part.name !== "opens" && (b.rose || b.to >= part.to)) part.still = Math.max(part.still, to - moved);
+      if (b.rose) moved = b.from;
       if (inside < UNSEEN && !wasLow(a) && !wasLow(b)) continue;
-      part.low += to - Math.max(a.from, counted);
+      part.low += to - Math.max(wasLow(b) ? b.since : a.from, counted);
       counted = to;
     }
     if (!timed) return;
     if (part.gap >= MOST_TIMED) fail(missing(part.gap, ` (${part.name})`));
+    else if (part.still >= Math.min(STILL, part.to - part.from)) fail(Error(`busy_ns and jobs stood still for ${Math.round(part.still)} ms (${part.name})`));
     else if (spoils(part)) stop.resolve(spoiled = true);
   };
   const mark = (next, at = now()) => {
@@ -91,7 +108,7 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
     if (problem) return;
     const edge = part ? part.from : parts.at(-1)?.to ?? began;
     if (Boolean(next) === Boolean(part) || !(at >= edge && at <= readings.at(-1).to)) return fail(Error(`Timed parts out of order: "${next}" after "${part?.name ?? ""}", ${at - edge} ms later`));
-    if (next) parts.push(part = { name: next, from: at, low: 0, gap: 0 });
+    if (next) parts.push(part = { name: next, from: at, low: 0, frozen: false, gap: 0, still: 0 });
     else {
       part.to = at;
       judge();
@@ -99,8 +116,9 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
     }
   };
   const tenths = (ms) => Math.floor(ms * 10) / 10;
-  const log = (state) => console.error(`GPU in ${name}: ${state}${parts.filter((p) => p.low).map((p) => `, low or unseen for about ${tenths(p.low)} of the ${tenths(p.to - p.from)} ms of ${p.name}`
-    + (p.gap >= UNSEEN ? ` with up to ${tenths(p.gap)} ms between readings, at ${Math.round(p.gapAt - began) / 1000} s` : "")).join("")}${describe(readings, parts, began)}`);
+  const log = (state) => console.error(`GPU in ${name}: ${state}${parts.map((p) => (p.low ? `, low or unseen for about ${tenths(p.low)} of the ${tenths(p.to - p.from)} ms of ${p.name}` : "")
+    + (p.low && p.gap >= UNSEEN ? ` with up to ${tenths(p.gap)} ms between readings, at ${Math.round(p.gapAt - began) / 1000} s` : "")
+    + (p.still >= MOST_TIMED ? `, no new work for up to ${tenths(p.still)} ms of ${p.name}` : "")).join("")}${describe(readings, parts, began)}`);
   sample();
   const timer = setInterval(sample, EVERY);
   let result;
@@ -116,7 +134,7 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
     throw Error("Incomplete GPU sampling", { cause: problem });
   }
   if (spoiled) log("discarded");
-  else if (readings.some((r) => r.low) || parts.some((p) => p.low)) log(timed ? "kept" : "a warm-up, so not judged");
+  else if (readings.some((r) => r.low) || parts.some(worthLogging)) log(timed ? "kept" : "a warm-up, so not judged");
   return spoiled ? { lowState: true } : { ...result, lowState: false };
 }
 
