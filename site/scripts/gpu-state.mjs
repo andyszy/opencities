@@ -16,7 +16,7 @@ const spoils = ({ name, low }) => name === "opens" ? low >= 100 : low > 0;
 /** Reads "util1 99" and "pstate 3". Throws unless each is there exactly once. */
 export function parseStats(text) {
   const read = (name) => {
-    const found = [...text.matchAll(new RegExp(`^[ \\t]*${name}[ \\t]+(\\d{1,3})[ \\t]*$`, "gm"))];
+    const found = [...text.matchAll(new RegExp(`^[ \\t]*${name}[ \\t]+(\\d+)[ \\t]*$`, "gm"))];
     if (found.length !== 1) throw Error(`No single ${name} in agx_stats`);
     return Number(found[0][1]);
   };
@@ -25,7 +25,7 @@ export function parseStats(text) {
   return { util, pstate };
 }
 
-/** What the low readings looked like in each part, and when they came, for the log. */
+/** What the readings looked like in each part with a low one or with unseen time, and when the low ones came, for the log. */
 function describe(readings, parts, began) {
   const seconds = (ms) => Math.round(ms - began) / 1000;
   const span = (list, read) => {
@@ -37,15 +37,14 @@ function describe(readings, parts, began) {
     return !before ? "loading" : from <= (before.to ?? Infinity) ? before.name : `after ${before.name}`;
   };
   return [...Map.groupBy(readings, whereIs)].flatMap(([where, all]) => {
-    const low = all.filter((r) => r.low), rest = all.filter((r) => !r.low);
-    if (!low.length) return [];
+    const low = all.filter((r) => r.low), rest = all.filter((r) => !r.low), part = parts.find((p) => p.name === where);
+    if (!low.length && !part?.low) return [];
     const times = [];
     all.forEach((r, i) => { if (r.low) all[i - 1]?.low ? times.at(-1).push(r) : times.push([r]); });
     // Every time in a timed part, because those decide. The others may come by the hundred.
-    const shown = parts.some((part) => part.name === where) ? times : times.slice(0, 8);
-    return `\n  ${where}: ${low.length} of ${all.length} readings low, util1 ${span(low, (r) => r.util)}, pstate ${span(low, (r) => r.pstate)}`
-      + (rest.length ? `; the others util1 ${span(rest, (r) => r.util)}, pstate ${span(rest, (r) => r.pstate)}` : "")
-      + `; low at ${shown.map((t) => span(t, (r) => seconds(r.to))).join(", ")} s${times.length > shown.length ? ` and ${times.length - shown.length} more times` : ""}`;
+    const shown = part ? times : times.slice(0, 8), states = (list) => `util1 ${span(list, (r) => r.util)}, pstate ${span(list, (r) => r.pstate)}`;
+    return `\n  ${where}: ${low.length} of ${all.length} readings low${low.length ? `, ${states(low)}` : ""}${rest.length ? `; the others ${states(rest)}` : ""}`
+      + (low.length ? `; low at ${shown.map((t) => span(t, (r) => seconds(r.to))).join(", ")} s${times.length > shown.length ? ` and ${times.length - shown.length} more times` : ""}` : "");
   }).join("");
 }
 
@@ -128,9 +127,9 @@ export async function pacedVisit(attempt, rest = sleep) {
     const result = await attempt(watchGpu);
     if (result.lowState === false) return result;
     if (result.lowState !== true) throw Error("A visit has no GPU samples");
-    console.error("Low GPU state while timing; discarded attempt", i + 1);
+    console.error("GPU low or unseen while timing; discarded attempt", i + 1);
   }
-  throw Error("GPU stayed low after two retries");
+  throw Error("GPU stayed low or unseen after two retries");
 }
 
 /** Was any of these visits flagged? Throws if one wasn't sampled. */

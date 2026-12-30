@@ -227,9 +227,11 @@ compressed files.
 The graphics chip is low when it is busy but slow: `util1 >= 95` and `pstate <= 3`. That
 only spoils a visit while something is being timed, so only the timed parts count: the
 opening, and each flight of the route. The chip is read about every 10 ms through the whole
-visit. The page says when each clock started and stopped, by its own clock, so a message that
-arrives late changes nothing. Its clock is compared with ours five times at the start of the
-visit. If none of those takes less than 20 ms, the measurement stops.
+visit. The page says when each clock started and stopped, by its own clock, so it matters
+little when that message arrives. Its clock is compared with ours five times at the start of
+the visit, and the quickest answer counts. A part is taken as that much longer, half a
+millisecond on a test machine, so a low reading that close to a flight can spoil it too. If
+no answer takes less than 20 ms, the measurement stops.
 
 - **One low reading spoils a flight.** One slower frame can move its p50 or p95, and one
   visit can turn a verdict that needs every pair to agree.
@@ -239,13 +241,14 @@ visit. If none of those takes less than 20 ms, the measurement stops.
 - **A warm-up is never spoiled,** because nobody keeps its numbers.
 
 The time between two readings counts as low when either of them was low during that part. It
-also counts as low when they are 25 ms or more apart, about one frame, because nobody saw the
-chip in between. So a visit can be spoiled without a low reading, and the log then says how
-far apart they were. A dip shorter than that can be missed.
+also counts as low when 25 ms or more of it, about one frame, falls in that part, because
+nobody saw the chip then. So a visit can be spoiled without a low reading. The log then says
+`0 of` its readings were low and how far apart they were: look at what kept the processor
+busy, not at the graphics chip. A dip shorter than that can be missed.
 
 A spoiled visit stops at the end of that part. Close the browser, rest and repeat the same
 side in the same pair, at most twice. Persistent low state or missing readings stop the
-measurement without a report. Readings are missing after 100 ms without one in a timed part,
+measurement without a report. Readings are missing after 100 ms of a timed part without one,
 or 2 seconds elsewhere and in warm-ups. A problem on the page, or a start or stop that is
 missing, out of order or at an impossible time, stops the measurement too, also when the chip
 was low. Only a visit that was already discarded isn't checked any further.

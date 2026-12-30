@@ -113,7 +113,7 @@ test("a moment without readings counts as low, because it could hide one", async
   assert.equal((await gap(14)).lowState, false);
   const blind = await gap(15);
   assert.equal(blind.lowState, true);
-  assert.match(blind.log, /: discarded, low or unseen for about 25 of the 415 ms of turn with up to 25 ms between readings, at 5\.6 s$/);
+  assert.match(blind.log, /: discarded, low or unseen for about 25 of the 415 ms of turn with up to 25 ms between readings, at 5\.6 s\n  turn: 0 of 43 readings low; the others util1 97, pstate 4$/);
   // At the very start or end of a flight too, where the readings around it are outside.
   assert.equal((await watched(t, route({ turn: { skip: 90, ago: 90, ms: 3000 } }))).lowState, true);
   assert.equal((await watched(t, [...route().slice(0, 3), { skip: 90, part: "", ms: 500 }, ...route().slice(4)])).lowState, true);
@@ -121,7 +121,7 @@ test("a moment without readings counts as low, because it could hide one", async
   const both = (skip) => watched(t, route({ opens: [{ ms: 100 }, { ms: 40, gpu: low }, { ms: 100 }, { skip, ms: 100 }] }));
   assert.match((await both(30)).log, /: kept, low or unseen for about 90 of the 370 ms of opens with up to 40 ms between readings, at 0\.24 s\n  opens: 4 of/);
   assert.equal((await both(40)).lowState, true);
-  assert.match((await gap(20, "opens")).log, /: kept, low or unseen for about 30 of the 420 ms of opens with up to 30 ms between readings, at 0\.2 s$/);
+  assert.match((await gap(20, "opens")).log, /: kept, low or unseen for about 30 of the 420 ms of opens with up to 30 ms between readings, at 0\.2 s\n  opens: 0 of/);
 });
 
 test("only GPU interruptions get a bounded retry, with a rest before every attempt", async () => {
@@ -134,14 +134,14 @@ test("only GPU interruptions get a bounded retry, with a rest before every attem
   assert.deepEqual(events, [10000, "visit", 10000, "visit"]);
   assert.deepEqual(result, { lowState: false, opens: 6000 });
   tries = 0;
-  await assert.rejects(pacedVisit(async () => { tries++; return { lowState: true }; }, rest), /stayed low/);
+  await assert.rejects(pacedVisit(async () => { tries++; return { lowState: true }; }, rest), /stayed low or unseen/);
   assert.equal(tries, 3);
   await assert.rejects(pacedVisit(async () => ({}), rest), /no GPU samples/);
   await assert.rejects(pacedVisit(async () => { throw Error("Incomplete GPU sampling"); }, rest), /Incomplete GPU sampling/);
 });
 
 test("missing or incomplete samples stop the measurement", { timeout: 10_000 }, async (t) => {
-  for (const bad of ["", "util1 99\n", "pstate 3\n", "util1 x\npstate 3\n", "util1 101\npstate 3\n", "util1 9\nutil1 99\npstate 3\n"]) assert.throws(() => parseStats(bad), /agx_stats/, bad);
+  for (const bad of ["", "util1 99\n", "pstate 3\n", "util1 x\npstate 3\n", "util1 101\npstate 3\n", "util1 9\nutil1 99\npstate 3\n", "util1 97\npstate 4\npstate 0003\n"]) assert.throws(() => parseStats(bad), /agx_stats/, bad);
   const fails = (steps, why, options) => assert.rejects(watched(t, steps, options), (e) => e.message === "Incomplete GPU sampling" && why.test(e.cause.message));
   const gone = Error("ENOENT");
   for (const timed of [true, false]) {
