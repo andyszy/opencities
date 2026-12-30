@@ -97,8 +97,15 @@ async function visit(browser, site, place, part) {
     }
   }, countsOnly);
   const marks = [];
+  let late = 0;
   if (part) {
-    wire.on("Runtime.bindingCalled", ({ name, payload }) => { if (name === "timedPart") { marks.push(payload); part(payload); } });
+    wire.on("Runtime.bindingCalled", ({ name, payload }) => {
+      if (name !== "timedPart") return;
+      const [mark, sent] = payload.split(" ");
+      late = Math.max(late, Math.abs(Date.now() - sent));
+      marks.push(mark);
+      part(mark);
+    });
     // Without this, Chrome tells this wire nothing. Playwright's own wire has it on for every page already.
     await wire.send("Runtime.enable");
     await wire.send("Runtime.addBinding", { name: "timedPart" });
@@ -107,7 +114,7 @@ async function visit(browser, site, place, part) {
   if (phone) await wire.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   const result = await page.evaluate(async ({ place, STEPS, WARM, raf, walk }) => {
     document.body.innerHTML = '<div id="city" style="position:fixed;inset:0"></div>';
-    const mark = window.timedPart ?? (() => {});
+    const tell = window.timedPart, today = Date.now, mark = (name) => tell?.(`${name} ${today()}`);
     delete window.timedPart;
     const { mountCity } = await import("/opencities.js"), m = window.measured;
     const request = requestAnimationFrame.bind(window), frame = () => new Promise(request);
@@ -182,6 +189,8 @@ async function visit(browser, site, place, part) {
     await wire.send("Runtime.evaluate", { expression: "0" });
     const due = ["opens", ...Object.keys(result.parts)].flatMap((name) => [name, ""]);
     if (marks.join() !== due.join()) throw Error(`The timed parts came as "${marks.join()}", not "${due.join()}"`);
+    // A mark that waited says nothing about when its clock started. Both sides read the same computer's clock.
+    if (!(late < 100)) throw Error(`A timed part was announced ${late} ms late`);
   }
   await context.close();
   if (problems.length) throw Error(problems.join("; "));

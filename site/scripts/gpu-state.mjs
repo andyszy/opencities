@@ -4,12 +4,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const STATS = "/sys/devices/platform/soc/206400000.gpu/agx_stats";
 /** Milliseconds between two readings, and how long without one is too long. A timed part needs far more of them, because some last only a third of a second. */
-const LOOSE = { every: 1000, most: 2000 }, CLOSE = { every: 10, most: 200 };
+const LOOSE = { every: 1000, most: 2000 }, CLOSE = { every: 10, most: 100 };
 /**
- * How much low time spoils a timed part. The slowest 6 of 120 frames set its published p95, wherever they fall, so 5% of its time is enough and
- * it needn't be in a row. The opening starts on a chip that wakes from its rest and climbs, on every visit alike, so there it takes 100 ms.
+ * How much low time spoils a timed part. In a flight it is any at all: one slower frame can move its p50 or p95, wherever it falls, and one visit can
+ * turn a verdict that needs every pair to agree. The opening starts on a chip that wakes from its rest, so there it takes 100 ms, and less is only logged.
  */
-const spoils = ({ name, low, took }) => low > 0 && low >= (name === "opens" ? 100 : took * 0.05);
+const spoils = ({ name, low }) => name === "opens" ? low >= 100 : low > 0;
 
 /** Reads "util1 99" and "pstate 3". Throws unless each is there exactly once. */
 export function parseStats(text) {
@@ -31,20 +31,24 @@ function describe(readings) {
   };
   return [...Map.groupBy(readings, (r) => r.where)].flatMap(([where, all]) => {
     const low = all.filter((r) => r.low), rest = all.filter((r) => !r.low);
-    return low.length ? `\n  ${where}: ${low.length} of ${all.length} readings low, at ${span(low, "at")} s, util1 ${span(low, "util")}, pstate ${span(low, "pstate")}`
-      + (rest.length ? `; the others util1 ${span(rest, "util")}, pstate ${span(rest, "pstate")}` : "") : [];
+    if (!low.length) return [];
+    const times = [];
+    all.forEach((r, i) => { if (r.low) all[i - 1]?.low ? times.at(-1).push(r) : times.push([r]); });
+    return `\n  ${where}: ${low.length} of ${all.length} readings low, util1 ${span(low, "util")}, pstate ${span(low, "pstate")}`
+      + (rest.length ? `; the others util1 ${span(rest, "util")}, pstate ${span(rest, "pstate")}` : "")
+      + `; low at ${times.slice(0, 8).map((t) => span(t, "at")).join(", ")} s${times.length > 8 ? ` and ${times.length - 8} more times` : ""}`;
   }).join("");
 }
 
 /**
- * Reads the chip's state during a visit and says whether it was low for long enough in a timed part to change its numbers.
+ * Reads the chip's state during a visit and says whether it was low in a timed part, where that can change its numbers.
  * The visit gets a function to call with a part's name when its clock starts, and with "" when it stops. Low readings anywhere else are only logged.
  * It returns at the end of the first spoiled part, and the caller closes the whole browser before another attempt.
  * With `timed` false, as for a warm-up whose numbers nobody keeps, nothing is spoiled. Missing readings always throw.
  */
 export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8"), now = () => performance.now(), name = "a visit", timed = true } = {}) {
-  const began = now(), readings = [], stop = Promise.withResolvers();
-  let last = began, where = "loading", part, parts = 0, wasLow = false, spoiled, problem, timer, over = false;
+  const began = now(), readings = [], parts = [], stop = Promise.withResolvers();
+  let last = began, where = "loading", part, wasLow = false, spoiled, problem, timer, over = false;
   const pace = () => timed && part ? CLOSE : LOOSE;
   const onTime = () => {
     const at = now(), gap = at - last;
@@ -72,14 +76,14 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
     if (next) part = { name: next, from: last, low: 0 };
     else if (part) {
       part.took = last - part.from;
-      if (timed && spoils(part)) stop.resolve(spoiled = part);
+      if (timed && spoils(part)) stop.resolve(spoiled = true);
       where = `after ${part.name}`;
+      parts.push(part);
       part = undefined;
-      parts++;
     }
     timer = setInterval(sample, pace().every);
   };
-  const log = (state) => console.error(`GPU in ${name}: ${state}${describe(readings)}`);
+  const log = (state) => console.error(`GPU in ${name}: ${state}${parts.filter((p) => p.low).map((p) => `, low for about ${Math.round(p.low)} of the ${Math.round(p.took)} ms of ${p.name}`).join("")}${describe(readings)}`);
   sample();
   timer = setInterval(sample, LOOSE.every);
   let result;
@@ -88,13 +92,13 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
   finally { over = true; clearInterval(timer); }
   if (!spoiled) {
     onTime();
-    if (part || !parts) problem ??= Error(part ? `The end of ${part.name} is missing` : "No timed part was seen");
+    if (part || !parts.length) problem ??= Error(part ? `The end of ${part.name} is missing` : "No timed part was seen");
   }
   if (problem) {
     log(problem.message);
     throw Error("Incomplete GPU sampling", { cause: problem });
   }
-  if (spoiled) log(`discarded, low for ${Math.round(spoiled.low)} of the ${Math.round(spoiled.took)} ms of ${spoiled.name}`);
+  if (spoiled) log("discarded");
   else if (readings.some((r) => r.low)) log(timed ? "kept" : "a warm-up, so not judged");
   return spoiled ? { lowState: true } : { ...result, lowState: false };
 }
