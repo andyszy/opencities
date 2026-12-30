@@ -78,11 +78,8 @@ export function serve(root) {
 async function visit(browser, site, place, part) {
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false, ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) });
   const page = await context.newPage(), wire = await context.newCDPSession(page), problems = [];
-  // With a schedule, a problem ends the visit at once. Otherwise the visit could be repeated for the chip's sake and the problem forgotten.
-  const halt = Promise.withResolvers(), trouble = (text) => { problems.push(text); if (part) halt.reject(Error(text)); };
-  halt.promise.catch(() => {});
-  page.on("pageerror", (e) => trouble(e.message));
-  page.on("console", (m) => { if (/THREE.WebGLProgram|WebGL: INVALID|Street sign font:/.test(m.text())) trouble(m.text()); });
+  page.on("pageerror", (e) => problems.push(e.message));
+  page.on("console", (m) => { if (/THREE.WebGLProgram|WebGL: INVALID|Street sign font:/.test(m.text())) problems.push(m.text()); });
   await page.addInitScript((skip) => {
     // London's map squares can fill the default list before the first street request.
     performance.setResourceTimingBufferSize(4000);
@@ -103,12 +100,13 @@ async function visit(browser, site, place, part) {
   let heard = 0, ahead, trip = Infinity;
   if (part) {
     wire.on("Runtime.bindingCalled", ({ name, payload }) => {
-      if (name !== "timedPart") return;
-      const [, mark, at] = /^(\w*) (\d+(?:\.\d+)?)$/.exec(payload) ?? [];
-      if (mark === undefined || mark !== due[heard]) {
-        trouble(`A timed part came as "${payload}", not "${due[heard]}"`);
-        heard = NaN;
-      } else { heard++; part(mark, Number(at) + ahead + (mark ? 0 : trip)); }
+      // After a problem no part is judged, so a low chip can't turn it into a retry.
+      if (name !== "timedPart" || problems.length) return;
+      const now = performance.now(), [, mark, at] = /^(\w*) (\d+(?:\.\d+)?)$/.exec(payload) ?? [], when = Number(at) + ahead;
+      // Nothing is heard before it happens. Chrome rounds its clock, so allow a millisecond.
+      if (mark === undefined || mark !== due[heard] || !(when <= now + 1)) return problems.push(`A timed part came as "${payload.slice(0, 80)}", not "${due[heard]}" by ${now - ahead}`);
+      heard++;
+      part(mark, Math.min(when + (mark ? 0 : trip), now));
     });
     // Without this, Chrome tells this wire nothing. Playwright's own wire has it on for every page already.
     await wire.send("Runtime.enable");
@@ -123,7 +121,7 @@ async function visit(browser, site, place, part) {
     if (took < trip) { trip = took; ahead = asked - there; }
   }
   if (part && !(trip < 20)) throw Error(`The page's clock can't be compared: an answer took ${trip} ms`);
-  const result = await Promise.race([halt.promise, page.evaluate(async ({ place, STEPS, WARM, raf, walk }) => {
+  const result = await page.evaluate(async ({ place, STEPS, WARM, raf, walk }) => {
     document.body.innerHTML = '<div id="city" style="position:fixed;inset:0"></div>';
     const tell = window.timedPart, mark = (name) => tell?.(`${name} ${performance.now()}`);
     delete window.timedPart;
@@ -194,11 +192,11 @@ async function visit(browser, site, place, part) {
     }
     const assets = performance.getEntriesByType("resource").filter((r) => /\/(street|signs|road-facts)\.json$/.test(r.name) && r.decodedBodySize && r.responseStatus === 200).map((r) => r.name.split("/").pop());
     return { opens, chip, parts, buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight], assets, plate: m.plate };
-  }, { place, STEPS, WARM, raf, walk })]);
+  }, { place, STEPS, WARM, raf, walk });
   if (part) {
     // An answer on the same wire comes after every mark sent before it.
     await wire.send("Runtime.evaluate", { expression: "0" });
-    if (heard !== due.length) throw Error(problems[0] ?? `Only ${heard} of ${due.length} starts and stops of timed parts came`);
+    if (!problems.length && heard !== due.length) throw Error(`Only ${heard} of ${due.length} starts and stops of timed parts came`);
   }
   await context.close();
   if (problems.length) throw Error(problems.join("; "));

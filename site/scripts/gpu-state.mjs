@@ -5,6 +5,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 const STATS = "/sys/devices/platform/soc/206400000.gpu/agx_stats";
 /** Milliseconds between two readings, and how long without one is too long: anywhere in a visit, and in a timed part. */
 const EVERY = 10, MOST = 2000, MOST_TIMED = 100;
+/** In a timed part, this long without a reading, about one frame, could hide a low moment that matters. So it counts as low. */
+const UNSEEN = 25;
 /**
  * How much low time spoils a timed part. In a flight it is any at all: one slower frame can move its p50 or p95, wherever it falls, and one visit can
  * turn a verdict that needs every pair to agree. The opening starts on a chip that wakes from its rest, so there it takes 100 ms, and less is only logged.
@@ -50,7 +52,7 @@ function describe(readings, parts, began) {
 /**
  * Reads the chip's state during a visit and says whether it was low in a timed part, where that can change its numbers.
  * The visit gets a function to call with a part's name when its clock starts, and with "" when it stops. It can hear about them late, so it also takes
- * when that was, on the clock of `now`. Low readings anywhere else are only logged.
+ * when that was, on the clock of `now`. A time still to come is refused. Low readings anywhere else are only logged.
  * It returns at the end of the first spoiled part, and the caller closes the whole browser before another attempt.
  * With `timed` false, as for a warm-up whose numbers nobody keeps, nothing is spoiled. Missing readings always throw.
  */
@@ -68,14 +70,15 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
       if (gap >= MOST) fail(missing(gap, ""));
     } catch (e) { fail(e); }
   };
-  /** Nobody knows the state between two readings. It counts as low when either of them is. */
+  /** Nobody knows the state between two readings. It counts as low when either of them was low during this part, or when they are far apart. */
   const judge = () => {
+    const wasLow = (r) => r.low && r.to >= part.from && r.from <= part.to;
     let counted = part.from;
     for (let i = 1; i < readings.length; i++) {
-      const a = readings[i - 1], b = readings[i], to = Math.min(b.to, part.to), inside = to - Math.max(a.from, part.from);
+      const a = readings[i - 1], b = readings[i], from = Math.max(a.from, part.from), to = Math.min(b.to, part.to), inside = to - from;
       if (inside < 0) continue;
-      part.gap = Math.max(part.gap, inside);
-      if (!a.low && !b.low) continue;
+      if (inside > part.gap) [part.gap, part.gapAt] = [inside, from];
+      if (inside < UNSEEN && !wasLow(a) && !wasLow(b)) continue;
       part.low += to - Math.max(a.from, counted);
       counted = to;
     }
@@ -87,17 +90,18 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
     if (over || spoiled || problem) return;
     sample();
     if (problem) return;
-    const when = Math.min(at, readings.at(-1).to), edge = part ? part.from : parts.at(-1)?.to ?? began;
-    if (Boolean(next) === Boolean(part) || !(when >= edge)) return fail(Error(`Timed parts out of order: "${next}" after "${part?.name ?? ""}"`));
-    if (next) parts.push(part = { name: next, from: when, low: 0, gap: 0 });
+    const edge = part ? part.from : parts.at(-1)?.to ?? began;
+    if (Boolean(next) === Boolean(part) || !(at >= edge && at <= readings.at(-1).to)) return fail(Error(`Timed parts out of order: "${next}" after "${part?.name ?? ""}", ${at - edge} ms later`));
+    if (next) parts.push(part = { name: next, from: at, low: 0, gap: 0 });
     else {
-      part.to = when;
+      part.to = at;
       judge();
       part = undefined;
     }
   };
   const tenths = (ms) => Math.floor(ms * 10) / 10;
-  const log = (state) => console.error(`GPU in ${name}: ${state}${parts.filter((p) => p.low).map((p) => `, low for about ${tenths(p.low)} of the ${tenths(p.to - p.from)} ms of ${p.name}`).join("")}${describe(readings, parts, began)}`);
+  const log = (state) => console.error(`GPU in ${name}: ${state}${parts.filter((p) => p.low).map((p) => `, low or unseen for about ${tenths(p.low)} of the ${tenths(p.to - p.from)} ms of ${p.name}`
+    + (p.gap >= UNSEEN ? ` with up to ${tenths(p.gap)} ms between readings, at ${Math.round(p.gapAt - began) / 1000} s` : "")).join("")}${describe(readings, parts, began)}`);
   sample();
   const timer = setInterval(sample, EVERY);
   let result;
@@ -113,7 +117,7 @@ export async function watchGpu(visit, { read = () => readFileSync(STATS, "utf8")
     throw Error("Incomplete GPU sampling", { cause: problem });
   }
   if (spoiled) log("discarded");
-  else if (readings.some((r) => r.low)) log(timed ? "kept" : "a warm-up, so not judged");
+  else if (readings.some((r) => r.low) || parts.some((p) => p.low)) log(timed ? "kept" : "a warm-up, so not judged");
   return spoiled ? { lowState: true } : { ...result, lowState: false };
 }
 

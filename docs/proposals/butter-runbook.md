@@ -227,8 +227,9 @@ compressed files.
 The graphics chip is low when it is busy but slow: `util1 >= 95` and `pstate <= 3`. That
 only spoils a visit while something is being timed, so only the timed parts count: the
 opening, and each flight of the route. The chip is read about every 10 ms through the whole
-visit. The page says when each clock started and stopped, by its own clock, so it doesn't
-matter when that message arrives. Its clock is compared with ours at the start of the visit.
+visit. The page says when each clock started and stopped, by its own clock, so a message that
+arrives late changes nothing. Its clock is compared with ours five times at the start of the
+visit. If none of those takes less than 20 ms, the measurement stops.
 
 - **One low reading spoils a flight.** One slower frame can move its p50 or p95, and one
   visit can turn a verdict that needs every pair to agree.
@@ -237,24 +238,26 @@ matter when that message arrives. Its clock is compared with ours at the start o
   Nobody has measured yet how long a healthy chip takes, so compare both sides in the log.
 - **A warm-up is never spoiled,** because nobody keeps its numbers.
 
-The time between two readings counts as low when either of them is. So a low reading up to
-about 10 ms before or after a flight spoils it too. A dip that falls between two readings can
-be missed.
+The time between two readings counts as low when either of them was low during that part. It
+also counts as low when they are 25 ms or more apart, about one frame, because nobody saw the
+chip in between. So a visit can be spoiled without a low reading, and the log then says how
+far apart they were. A dip shorter than that can be missed.
 
 A spoiled visit stops at the end of that part. Close the browser, rest and repeat the same
 side in the same pair, at most twice. Persistent low state or missing readings stop the
 measurement without a report. Readings are missing after 100 ms without one in a timed part,
 or 2 seconds elsewhere and in warm-ups. A problem on the page, or a start or stop that is
-missing or out of order, stops the measurement too, also when the chip was low.
+missing, out of order or at an impossible time, stops the measurement too, also when the chip
+was low. Only a visit that was already discarded isn't checked any further.
 Never retry for a slow time: a visit over twice its seven-visit median on any measure still
 invalidates the comparison.
 
-The log says what was seen in every visit with a low reading, kept or not. It lists every low
-time in a timed part, and the first eight elsewhere. The numbers in this example are made up,
-and `low` is also the name of the second flight:
+The log says what was seen in every visit with a low reading, or with time that counts as
+low, kept or not. It lists every low time in a timed part, and the first eight elsewhere. The
+numbers in this example are made up, and `low` is also the name of the second flight:
 
 ```
-GPU in fr/paris a 7: discarded, low for about 641.2 of the 3310.4 ms of turn
+GPU in fr/paris a 7: discarded, low or unseen for about 641.2 of the 3310.4 ms of turn
   loading: 812 of 5790 readings low, util1 96 to 99, pstate 2 to 3; the others util1 0 to 88, pstate 1 to 9; low at 12.004 to 19.96, 31.27 to 31.42 s
   turn: 63 of 330 readings low, util1 97 to 100, pstate 3; the others util1 97 to 100, pstate 4 to 7; low at 61.203 to 61.834 s
 ```
