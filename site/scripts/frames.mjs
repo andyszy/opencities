@@ -99,6 +99,8 @@ async function visit(browser, site, place, part) {
   const marks = [];
   if (part) {
     wire.on("Runtime.bindingCalled", ({ name, payload }) => { if (name === "timedPart") { marks.push(payload); part(payload); } });
+    // Without this, Chrome tells this wire nothing. Playwright's own wire has it on for every page already.
+    await wire.send("Runtime.enable");
     await wire.send("Runtime.addBinding", { name: "timedPart" });
   }
   await page.goto(`${site}/blank.html`);

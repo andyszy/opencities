@@ -115,7 +115,12 @@ test("scheduled attempts close before resting, including warm-ups and retries, w
     for (const payload of due) tell?.({ name: "timedPart", payload });
     return { opens: origins.length, chip: "Test", parts: { turn: part } };
   } };
-  const context = { newPage: async () => page, newCDPSession: async () => { tell = undefined; return { on: (_, fn) => { tell = fn; }, send: async () => {} }; }, close: async () => {} };
+  const context = { newPage: async () => page, newCDPSession: async () => {
+    // Like Chrome, it only tells a wire that turned Runtime on.
+    let hear, sent = [];
+    tell = (call) => { if (sent.join() === "Runtime.enable,Runtime.addBinding") hear(call); };
+    return { on: (_, fn) => { hear = fn; }, send: async (name) => { sent.push(name); } };
+  }, close: async () => {} };
   let active = false;
   globalThis.fakeBrowser = () => {
     assert.equal(active, false);
