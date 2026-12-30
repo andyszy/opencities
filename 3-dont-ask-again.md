@@ -31,7 +31,7 @@ A choice is a commit status on the first commit of `main`, because the site's Gi
 
 | Before Submit writes anything | When to ask a person, on a phone |
 | --- | --- |
-| ![Before Submit writes anything](https://raw.githubusercontent.com/andyszy/opencities/45145c457aa3e1bc88b57fcd4e001756e6e2454e/confirm.png) | ![When to ask a person, on a phone](https://raw.githubusercontent.com/andyszy/opencities/PICTURES/rules-phone.png) |
+| ![Before Submit writes anything](https://raw.githubusercontent.com/andyszy/opencities/45145c457aa3e1bc88b57fcd4e001756e6e2454e/confirm.png) | ![When to ask a person, on a phone](https://raw.githubusercontent.com/andyszy/opencities/45145c457aa3e1bc88b57fcd4e001756e6e2454e/rules-phone.png) |
 
 ![When to ask a person](https://raw.githubusercontent.com/andyszy/opencities/45145c457aa3e1bc88b57fcd4e001756e6e2454e/rules.png)
 
