@@ -1907,10 +1907,19 @@ export const treeFragment = /* glsl */ `
   }
 `;
 
+// Gusts adapted from Jetpack City, flora/skin.ts and index.ts, as in explore/leaves.ts.
+// Copyright (c) 2026 dannomayernotabot, MIT (see DATA-LICENSE.md).
+export const treeGust = /* glsl */ `
+  float treeGust(vec2 at, float t) { return 0.55 + 0.45 * sin(t * 0.37 + dot(at, vec2(0.021, 0.013))); }
+`;
+
 export const treeShadowVertex = /* glsl */ `
   ${tree}
   uniform vec3 uSun;
   varying float vDist;
+  #ifdef DAPPLED
+  varying vec3 vShade;
+  #endif
   void main() {
     mat2 turn;
     vec3 p = shaped(position);
@@ -1921,6 +1930,9 @@ export const treeShadowVertex = /* glsl */ `
     vec2 ray = uSun.xz / uSun.y, off = p.xz - aTree.xy;
     p.xz -= ray * (p.y - aGround.x - dot(aGround.yz, off)) / max(0.3, 1.0 - dot(aGround.yz, ray));
     p.y = aGround.x + dot(aGround.yz, p.xz - aTree.xy) + (aGround.x == 0.0 ? 0.0 : 0.5);
+    #ifdef DAPPLED
+    vShade = p;
+    #endif
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     vDist = -mv.z;
     gl_Position = projectionMatrix * mv;
@@ -1932,7 +1944,32 @@ export const treeShadowVertex = /* glsl */ `
 export const shadowFragment = /* glsl */ `
   uniform float uStorm; uniform float uFar; uniform float uDark; uniform vec3 uGround;
   varying float vDist;
-  void main() { gl_FragColor = vec4(vec3(0.13, 0.16, 0.24) * uGround, uDark * (1.0 - uStorm * 0.8) * (1.0 - smoothstep(uFar * 0.4, uFar, vDist))); }
+  #ifdef DAPPLED
+  varying vec3 vShade;
+  uniform vec4 uWalker;
+  uniform float uWind, uNight;
+  uniform highp sampler2D uDapple;
+  ${treeGust}
+  #endif
+  void main() {
+    float alpha = uDark * (1.0 - uStorm * 0.8) * (1.0 - smoothstep(uFar * 0.4, uFar, vDist));
+    #ifdef DAPPLED
+    if (uWalker.w > 0.0 && uNight < 1.0) {
+      // The same patch of ground must see the same gaps whichever crown wins the stencil.
+      vec2 p = vShade.xz;
+      vec2 dx = dFdx(p), dy = dFdy(p);
+      if (vDist < 24.0) {
+        float near = 1.0 - smoothstep(8.0, 24.0, distance(cameraPosition, vShade));
+        vec2 bend = sin(vec2(uWind * 1.7, uWind * 0.83) + mat2(1.3, -0.5, 0.7, 1.1) * p) * treeGust(p, uWind);
+        // 128 texels in eight metres. Filter by the ground footprint, not by the moving bend.
+        float level = 0.5 * log2(max(1.0, 256.0 * max(dot(dx, dx), dot(dy, dy))));
+        float light = textureLod(uDapple, (p - bend * 0.095) / 8.0, level).r;
+        alpha *= 1.0 + (0.139 - light) * near * (1.0 - uNight) * (1.0 - uStorm) * smoothstep(0.0, 12.0, uWalker.w);
+      }
+    }
+    #endif
+    gl_FragColor = vec4(vec3(0.13, 0.16, 0.24) * uGround, alpha);
+  }
 `;
 
 /** Streets around a person. `aRoad` is how far across, how far from the nearest crossing, half the road's width, and how far along. */
