@@ -28,3 +28,11 @@ The plazas beside the Flatiron Building and at Herald and Greeley Squares. Their
 ### Cobbled streets
 
 Which streets have stones comes from OpenStreetMap. New York's granite blocks are about 4 by 8 inches, says the [Historic Districts Council](http://hdc.org/wp-content/uploads/2017/08/HDC_Historic-Streetscape-Study-Lo-Res.pdf).
+
+### Flushing Line trains
+
+The [local](https://www.openstreetmap.org/relation/9699137) and [express](https://www.openstreetmap.org/relation/9720366) route relations in the New York OpenStreetMap extract (checked 2026-12-31) name the parent Metropolitan Transportation Authority (`Q1146109`) as operator. Only a Flushing route on the subway network selects these cars.
+
+Checked 2026-12-31. The [MTA's 7 line map](https://www.mta.info/maps/subway-line-maps/7-line) shows the local and express sharing elevated stops including Court Sq and Queensboro Plaza. The [MTA's Flushing Line report](https://web.archive.org/web/20140617081515/http://www.mta.info/news/2013/11/18/new-subway-cars-being-put-test) and [Kawasaki's R188 delivery notice](https://global.kawasaki.com/en/corp/newsroom/news/detail/?f=20140123_1100) describe eleven stainless steel cars based on the R142A. The [R188 fleet summary](https://en.wikipedia.org/wiki/R188_(New_York_City_Subway_car)) gives the five- and six-car units, service on both variants and 172.11 m overall. The model divides that length equally after allowing ten 0.6 m gaps. The [subway network](https://www.wikidata.org/wiki/Q7733) and [operator](https://www.wikidata.org/wiki/Q1325591) identifiers are from Wikidata.
+
+The [Japan Overseas Rolling Stock Association's R142A drawings](https://www.jorsa.or.jp/resources/Jri/files/220_200302_095.pdf#page=4) (pp. 2–4) show three doorways per side, 1.372 m wide and 4.978 m apart, staggered by about 1 m between sides on B cars. The viewer approximates these with its three symmetric doorways. The short taper, dark cab face and shades of silver are estimates from [7 train, New York](https://commons.wikimedia.org/wiki/File:7_train,_New_York_(49573399946).jpg), John Seb Barber, 2018-08-20, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). The small red lamp panels are omitted. No photos, graphics or markings were copied.
