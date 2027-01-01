@@ -23,6 +23,76 @@ function distances(line: Point[]) {
   return { at, nearest };
 }
 
+/** One physical lead, in scene meters. Supply exact mapped vertices, ordered
+ * into the tunnel regardless of travel direction. `join` is the first trusted
+ * route height beyond the lead; `limit` includes room for the last visible car. */
+type TunnelSection = { lines: string[]; mouth: Point; join: Point; limit: Point };
+
+const same = (a: Point, b: Point) => a.x === b.x && a.z === b.z && a.y === b.y;
+
+/** Extend only an endpoint gap. Local and express must agree on the entire
+ * section. Keep the lead's actual height and fit the train to the same bed. */
+export function extendTunnel(data: Rails, { lines, mouth, join, limit }: TunnelSection): Rails {
+  const leads = data.tracks.filter((t) => t[0] >= ROOFED && t.length >= 7 &&
+    t[1] === mouth.x * 10 && t[2] === -mouth.z * 10 && t[3] === mouth.y * 10);
+  if (leads.length !== 1) return data;
+  const lead = lineOf(leads[0], 1), tip = lead.at(-1)!;
+  const stub = distances(lead);
+  // rails.ts keeps a whole car visible until its trailing end is 36 m
+  // inside a hidden range. Leave that run-out inside the verified tube.
+  const pad = 36 + Math.max(...Object.values(data.cars).map((c) => c.long), 0);
+  const routes = data.routes.slice(), matched = new Set<string>();
+  let tube: Point[] | undefined;
+  for (const [index, route] of data.routes.entries()) {
+    if (!lines.includes(route.name)) continue;
+    const line = lineOf(route.line), portal = line.findIndex((p) => same(p, mouth));
+    if (portal < 0) continue;
+    const { at } = distances(line), scale = at.at(-1)! / route.long;
+    const gap = route.hidden.find(([a, b]) => Math.abs(at[portal] - (a || b) * scale) < 1 &&
+      (a === 0 ? b < route.long - 1 : Math.abs(b - route.long) <= 0.55));
+    if (!gap) return data;
+    const reverse = gap[0] === 0;
+    if (reverse) line.reverse();
+    const start = reverse ? line.length - 1 - portal : portal;
+    const path = line.slice(start), end = path.findIndex((p) => same(p, limit));
+    const tie = path.findIndex((p) => same(p, join));
+    if (tie < 1 || end < tie) return data;
+    const { nearest, at: along } = distances(path.slice(0, end + 1));
+    const first = nearest(tip).along, run = along[tie] - first;
+    if (!(run > 0.1 && run <= 50) || Math.abs(first - stub.at.at(-1)!) > 0.25 ||
+      lead.some((p) => nearest(p).far > 0.25)) return data;
+    for (let i = 1; i < tie && along[i] <= first + 0.1; i++) {
+      if (stub.nearest(path[i]).far > 0.25 || Math.abs(path[i].y - tip.y) > 2 + (first - along[i]) * 0.07) return data;
+    }
+
+    // Packed routes can jump vertically at the end of the short roofed
+    // track. Retain every bend, grading only to the supplied tie-in.
+    const section = lead.slice();
+    for (let i = 1; i <= end; i++) {
+      if (along[i] <= first + 0.1) continue;
+      const p = path[i], prev = section.at(-1)!;
+      const y = i < tie ? tip.y + (join.y - tip.y) * (along[i] - first) / run : p.y;
+      const span = Math.hypot(p.x - prev.x, p.z - prev.z);
+      if (!span || Math.abs(y - prev.y) > span * 0.07 + 0.1 || Math.abs(y - p.y) > 2) return data;
+      section.push({ ...p, y });
+    }
+    if (tube && (tube.length !== section.length || tube.some((p, i) => !same(p, section[i])))) return data;
+    tube = section;
+    line.splice(start, end + 1, ...section);
+    if (reverse) line.reverse();
+    const updated = distances(line).at, ratio = route.long / updated.at(-1)!;
+    const stop = updated[reverse ? line.length - start - section.length : start + section.length - 1] * ratio;
+    const rest: [number, number] = reverse ? [0, stop + pad] : [stop - pad, gap[1]];
+    if (!(rest[0] >= gap[0] && rest[1] <= gap[1] && rest[1] - rest[0] > 2 * pad)) return data;
+    routes[index] = { ...route, line: deltas(line), hidden: route.hidden.map((h) => h === gap ? rest : h) };
+    matched.add(route.name);
+  }
+  if (!tube || !lines.every((name) => matched.has(name))) return data;
+  const tracks = data.tracks.slice();
+  tracks[tracks.indexOf(leads[0])] = [leads[0][0], ...deltas(tube)];
+  return { ...data, tracks, routes };
+}
+
 /** Match the two short roofed leads that the builder kept, not the track numbers in one build. */
 function through(route: Rails["routes"][number], leads: { track: number[]; line: Point[] }[], stations: Station[]) {
   const line = lineOf(route.line), { at, nearest } = distances(line);
