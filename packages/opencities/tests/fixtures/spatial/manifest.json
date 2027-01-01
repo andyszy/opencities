@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "place": "us/test",
+  "origin": [
+    37.800018586073634,
+    -122.41928100585938
+  ],
+  "elevation": 13,
+  "credit": "Map: OpenCities (opencities.dev), © OpenStreetMap contributors, data under the ODbL (https://opendatacommons.org/licenses/odbl/1-0/)",
+  "sources": [
+    {
+      "name": "OpenStreetMap contributors",
+      "license": "ODbL-1.0",
+      "url": "https://www.openstreetmap.org/copyright",
+      "used": "Example"
+    }
+  ],
+  "treeShapes": [
+    "usual",
+    "round",
+    "cone",
+    "palm",
+    "column",
+    "slender",
+    "spreading",
+    "oval",
+    "layered",
+    "open",
+    "red",
+    "umbrella",
+    "parasol",
+    "banyan",
+    "liveoak",
+    "cherry",
+    "kanzan",
+    "evergreen",
+    "olive",
+    "bottlebrush",
+    "weeping",
+    "strawberry",
+    "jacaranda",
+    "ipe"
+  ],
+  "tiles": [
+    {
+      "tier": "street",
+      "file": "street/17_20964_50650.glb",
+      "bounds": [
+        -80,
+        -80,
+        80,
+        80
+      ],
+      "vertices": 509,
+      "triangles": 284,
+      "bytes": 30196
+    }
+  ]
+}

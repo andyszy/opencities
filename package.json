@@ -46,6 +46,7 @@
     "elevation": "node packages/opencities/bin/opencities.mjs elevation",
     "neighbors": "node site/scripts/check-neighbors.mjs",
     "tiles": "node site/scripts/tiles.mjs",
+    "spatial": "node --experimental-strip-types packages/opencities/spatial/cli.ts",
     "ready": "node site/scripts/ready.mjs",
     "split": "node site/scripts/split.mjs",
     "review": "node site/scripts/review.mjs",
