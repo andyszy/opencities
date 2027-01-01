@@ -1,0 +1,43 @@
+<!doctype html><html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Sun on glass · OpenCities</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/":"/node_modules/three/","/packages/opencities/src/engine/explore/avatar.ts":"/camera-only.mjs"}}</script>
+<style>
+*{box-sizing:border-box}body{background:#101115;color:#f7f5ed;font:16px/1.45 system-ui;margin:20px auto;width:min(94vw,1100px);padding-bottom:30px}h1{font-size:clamp(24px,4vw,35px);margin:0;letter-spacing:-.04em}small{color:#ffc676;letter-spacing:.05em}
+header,nav,label{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+button,select{background:#1d2027;border:1px solid #434850;border-radius:10px;padding:11px 15px;color:inherit;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#ffcd82;color:#201811;border-color:#ffcd82}
+button:disabled,select:disabled{opacity:.44;cursor:default}nav{margin:14px 0;justify-content:flex-start}
+#stage{position:relative;aspect-ratio:16/9;width:min(100%,115vh);margin:12px auto;overflow:hidden;border-radius:12px;background:#15191d}
+#stage>*{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}#scene{touch-action:pan-y;cursor:ew-resize;z-index:1}
+#plate{background:white}#plate>*{width:100%;height:100%;display:block;object-fit:fill}
+#range{flex:1;min-width:130px;accent-color:#ffcd82;height:34px}
+p,details,label,footer{color:#c0c5cd}strong,a{color:#f7f5ed}
+summary{cursor:pointer}pre{white-space:pre-wrap;font:14px/1.6 ui-monospace,monospace;color:#ffcd82}
+footer,details{font-size:14px;border-top:1px solid #393c43;padding-top:15px;margin-top:15px}
+#status{color:#ffcd82;margin:10px 0;font-size:15px}
+@media(max-width:680px){body{margin:12px auto}button,select{font-size:14px;padding:9px 11px}nav{gap:6px}small{font-size:11px}}
+</style>
+<header><div><small>OPENCITIES &nbsp; / &nbsp; LIVE GLASS STUDY</small><h1>St. Regis Chicago</h1></div>
+<button disabled id="play">Play sweep</button></header>
+<div id="stage"><div id="plate" hidden></div><canvas id="scene" aria-label="Live Chicago view. Drag horizontally to move the camera."></canvas></div>
+<label>West <input id="range" type="range" min="0" max="1000" value="460" disabled aria-label="Camera position"> East</label>
+<nav><button disabled id="base">Original SDR</button><button disabled id="cap">Capped glint</button><button disabled id="hdr">Try HDR</button><button disabled id="check">Display check</button><button disabled id="cost">Measure cost</button></nav>
+<p role="status" id="status">Loading three Chicago map tiles…</p>
+<p id="guide"><strong>Tap Try HDR.</strong> If the right square isn’t brighter than the left, switch the light source. If neither works, treat this as SDR. Drag across the tower or play the sweep. Switch to Capped glint at the same camera position to compare.</p>
+<nav><label>Light source <select disabled id="source"><option value="auto">Automatic</option><option value="gpu">WebGPU</option><option value="video">HDR10 video</option></select></label></nav>
+<pre id="results"></pre>
+<details><summary>What this measures</summary>
+<p>One OpenCities scene draw per frame. Original SDR uses the stock shader and alpha clear. The experiment changes only this tower’s glass material. It uses the reflected sightline, pane tilt and sun direction to reveal a static bright layer through the canvas. The cap uses white instead. No second camera, bloom buffer, full-frame upload or per-frame video encoding.</p>
+<p>Automatic first tries a tiny uniform 800-nit HDR10 video, not a recording of the city. WebGPU requests an extended floating-point canvas. Browser compositing might flatten either one. If the squares match, try the other source. HDR is never inferred from the browser name.</p>
+<p>Measure cost replays the same positions in alternating blocks with a one-pixel GPU completion read. Frame intervals include browser scheduling. The first-use number includes shader compilation if not previously warmed. Only the diagnostic reads pixels. Nothing you measure is uploaded. A partial scene without trees, traffic or aerial imagery is not a full-map performance test.</p>
+</details>
+<footer>Map: <a href="https://opencities.dev">OpenCities</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a> · USGS 3DEP · USDA NAIP · Chicago Open World (Connor Evans) · <a href="./DATA-LICENSE.md">Notices</a> · <a href="./LICENSE">Code</a> · <a href="./node_modules/three/LICENSE">Three.js</a></footer>
+<script type="module">
+import('./glint.mjs').catch(error=>{
+  document.querySelector('#status').textContent=error.message;
+  if(location.origin==='http://127.0.0.1:38427')fetch('/report',{method:'POST',body:JSON.stringify({error:error.stack})});
+});
+</script>
+</html>
