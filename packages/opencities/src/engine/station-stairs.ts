@@ -1,5 +1,6 @@
 import { nearPit, type Pit, sunk } from "./pit.ts";
 import type { Corners, Point } from "./rails.ts";
+import type { ElevatedLayout } from "./station-layout.ts";
 
 export type Entrance = [lat: number, lon: number, down: number];
 export type Access = ReturnType<typeof stationStairs>;
@@ -11,7 +12,7 @@ const LANDING = -2.7, CEILING = -0.25, HALF = 0.75;
 
 /** Two flights joined by a passage above the tracks. Only the upper flight opens the street;
  * the lower one opens the tunnel roof. Both have the same treads for drawing and walking. */
-export function stationStairs() {
+export function stationStairs(elevated: ElevatedLayout[] = []) {
   const openings: Point[][] = [], wells: Pit[] = [], floors: Pit[] = [], passages: Pit[] = [];
   const entries: StairEntry[] = [];
   const draw: ((corners: Draw) => void)[] = [];
@@ -93,23 +94,33 @@ export function stationStairs() {
   }
   return {
     add, openings, wells, entries,
-    draw(corners: Draw) { for (const build of draw) build(corners); },
+    draw(corners: Draw) {
+      for (const build of draw) build(corners);
+      for (const layout of elevated) layout.draw(corners);
+    },
     walking() {
       const near = nearPit([...floors, ...passages]), empty = () => -Infinity;
       const stairs = sunk(empty, floors), hall = sunk(empty, passages);
-      const floor = (x: number, y: number, z: number) => {
+      const underground = (x: number, y: number, z: number) => {
         if (!near(x, z)) return;
         const level = stairs(x, z);
         if (level > -Infinity && (level >= LANDING - 0.01 || y < -1)) return level;
         if (y < -1 && y > LANDING - 1.5 && hall(x, z) > -Infinity) return LANDING;
       };
       return {
-        near, floor,
+        near: (x: number, z: number) => near(x, z) || elevated.some((layout) => layout.near(x, z)),
+        floor(x: number, y: number, z: number) {
+          for (const layout of elevated) {
+            const up = layout.floor(x, y, z);
+            if (up !== undefined) return up;
+          }
+          return underground(x, y, z);
+        },
         atEntrance(name: string, x: number, z: number) {
           return entries.some((e) => e.name === name && Math.hypot(e.mouth.x - x, e.mouth.z - z) < 2.5);
         },
         ceiling(x: number, y: number, z: number) {
-          const up = floor(x, y, z);
+          const up = underground(x, y, z);
           return up === undefined ? undefined : up > LANDING + 0.01 || stairs(x, z) >= LANDING - 0.01 ? Infinity : CEILING;
         },
       };
