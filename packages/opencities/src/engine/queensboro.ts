@@ -50,16 +50,19 @@ export function queensboroEvidence(data: Rails) {
           tracks: candidates.map((r) => r.index), decks: beside.map((d) => d.index) };
       });
     });
-    const reversed = ["7", "<7>", "N", "W"].filter((name) => {
+    const reversed = [], incomplete = [];
+    for (const name of ["7", "<7>", "N", "W"]) {
       const pair = paths.filter((p) => p.name === name);
-      return pair.some((upper) => upper.east && pair.some((lower) => !lower.east && lower.y >= upper.y));
-    });
-    return { x, z, decks, rails, paths, reversed };
+      const upper = pair.filter((p) => p.east), lower = pair.filter((p) => !p.east);
+      const expected = name === "N" ? 2 : 1;
+      if (upper.length !== expected || lower.length !== expected) incomplete.push(name);
+      if (upper.some((u) => lower.some((l) => l.y >= u.y))) reversed.push(name);
+    }
+    return { x, z, decks, rails, paths, reversed, incomplete };
   });
   const blockers = ["missing packed way and level links", "unverified landings"];
   if (sections.some((s) => s.reversed.length)) blockers.push("inverted route heights");
-  if (sections.some((s) => s.decks.length !== 2 || ["7", "<7>", "N", "W"].some((name) =>
-    [true, false].some((east) => s.paths.filter((p) => p.name === name && p.east === east).length !== (name === "N" ? 2 : 1))) ||
+  if (sections.some((s) => s.decks.length !== 2 || s.incomplete.length ||
     s.paths.some((p) => p.tracks.length !== 1 || p.decks.length !== 1))) blockers.push("missing or ambiguous geometry");
   return { sections, blockers, deckAssignment: null, signs: [], streetToDeck: null };
 }

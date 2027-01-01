@@ -40,6 +40,23 @@ The [MTA line map](https://www.mta.info/maps/subway-line-maps/7-line) lists both
 
 The MTA confirms [south street to mezzanine and mezzanine to both platforms](https://www.mta.info/press-release/mta-announces-opening-of-two-elevators-queensboro-plaza-subway-station) by elevator and a [new north entrance](https://www.mta.info/press-release/mta-announces-new-elevator-north-side-of-queensboro-plaza-subway-station). This establishes real access, not a traversable path in the scene. `streetToDeck` stays null at both stations pending mapped landings, heights and connecting paths, plus level-tagged platform and track geometry at Queensboro Plaza. No tunnel stairs are inferred.
 
+#### Queensboro Plaza stack audit
+
+OpenStreetMap contributors (ODbL), supplied membership verification, 2027-01-01: [stop area 6334508](https://www.openstreetmap.org/relation/6334508). The eastbound island [426103254](https://www.openstreetmap.org/way/426103254) is level 3 toward Astoria and Flushing ([local](https://www.openstreetmap.org/relation/9699137), [express](https://www.openstreetmap.org/relation/9720366)); westbound [426103255](https://www.openstreetmap.org/way/426103255) is level 2 toward Manhattan ([local](https://www.openstreetmap.org/relation/9699138), [express](https://www.openstreetmap.org/relation/9720367)). Levels identify order, not meters. The north-face N/W directions follow the station layout above, not those four relations.
+
+`queensboroEvidence` checks `rails.json` at `b0fdad477` in scene meters. Zero-based track candidates within 0.25 m of each route in the same vertical section (a diagnostic tolerance, not proof of identity):
+
+| Face and direction | Routes | Track at x=3730 / 3780 / 3850 | Rail y at x=3780 |
+| --- | --- | --- | --- |
+| South, Manhattan | 2, 6 | 2616 / 2616 / 1842 | 32.212 |
+| South, Flushing | 3, 7 | 2872 / 2875 / 2875 | 26.505 |
+| North, Manhattan | 1, 28, 30 | 1678 / 1678 / 1678 | 26.569 |
+| North, Astoria | 0, 27, 29 | 1371 / 1371 / 1371 | 25.725 |
+
+At x=3780 **both** nominal lower tracks are above their upper counterparts. Islands 79/80 have north edges at 26.570/26.570 and south edges at 27.316/27.326. Using the pilot's 0.76 ± 0.35 m step and a 3 m section gap, both islands fit the eastbound paths and neither fits westbound. Their triangulated walking surfaces at the same interior point (3780, 1013) are 26.027/24.927, not two verified landings. No ordering of the indices fixes this.
+
+Keep deck signs and access off. Require retained platform and track way IDs with level and directional route membership (including N/W), measured rail and deck profiles in one datum with clearance along the whole boarding length, and surveyed street, mezzanine and island stair/elevator landing footprints, heights and continuous connections checked against the actual walkable surfaces. A unique nearest track or a missing duplicate is not sufficient.
+
 ### Flushing Line trains
 
 The [local](https://www.openstreetmap.org/relation/9699137) and [express](https://www.openstreetmap.org/relation/9720366) route relations in the New York OpenStreetMap extract (checked 2026-12-31) name the parent Metropolitan Transportation Authority (`Q1146109`) as operator. Only a Flushing route on the subway network selects these cars.
