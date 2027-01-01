@@ -12,8 +12,8 @@ import { timeline, type Way } from "./timetable.ts";
 import { pickTrain, railOccluder } from "./train-follow.ts";
 import { drawViaducts, type Viaduct } from "./viaducts.ts";
 
-/** One car of a train. `long` is its length in meters. `paint` is the color of its sides, of the band over its windows, of its lowest part and of its roof. Its `doors` can have a color of their own, and a line of the color `low` can run along its bottom. The front of a car with a `nose` narrows over that many meters, and can have a color of its own, `front`. */
-export type Coach = { long: number; paint: [string, string, string, string]; low?: string; doors?: string; middleDoor?: true; front?: string; nose?: number; look?: "loco" | "wagon" };
+/** One car of a train. `long` is its length in meters. `paint` is the color of its sides, of the band over its windows, of its lowest part and of its roof. Its `doors` can have a color of their own, and a line of the color `low` can run along its bottom. A `bilevel` coach has two rows of windows and doors on the lower deck. The front of a car with a `nose` narrows over that many meters, and can have a color of its own, `front`. */
+export type Coach = { long: number; paint: [string, string, string, string]; low?: string; doors?: string; middleDoor?: true; bilevel?: true; front?: string; nose?: number; look?: "loco" | "wagon" };
 /** The railways of a place, in `rails.json`. Lines are [east, north, up] for each point, in decimeters from the place's center and its zero height, each written as the change from the point before. */
 export type Railway = {
   /** Aerial lifts: the OpenStreetMap way, and its supports as [east, north, 1 for a station] in meters. A fourth number is how high the rope is over the ground there. A station with one is inside a building that the map has, and gets no hall of its own. On a `shuttle`, so many cabins on each rope go back and forth. On the others, cabins go around, `group` of them in a row. `holds` is how many people fit in a cabin, and `speed` is in meters a second. */
@@ -140,6 +140,8 @@ const SLOPE = 1, STEEL = 2, STONE = 3, EDGE = 4, LINE = 5, ROOF = 6, PAINTED = 7
 
 /** The outline of a car from below one side, over the roof, to below the other: half its width, and meters above the rails. */
 const SHELL: [number, number][] = [[1.28, 0.35], [1.38, 0.7], [1.43, 1.3], [1.43, 2.7], [1.36, 3.15], [1.17, 3.53], [0.85, 3.78], [0.4, 3.9]];
+const BILEVEL: [number, number][] = [[1.3, 0.35], [1.45, 0.65], [1.5, 1.1], [1.5, 3.05], [1.42, 4.16], [1.3, 4.58], [1.08, 4.78], [0.55, 4.84]];
+const shellOf = (car: Coach) => car.bilevel ? BILEVEL : SHELL;
 /** Rounds the light over faces that meet at less than 35 degrees, and keeps the sharper edges. */
 function soften(g: THREE.BufferGeometry) {
   g.computeVertexNormals();
@@ -154,16 +156,16 @@ function soften(g: THREE.BufferGeometry) {
   g.setAttribute("normal", new THREE.BufferAttribute(out, 3));
 }
 /** How much narrower and lower a car is so many meters behind its front. The nose gets smaller toward its tip, slowly at first. */
-function narrowed(nose: number, behind: number) {
-  const left = Math.max(0, Math.min(1, behind / (nose || 1))), t = nose ? 1 - (1 - left) ** 2.2 : 1, deep = nose > 3 ? 0.34 : 0.72, wide = nose > 3 ? 0.42 : 0.86;
+function narrowed({ nose = 0, bilevel }: Coach, behind: number) {
+  const left = Math.max(0, Math.min(1, behind / (nose || 1))), t = nose ? 1 - (1 - left) ** 2.2 : 1, bullet = nose > 3 && !bilevel, deep = bullet ? 0.34 : 0.72, wide = bullet ? 0.42 : 0.86;
   return { wide: wide + (1 - wide) * t, deep: deep + (1 - deep) * t };
 }
 /** A car that faces +z, with its middle at 0 and the top of the rails at height 0. */
-export function carShape({ long, nose = 0, look }: Coach) {
-  const half = long / 2, position: number[] = [];
+export function carShape(car: Coach) {
+  const { long, nose = 0, look } = car, shell = shellOf(car), half = long / 2, position: number[] = [];
   const cut = (z: number): [number, number, number][] => {
-    const { wide, deep } = narrowed(nose, half - z);
-    const side = SHELL.map(([w, y]): [number, number, number] => [w * wide, look === "wagon" ? Math.min(y, 3.3) : 0.35 + (y - 0.35) * deep, z]);
+    const { wide, deep } = narrowed(car, half - z);
+    const side = shell.map(([w, y]): [number, number, number] => [w * wide, look === "wagon" ? Math.min(y, 3.3) : 0.35 + (y - 0.35) * deep, z]);
     return [...side, ...side.map(([x, y, q]): [number, number, number] => [-x, y, q]).reverse()];
   };
   const at = [-half, ...(nose ? [0, 0.16, 0.32, 0.5, 0.68, 0.84, 0.94, 1].map((t) => half - nose * (1 - t)) : [half])], rings = at.map(cut), n = rings[0].length;
@@ -180,17 +182,17 @@ export function carShape({ long, nose = 0, look }: Coach) {
 }
 
 /** How high the roof of a car is over the rails, by the meters ahead of its middle and to its side. Null beside the roof. It is the top of `carShape`, and goes halfway over the gap to the next car. */
-export function carTop({ long, nose = 0, look }: Coach, ahead: number, side: number) {
-  const half = long / 2, off = Math.abs(side);
+export function carTop(car: Coach, ahead: number, side: number) {
+  const half = car.long / 2, off = Math.abs(side);
   if (Math.abs(ahead) > half + GAP / 2 + 0.05) return null;
-  const { wide, deep } = narrowed(nose, half - ahead), up = (y: number) => (look === "wagon" ? Math.min(y, 3.3) : 0.35 + (y - 0.35) * deep);
-  if (off > SHELL[3][0] * wide) return null;
-  for (let i = SHELL.length - 1; i > 3; i--) {
-    const [w, y] = SHELL[i], [v, low] = SHELL[i - 1];
+  const shell = shellOf(car), { wide, deep } = narrowed(car, half - ahead), up = (y: number) => (car.look === "wagon" ? Math.min(y, 3.3) : 0.35 + (y - 0.35) * deep);
+  if (off > shell[3][0] * wide) return null;
+  for (let i = shell.length - 1; i > 3; i--) {
+    const [w, y] = shell[i], [v, low] = shell[i - 1];
     if (off <= w * wide) return up(y);
     if (off <= v * wide) { const t = (off / wide - w) / (v - w); return up(y) + (up(low) - up(y)) * t; }
   }
-  return up(SHELL[3][1]);
+  return up(shell[3][1]);
 }
 
 /** Builds the tracks, platforms and trains of a place. `rest` lets the page answer between the steps. */
@@ -227,7 +229,7 @@ export async function buildRails(file: Rails, ground: Ground, skin: Skin, rest: 
   await rest();
   type Running = { index: number; way: (typeof ways)[number]; cars: { kind: string; behind: number; long: number; back: boolean; mover: Mover }[]; time: ReturnType<typeof timeline>; start: number; round: number };
   /** Every car, for people who stand on it. One that is out of sight lies far below the map. */
-  const movers: Mover[] = [], moverOf = (car: Coach) => { const m: Mover = { x: 0, y: -1e4, z: 0, sin: 0, cos: 1, pitch: 0, long: car.long / 2, wide: SHELL[3][0], top: (ahead, side) => carTop(car, ahead, side) }; movers.push(m); return m; };
+  const movers: Mover[] = [], moverOf = (car: Coach) => { const m: Mover = { x: 0, y: -1e4, z: 0, sin: 0, cos: 1, pitch: 0, long: car.long / 2, wide: shellOf(car)[3][0], top: (ahead, side) => carTop(car, ahead, side) }; movers.push(m); return m; };
   const running: Running[] = [], many: Record<string, number> = Object.create(null);
   const positive = (n: number) => Number.isFinite(n) && n > 0;
   for (const [route, name, start] of data.trips) {
@@ -552,13 +554,13 @@ export async function buildRails(file: Rails, ground: Ground, skin: Skin, rest: 
   for (const [kind, n] of Object.entries(many)) {
     if (performance.now() - since > 12) { await rest(); since = performance.now(); }
     const original = data.cars[kind], car = chicago?.coach(kind, original) ?? original;
-    const key = `${car.long}/${car.nose ?? 0}/${car.look ?? "coach"}`, body = bodies.get(key);
+    const key = `${car.long}/${car.nose ?? 0}/${car.bilevel ? "bilevel" : car.look ?? "coach"}`, body = bodies.get(key);
     const shape = body ? new THREE.BufferGeometry().setAttribute("position", body.attributes.position).setAttribute("normal", body.attributes.normal) : carShape(car);
     if (!body) bodies.set(key, shape);
     // The outer doors are 26% of the length from the center. Keep both jambs off the tapered nose.
     const cta = car !== original, sliding = doors && !car.look && car.long * 0.24 >= Math.max(1.2, car.nose ?? 0) + 0.72;
     if (sliding) doors.add(kind, shape, n, car.long, car.middleDoor);
-    const defines = { ...skin.defines, ...(sliding && { TRAIN_DOORS: 1 }), ...(car.middleDoor && { MIDDLE_DOOR: 1 }), ...(cta && { CTA: 1 }) };
+    const defines = { ...skin.defines, ...(sliding && { TRAIN_DOORS: 1 }), ...(car.middleDoor && { MIDDLE_DOOR: 1 }), ...(car.bilevel && { BILEVEL: 1 }), ...(cta && { CTA: 1 }) };
     const paint = new THREE.ShaderMaterial({ defines, vertexShader: trainVertex, fragmentShader: trainFragment, uniforms: { ...skin.uniforms, ...(cta && { uRoute: { value: new THREE.Color(original.paint[1]) } }), uPaints: { value: [...car.paint, car.low ?? car.paint[2], car.front ?? car.paint[0], car.doors ?? car.paint[1]].map((c) => new THREE.Color(c)) }, uCar: { value: new THREE.Vector4(car.long / 2, car.nose ?? 0, LOOKS[car.look ?? "coach"], (car.low ? 1 : 0) + (car.front ? 2 : 0)) } }, side: THREE.DoubleSide });
     const mesh = new THREE.InstancedMesh(shape, paint, n);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.renderOrder = 11;

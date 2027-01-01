@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { groundOf } from "../engine/hills.ts";
 import { systemOf } from "../engine/rail-kinds.mjs";
 import { timeline } from "../engine/timetable.ts";
+import { caltrain } from "./caltrain.mjs";
 import { readExtract } from "./extract.mjs";
 import { inside, insideOf, METERS, project } from "./geo.mjs";
 import { overpass, RECENT } from "./net.mjs";
@@ -582,6 +583,18 @@ const metersTo = (nodes, list) => { const at = [0]; for (let i = 1; i < list.len
 const lengthOf = ({ kind, stock }) => { const { cars, long: [end, mid] } = stock ?? KINDS[kind]; return cars.reduce((s, c) => s + carLong(c, end, mid) + GAP, 0) - GAP; };
 const carLong = (c, end, mid) => { const k = c.replace(/^-/, ""); return k === "loco" ? 20 : k === "wagon" ? 14 : k === "cab" ? end : mid; };
 
+// Some Caltrain relations transpose two tracks at Hillsdale and near College Park.
+// Fix only a swap that closes both gaps, or a broken chain gets a false terminus.
+function orderCaltrain(ids, parts) {
+  const joins = (a, b) => a[0] === b[0] || a[0] === b.at(-1) || a.at(-1) === b[0] || a.at(-1) === b.at(-1);
+  for (let i = 1; i + 2 < ids.length; i++) {
+    const ways = ids.slice(i - 1, i + 3).map((id) => parts.get(id));
+    if (ways.some((w) => w.length !== 1)) continue;
+    const [[before], [a], [b], [after]] = ways;
+    if (!joins(before, a) && !joins(b, after) && joins(before, b) && joins(b, a) && joins(a, after)) [ids[i], ids[i + 1]] = [ids[i + 1], ids[i]];
+  }
+}
+
 /** The ways that lines take, one for each direction, without those that hardly differ from another of the same line. */
 function linesOf(relations, net, walk, { stops, stands, flat, half, wayAt, rollingStock }) {
   const { nodes, links } = net, linkOf = new Map(), out = [];
@@ -592,11 +605,12 @@ function linesOf(relations, net, walk, { stops, stands, flat, half, wayAt, rolli
   for (const r of relations) {
     if (r.tags.public_transport === "stop_area") continue;
     const t = r.tags, ids = r.members.filter((m) => m.type === "way" && !/platform|stop/.test(m.role ?? "") && net.parts.has(m.ref)).map((m) => m.ref); if (!ids.length || yes(t.disused) || t.state === "proposed") continue;
-    const stock = rollingStock?.(t);
+    const service = caltrain(t), stock = rollingStock?.(t) ?? service?.stock;
+    if (service?.stock) orderCaltrain(ids, net.parts);
     const calls = r.members.map((m) => (m.type === "node" ? stops.get(m.ref) && [1, flat(stops.get(m.ref))] : shapes.has(m.ref) && /platform/.test(m.role ?? "") ? [2, middleOf(shapes.get(m.ref))] : null)).filter((c) => c?.[1] && onMap(c[1])).sort((a, b) => a[0] - b[0]).map((c) => c[1]);
     for (const whole of chainsOf(ids, net, walk)) for (const list of offStreet(whole, between)) {
       const along = list.slice(1).map((n, i) => between(list[i], n)), open = along.reduce((s, l) => s + (l.tunnel ? 0 : l.long), 0); if (open < 500) continue;
-      const wired = along.filter((l) => l.wired || /rail/.test(wayAt.get(l.way)?.tags.electrified ?? "")).length > along.length * 0.6 || !along.some((l) => l.known), kind = kindOf(t, wired);
+      const wired = along.filter((l) => l.wired || /rail/.test(wayAt.get(l.way)?.tags.electrified ?? "")).length > along.length * 0.6 || !along.some((l) => l.known), kind = service?.kind ?? kindOf(t, wired);
       out.push({ key: [t.route, t.ref ?? (t.name ?? "").split(/[:：(（]/)[0].trim(), colorOf(t.colour), stock?.name].join("|"), name: (stock?.name ?? t.ref ?? t.name ?? "Train").slice(0, 40), color: colorOf(t.colour), kind, stock, every: intervalOf(t), list, calls: calls.length ? calls : kind === "far" ? [] : [...stops.values()].filter((s) => /station|halt/.test(s.tags.railway ?? "")).map(flat).filter(onMap), open, set: new Set(along), way: along });
     }
   }
@@ -759,7 +773,7 @@ function timetable(lines, net, walk, rails, say) {
     for (const [t, n] of marks) taken[((t + found) % slots) * nodes.length + n] = 1;
     // The last lines share the plain look of their kind, because every look is drawn on its own.
     if (!p.look) {
-      const { stock, color } = group[0], own = `${kind} ${stock?.name ?? color ?? ""}`.trim();
+      const { stock, color } = group[0], own = `${kind} ${stock?.fleet ?? stock?.name ?? color ?? ""}`.trim();
       p.look = stock || looks.has(own) || looks.size < MOST_LOOKS ? own : kind;
       looks.add(p.look);
       addTrain(rails, p.look, kind, p.look === own ? color : null, stock);
