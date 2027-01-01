@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Vector3 } from "three";
+import { Raycaster, Vector3 } from "three";
 import { buildRails } from "../src/engine/rails.ts";
 import { timeline } from "../src/engine/timetable.ts";
 import { carryOf } from "../src/engine/explore/carry.ts";
@@ -26,9 +26,9 @@ const railway = async (t, chicago = true) => {
   return rails;
 };
 const DOOR_PAIRS = { "NYCT R188": [3, 0.26], "MTR S-Train": [5, 0.18] };
-const typedRailway = async (t, map, fleet) => {
+const typedRailway = async (t, map, fleet, middleDoor = true) => {
   const coach = {
-    fleet, middleDoor: true, long: 18,
+    fleet, middleDoor, long: fleet === "NYCT R188" ? 15.101 : 22.37,
     paint: ["#bfc4c7", "#c60c30", "#3b4147", "#9da3a7"],
   };
   const rails = await buildRails({
@@ -42,18 +42,40 @@ const typedRailway = async (t, map, fleet) => {
 const spot = () => new Vector3(115, 0.8, -2.4);
 const clear = () => true;
 
+test("a middle door alone, mismatched fleet or unrelated map cannot enable boarding", async (t) => {
+  for (const args of [["us/new-york"], ["hk/hong-kong", "NYCT R188"], ["other", "MTR S-Train"], ["us/new-york", "NYCT R188", false]]) {
+    const { boarding, group } = await typedRailway(t, ...args);
+    assert.equal(boarding, undefined);
+    assert.ok(!group.children.some((m) => m.geometry?.attributes?.aDoors));
+  }
+});
+
 for (const [map, fleet] of [["us/new-york", "NYCT R188"], ["hk/hong-kong", "MTR S-Train"]]) {
-  test(`${fleet} opens its center doors only on ${map}`, async (t) => {
+  test(`${fleet} leaves every open vestibule clear on ${map}`, async (t) => {
     const { group, boarding, clock } = await typedRailway(t, map, fleet);
     const mesh = group.children.find((m) => m.geometry?.attributes?.aDoors);
     assert.ok(mesh);
     const [pairs, spacing] = DOOR_PAIRS[fleet];
     assert.equal(mesh.geometry.attributes.aDoors.itemSize, 2);
     assert.equal(mesh.geometry.attributes.aInnerDoors?.itemSize, pairs - 2);
-    assert.equal(mesh.material.uniforms.uDoorStep.value, 18 * spacing);
+    assert.equal(mesh.material.defines.DOOR_PAIRS, pairs);
+    assert.equal(mesh.material.defines.CTA, undefined);
+    const step = mesh.material.uniforms.uDoorStep.value;
+    assert.equal(step, boarding.coaches[0].long * 2 * spacing);
     clock(first.start + 5);
-    assert.ok(boarding.board(new Vector3(120, 0.8, -2.4), 500, clear));
     assert.equal(boarding.board(new Vector3(120, 0.8, -2.4), 500, () => false), null);
+    const ride = boarding.board(new Vector3(120, 0.8, -2.4), 500, clear), room = group.children.at(-1);
+    assert.equal(ride.exit().ahead, 0);
+    assert.equal(ride.car.doors.length, pairs);
+    for (const [i, door] of ride.car.doors.entries()) {
+      assert.equal(door.ahead, (i - (pairs - 1) / 2) * step);
+      for (const side of [-1, 1]) {
+        const origin = room.localToWorld(new Vector3(0, 1.1, door.ahead));
+        const direction = new Vector3(side, 0, 0).transformDirection(room.matrixWorld);
+        assert.equal(new Raycaster(origin, direction).intersectObject(room).length, 0);
+      }
+    }
+    ride.leave();
   });
 }
 
