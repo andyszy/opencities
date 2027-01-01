@@ -29,6 +29,17 @@ The plazas beside the Flatiron Building and at Herald and Greeley Squares. Their
 
 Which streets have stones comes from OpenStreetMap. New York's granite blocks are about 4 by 8 inches, says the [Historic Districts Council](http://hdc.org/wp-content/uploads/2017/08/HDC_Historic-Streetscape-Study-Lo-Res.pdf).
 
+### Flushing Line station pilot
+
+Checked 2027-01-01. `nycStations(rails, center)` uses [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL): stop anchors derived from `rails.json`, entrance positions and clockwise bearings from `signs.json`, terrain from `scene.json` checked in the tests. Bearings are the sign builder's estimates, not stair directions or evidence for any particular sign artwork. `7` and `<7>` are route identifiers only.
+
+The [MTA line map](https://www.mta.info/maps/subway-line-maps/7-line) lists both as elevated local and express stops. The [MTA entrance inventory](https://data.ny.gov/Transportation/MTA-Subway-Entrances-and-Exits-2024/i9wp-a4ja) ([2024 CSV mirror](https://github.com/arielh1427/The-Ghost-Hotel-Effect_NYC/blob/main/MTA_Subway_Entrances_and_Exits__2024.csv)) distinguishes the three Court Sq 7 entrances at 23 St and 45 Rd from the rest of the complex, and the north and south Queensboro Plaza entrances from Queens Plaza. The five mapped points agree within 6 m; these are not an inventory of every elevator.
+
+- **Court Sq:** Manhattan uses the west side platform (77), Flushing the east (78). The corresponding zero-based `route:stop` pairs are `2:2, 6:8` and `3:6, 7:6`. `stairs.json` (OpenStreetMap via Overture Maps) has [one flight](https://www.openstreetmap.org/way/972035259) starting at the western entrance, but no continuous surveyed connection to either face.
+- **Queensboro Plaza:** the [station layout](https://en.wikipedia.org/wiki/Queensboro_Plaza_station#Station_layout) puts the 7 on the south face of both islands, Manhattan below (`2:1, 6:7`) and Flushing above (`3:7, 7:7`), opposite N/W. Platforms 79 and 80 overlap at essentially the same height at each call. The builder fits corners to the nearest track, not a recorded level. Both indices are candidates, **not** a verified lower/upper assignment. Do not draw twice or use heights at opposite ends to rank levels.
+
+The MTA confirms [south street to mezzanine and mezzanine to both platforms](https://www.mta.info/press-release/mta-announces-opening-of-two-elevators-queensboro-plaza-subway-station) by elevator and a [new north entrance](https://www.mta.info/press-release/mta-announces-new-elevator-north-side-of-queensboro-plaza-subway-station). This establishes real access, not a traversable path in the scene. `streetToDeck` stays null at both stations pending mapped landings, heights and connecting paths, plus level-tagged platform and track geometry at Queensboro Plaza. No tunnel stairs are inferred.
+
 ### Flushing Line trains
 
 The [local](https://www.openstreetmap.org/relation/9699137) and [express](https://www.openstreetmap.org/relation/9720366) route relations in the New York OpenStreetMap extract (checked 2026-12-31) name the parent Metropolitan Transportation Authority (`Q1146109`) as operator. Only a Flushing route on the subway network selects these cars.
