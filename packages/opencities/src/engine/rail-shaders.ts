@@ -1,8 +1,14 @@
-import { fog, photo, sunlight } from "./shaders.ts";
+import { fog, photo, pitMask, sunlight } from "./shaders.ts";
 
 /** Tracks, their beds and slopes, platforms, bridges and posts. aAbout: 256ths of a meter across, and a hundred times what it is, as in rails.ts. aAlong: meters along. */
 export const railVertex = /* glsl */ `
   attribute vec2 aAbout; attribute float aAlong;
+  #ifdef PAIRED_LAMPS
+  attribute float aLamp; varying float vLamp;
+  #endif
+  #ifdef RAIL_WALL
+  attribute float aRise; varying float vRise;
+  #endif
   varying vec3 vPos; varying vec3 vN; varying vec3 vAbout; varying float vDist;
   void main() {
     #ifdef MANY
@@ -11,6 +17,12 @@ export const railVertex = /* glsl */ `
     vec4 at = vec4(position, 1.0); vN = normal;
     #endif
     vPos = at.xyz; vAbout = vec3(aAbout.x / 256.0, aAlong, aAbout.y / 100.0);
+    #ifdef PAIRED_LAMPS
+    vLamp = aLamp;
+    #endif
+    #ifdef RAIL_WALL
+    vRise = aRise;
+    #endif
     vec4 mv = modelViewMatrix * at;
     vDist = -mv.z;
     gl_Position = projectionMatrix * mv;
@@ -20,7 +32,19 @@ export const railFragment = /* glsl */ `
   ${fog}
   ${sunlight}
   ${photo}
+  ${pitMask}
   uniform float uStorm; uniform vec4 uLooks[LOOKS]; uniform vec3 uLand;
+  #ifdef RAIL_LAMPS
+  uniform vec3 uRailLamp, uRailTint;
+  #ifdef PAIRED_LAMPS
+  varying float vLamp;
+  #else
+  #define vLamp vAbout.y
+  #endif
+  #endif
+  #ifdef RAIL_WALL
+  varying float vRise;
+  #endif
   #ifdef PAINTED
   uniform sampler2D uPaint; uniform float uHalf;
   #endif
@@ -59,6 +83,9 @@ export const railFragment = /* glsl */ `
   #endif
   void main() {
     vec3 n = normalize(vN), c; float alpha = 1.0, close = 1.0 - smoothstep(60.0, 260.0, vDist);
+    #ifdef PITS
+    if (n.y < -0.5) cutPits(vPos.xz);
+    #endif
     #ifdef OVER
     float w = fwidth(vAbout.x), side = abs(vAbout.x);
     if (vAbout.z > 19.5) {
@@ -147,6 +174,9 @@ export const railFragment = /* glsl */ `
     else if (kind > 5.5) c = n.y < -0.5 ? vec3(0.40, 0.40, 0.41) : vec3(0.72, 0.73, 0.74);
     else c = vec3(0.70, 0.69, 0.66) * (1.0 + (grain(vPos.xz * 2.0) - 0.5) * 0.08 * close);
     #endif
+    #ifdef RAIL_LAMPS
+    vec3 surface = c;
+    #endif
     c = mix(c, vec3(0.90, 0.92, 0.95), frostAt(vPos.y) * 0.75 * max(n.y, 0.0));
     float sun = 1.0;
     #ifdef PHOTO
@@ -164,8 +194,45 @@ export const railFragment = /* glsl */ `
     if (vAbout.z > 9.5 && vAbout.z < 10.5) c += uNight * vec3(0.46, 0.38, 0.25);
     if (vAbout.z > 11.5 && vAbout.z < 12.5) c += uNight * vec3(0.07, 0.05, 0.03);
     #endif
-    // Deep in a tunnel there is no light but a little from its mouth. From outside its walls are as light as any, but far in only the tunnel beside it sees that side.
-    float within = (vAbout.z - floor(vAbout.z + 0.5)) / 0.45; if (within > 0.02 && (within > 0.6 || dot(vN, cameraPosition - vPos) > 0.0)) c *= 1.0 - 0.95 * sqrt(min(within, 1.0));
+    #ifdef RAIL_LAMPS
+    // The same lamps as on roads, in track coordinates so the pools follow bends and grades.
+    float within = (vAbout.z - floor(vAbout.z + 0.5)) / 0.45;
+    float along = mod(vLamp, uRailLamp.x) - 0.5 * uRailLamp.x;
+    #ifdef RAIL_WALL
+    vec2 pixel = fwidth(vec2(vLamp, vRise));
+    #endif
+    if (within > 0.02 && (within > 0.6 || dot(vN, cameraPosition - vPos) > 0.0)) {
+      float shade = sqrt(min(within, 1.0)), power = 0.0, tube = 0.0;
+      #ifdef RAIL_WALL
+      if (abs(n.y) < 0.5 && abs(vAbout.x) > 1.0) {
+        float dy = uRailLamp.z - vRise;
+        power = lampAt(vec3(along, 0.55, dy), vec3(0.0, 1.0, 0.0));
+        #ifdef CTA_WALL
+        // Keep the rail, conduit and clamps continuous around bends, out of the station halls.
+        float run = smoothstep(0.55, 0.95, within) * (1.0 - smoothstep(26.0, 60.0, vDist));
+        float bay = mod(vLamp, 3.0);
+        float clampAt = cover(bay, 1.46, 1.54, pixel.x);
+        float wire = cover(vRise, 2.865, 2.905, pixel.y) + cover(vRise, 2.78, 2.81, pixel.y);
+        float bracket = clampAt * (cover(vRise, 2.75, 2.93, pixel.y) + cover(vRise, 1.40, 1.57, pixel.y));
+        surface *= 1.0 - run * (0.36 * cover(bay, 0.23, 0.25, pixel.x) + 0.67 * max(wire, bracket));
+        surface *= 1.0 - run * 0.62 * cover(vRise, 1.49, 1.55, pixel.y);
+        surface += run * vec3(0.47, 0.46, 0.43) * cover(vRise, 1.55, 1.58, pixel.y);
+        power += run * (0.014 + 0.09 / (1.0 + along * along * 0.7 + dy * dy));
+        #endif
+        // The diffuser and a narrow metal housing sit flush on the wall.
+        float rim = cover(along, -0.90, 0.90, pixel.x) * cover(dy, -0.105, 0.105, pixel.y);
+        tube = cover(along, -0.84, 0.84, pixel.x) * cover(dy, -0.065, 0.065, pixel.y);
+        surface *= 1.0 - 0.72 * rim;
+        power += 0.055 * exp(-3.0 * length(vec2(max(abs(along) - 0.76, 0.0), dy)));
+      } else if (n.y < -0.5) power = 0.035 / (1.0 + along * along * 0.25);
+      #else
+      float across = uRailLamp.y - abs(vAbout.x);
+      power = lampAt(vec3(along, across, uRailLamp.z), vec3(0.0, 0.0, 1.0));
+      #endif
+      c = c * (1.0 - 0.95 * shade) + surface * uRailTint * (0.15 + 7.5 * power) * shade;
+      c = mix(c, uRailTint * 1.2, tube);
+    }
+    #endif
     gl_FragColor = vec4(haze(c, vDist, vPos), alpha);
   }
 `;
@@ -259,6 +326,17 @@ export const trainFragment = /* glsl */ `
       // Two lamps in front.
       if (nose > (long2 ? 0.8 : 0.6) && own.z > 0.3 && abs(vAt.x) > 0.42 && abs(vAt.x) < 0.95 && y > (long2 ? 0.95 : 1.05) && y < (long2 ? 1.35 : 1.42)) lamp = 1.0;
     } else { c = uPaints[0] * (0.9 + 0.2 * part(vAt.z / 1.8, 0.88)); if (own.y > 0.7) c = vec3(0.13, 0.12, 0.12); }
+    #ifdef TRAIN_DOORS
+    // From inside the double-sided shell the panes and the actual gap between leaves look out on the city.
+    if (!gl_FrontFacing) {
+      if (opening > 0.5 || glass > 0.45) discard;
+      vec3 lining = mix(vec3(0.66, 0.66, 0.63), vec3(0.26, 0.28, 0.31), 1.0 - smoothstep(1.48, 1.54, y));
+      if (wall && abs(abs(vAt.z) - uCar.x * 0.52) < 0.73) lining = c * 0.85;
+      lining *= 1.0 - 0.8 * smoothstep(0.01, 0.42, glass);
+      gl_FragColor = vec4(lining, 1.0);
+      return;
+    }
+    #endif
     if (y < 0.5) c = vec3(0.13, 0.13, 0.14);
     vec3 dark = mix(vec3(0.09, 0.11, 0.14), uSky, 0.18 + 0.4 * pow(1.0 - max(dot(n, eye), 0.0), 3.0));
     float sun = max(dot(n, uSun), 0.0) * (1.0 - uStorm * 0.75);

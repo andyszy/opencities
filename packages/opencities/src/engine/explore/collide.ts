@@ -2,6 +2,7 @@ import { nearPit, type Pit, pushIn, sunk } from "../pit.ts";
 import { FENCE_HEIGHT } from "../fence.mjs";
 import { tunnelAt, WALL_HALF, type Tunnel } from "../tunnel.ts";
 import type { Footing } from "../footing.ts";
+import { SLAB } from "../cuttings.ts";
 import type { Deck, DeckPaths, Ground } from "../hills.ts";
 import { inGate, type Solid } from "../pick.ts";
 import type { Yard } from "../yard.ts";
@@ -88,13 +89,28 @@ export function worldOf(solids: Solid[], earth: Ground, decks: Deck[], roof: Roo
     put(roads, p, Math.min(p.ax, p.bx) - p.half, Math.min(p.az, p.bz) - p.half, Math.max(p.ax, p.bx) + p.half, Math.max(p.az, p.bz) + p.half);
   }
   /** What someone at this height walks on beside or in a railway's cutting: its floor, or the top of the roof over it. Anywhere else it is the ground. */
-  const below = (x: number, y: number, z: number) => {
-    const cut = railway()?.cut(x, z), up = walking(x, z);
-    return !cut ? up : cut.roofed && y > cut.y + 3 ? Math.max(up, cut.roof) : cut.y;
+  const below = (x: number, y: number, z: number, standing = false) => {
+    const rails = railway(), stairs = rails?.stairs?.floor(x, y, z);
+    if (stairs !== undefined) return stairs;
+    const cut = rails?.cut(x, z, y);
+    // A higher railway, yard or pier is not part of this tunnel. A platform
+    // raises the walking floor but isn't a wall beside the track.
+    if (cut?.roofed && y < cut.roof - SLAB && y < Math.max(cut.y + 3, cut.y + cut.deep)) return standing ? cut.platform ?? cut.y : cut.y;
+    const up = !cut ? walking(x, z) : cut.roofed ? Math.max(walking(x, z), cut.roof) : cut.y;
+    return standing ? Math.max(up, laid(x, z)) : up;
+  };
+  /** Two platforms and the street can all share one spot. */
+  const ceiling = (x: number, y: number, z: number) => {
+    const rails = railway();
+    if (!rails?.cuts || y >= earth(x, z)) return Infinity;
+    const high = rails.stairs?.ceiling(x, y, z);
+    if (high !== undefined) return high;
+    const cut = rails.cut(x, z, y);
+    return cut?.roofed && y < cut.roof - SLAB ? cut.roof - SLAB : Infinity;
   };
   /** Someone on the street stops at the wall around a cutting, and slides along it. */
   const stop = (p: { x: number; y: number; z: number }, radius: number) => {
-    const open = (x: number, z: number) => { const cut = railway()?.cut(x, z); return cut && !cut.roofed && cut.deep > RAIL && p.y > cut.y + cut.deep - STEP && p.y < cut.y + cut.deep + RAIL ? p.y + 1 : -Infinity; };
+    const open = (x: number, z: number) => { const cut = railway()?.cut(x, z, p.y); return cut && !cut.roofed && cut.deep > RAIL && p.y > cut.y + cut.deep - STEP && p.y < cut.y + cut.deep + RAIL ? p.y + 1 : -Infinity; };
     return pushIn(open, p, radius, 0);
   };
 
@@ -123,7 +139,7 @@ export function worldOf(solids: Solid[], earth: Ground, decks: Deck[], roof: Roo
   };
 
   return {
-    ground, setSolids,
+    ground, setSolids, ceiling, railway,
     setStairs(stairs: Pit[]) {
       walking = stairs.length ? sunk(earth, stairs) : earth;
       sunken = nearPit([...pits, ...stairs]);
@@ -137,7 +153,7 @@ export function worldOf(solids: Solid[], earth: Ground, decks: Deck[], roof: Roo
         // Some road decks leave a gap between the paving and the tunnel wall.
         if (bore.along >= 0 && bore.along <= bore.length) return bore.floor;
       }
-      let up = Math.max(below(x, y, z), laid(x, z));
+      let up = below(x, y, z, true);
       for (const s of at(walls, x, z)) {
         // Far below or above this roof.
         if (s.low > y + CLIMB || !inside(s, x, z)) continue;
@@ -221,7 +237,7 @@ export function worldOf(solids: Solid[], earth: Ground, decks: Deck[], roof: Roo
       }
       // A tunnel that begins in a pit is a way through its wall.
       const y = p.y, free: Ground = tunnels.length ? (x, z) => (tunnelAt(tunnels, x, y, z) ? -Infinity : below(x, y, z)) : (x, z) => below(x, y, z);
-      if ((sunken(p.x, p.z) || railway()?.cut(p.x, p.z)) && pushIn(free, p, radius, STEP)) touched = true;
+      if ((sunken(p.x, p.z) || railway()?.cut(p.x, p.z, p.y) || railway()?.stairs?.near(p.x, p.z)) && pushIn(free, p, radius, STEP)) touched = true;
       if (railway()?.cuts && stop(p, radius)) touched = true;
       const padding = radius + WALL_HALF;
       const bore = tunnels.length ? tunnelAt(tunnels, p.x, p.y, p.z, 0, padding) : null;

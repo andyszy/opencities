@@ -10,6 +10,8 @@ OpenCities is a **100% open-source** 3D map of real cities and national parks. A
 
 ![The OpenCities home page, with Midtown Manhattan in 3D](docs/home.jpg)
 
+In Chicago, stand beside an open CTA door on the platform and press **Enter** or tap the train button to board. Walk along the aisle, drag to look around, or press **V** for a first-person view. Use **Enter** or **Hop off** to step out through the nearest open door with room on the platform. If the train leaves the map, you return to the last platform where you could get off.
+
 ## Contribute to the map
 
 Paste this into Claude Code, Codex, Antigravity, Grok Build or any coding agent:

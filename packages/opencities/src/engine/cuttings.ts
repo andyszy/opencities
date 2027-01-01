@@ -23,7 +23,7 @@ export const sunken = (ground: Ground, p: Point, [u, v]: number[]) => Math.max(0
 /** How high the underside of a roof is over rails at `y`, with the ground at `land`. Under a street it is as low as it has to be. */
 export const roofAt = (y: number, land: number) => { const free = land - 0.35; return Math.max(y + LEAST, Math.min(y + HEADROOM, free)); };
 
-export type Edge = { wide: number; up: number; shared: boolean };
+export type Edge = { wide: number; up: number; shared: boolean; station?: boolean };
 type Four = [number, number, number, number];
 /** A piece of the floor of a cutting: the track it belongs to, its corners, and how high it is. */
 type Bed = { of: Point[]; box: number[]; sides: number[]; y: number };
@@ -31,7 +31,7 @@ const ROOM = 16;
 const cell = (x: number, z: number) => Math.floor(x / ROOM) * 1e5 + Math.floor(z / ROOM);
 /** Ground this narrow between two tracks in a cutting goes, in meters. */
 const SLIVER = 6.5;
-type Piece = { line: Point[]; edges: [Edge, Edge][]; sides: number[][]; mouths?: [boolean, boolean]; dark: number[]; gravel: number };
+type Piece = { line: Point[]; edges: [Edge, Edge][]; sides: number[][]; mouths?: [boolean, boolean]; joined?: boolean[]; dark: number[]; gravel: number; lamp?: (p: Point) => number };
 
 /** How dark it is along a track under a roof, which is open at its `mouths`. */
 export function darkness(line: Point[], mouths: [boolean, boolean]) {
@@ -55,10 +55,10 @@ export function cuttings(ground: Ground, solid: (p: Point) => Corners) {
   /** Opens the ground over four corners. */
   const open4 = (four: Point[]) => { const [a, b, c] = four, up = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z) > 0; for (const k of up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) lids.push(four[k].x, ground(four[k].x, four[k].z) + 0.18, four[k].z); };
   return {
-    lids,
+    lids, open4,
     /** Builds the walls beside open tracks. It comes last, when the beds of all tracks are known, because no wall stands where another track lies. */
     async finish(rest: () => Promise<void>) { for (const [i, wall] of walls.entries()) { if (i % 400 === 399) await rest(); wall(); } walls.length = 0; beds.clear(); },
-    add({ line, edges, sides, mouths, dark, gravel }: Piece) {
+    add({ line, edges, sides, mouths, joined, dark, gravel, lamp }: Piece) {
       const roofed = Boolean(mouths), n = line.length, at = [0]; for (let i = 1; i < n; i++) at.push(at[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z));
       const beside = (i: number, off: number, y: number): Point => ({ x: line[i].x + sides[i][0] * off, y, z: line[i].z + sides[i][1] * off });
       const land = (i: number, off: number) => ground(line[i].x + sides[i][0] * off, line[i].z + sides[i][1] * off);
@@ -98,8 +98,8 @@ export function cuttings(ground: Ground, solid: (p: Point) => Corners) {
           const low = [bed[i] - 0.1, bed[j] - 0.1], edge = [i, j].map((k) => land(k, way * (wide(k, way) + THICK)));
           if (roofed) {
             const wide4 = [i, j, j, i].map((k) => way * wide(k, way)) as Four, over4 = [line[i].y, line[j].y, line[j].y, line[i].y];
-            if (lone) c.quad(beside(i, wide4[0], low[0]), beside(j, wide4[1], low[1]), beside(j, wide4[1], roof[j]), beside(i, wide4[0], roof[i]), back, wide4, v, kinds, [low[0], low[1], roof[j], roof[i]].map((y, k) => y - over4[k]));
-            c.quad(beside(i, 0, roof[i]), beside(j, 0, roof[j]), beside(j, way * wide(j, way), roof[j]), beside(i, way * wide(i, way), roof[i]), [0, -1, 0], [0, 0, wide4[1], wide4[0]], v, kinds, [roof[i], roof[j], roof[j], roof[i]].map((y, k) => y - over4[k]));
+            if (lone) c.quad(beside(i, wide4[0], low[0]), beside(j, wide4[1], low[1]), beside(j, wide4[1], roof[j]), beside(i, wide4[0], roof[i]), back, wide4, v, kinds, [low[0], low[1], roof[j], roof[i]].map((y, k) => y - over4[k]), lamp);
+            c.quad(beside(i, 0, roof[i]), beside(j, 0, roof[j]), beside(j, way * wide(j, way), roof[j]), beside(i, way * wide(i, way), roof[i]), [0, -1, 0], [0, 0, wide4[1], wide4[0]], v, kinds, [roof[i], roof[j], roof[j], roof[i]].map((y, k) => y - over4[k]), lamp);
             const top = [roof[i] + SLAB, roof[j] + SLAB]; if ([i, j].every((k, m) => top[m] < Math.min(edge[m], land(k, 0)) + 0.35)) continue;
             const high = [i, j].map((k, m) => Math.max(0, top[m] - Math.min(edge[m], top[m]))), kind = earth ? EARTH : WALL, over = lone ? THICK : 0;
             c.quad(beside(i, 0, top[0]), beside(j, 0, top[1]), beside(j, way * (wide(j, way) + over), top[1]), beside(i, way * (wide(i, way) + over), top[0]), [0, 1, 0], none, none, kind);
@@ -138,6 +138,8 @@ export function cuttings(ground: Ground, solid: (p: Point) => Corners) {
       }
       if (!mouths) return;
       for (const [k, last] of [[0, false], [n - 1, true]] as const) {
+        // A change of way underground is neither a portal nor the end of the tunnel.
+        if (joined?.[last ? 1 : 0]) continue;
         const c = solid(line[k]), a = last ? 1 : -1, out: [number, number, number] = [sides[k][1] * a, 0, -sides[k][0] * a], across = (y: number, way: number, more: number, off = 0): Point => { const p = beside(k, way * (wide(k, way) + more), y); return { x: p.x - out[0] * off, y, z: p.z - out[2] * off }; };
         const four: [number, number, number, number] = [0, 0, 0, 0];
         if (!mouths[last ? 1 : 0]) {
@@ -166,7 +168,7 @@ export function openGround(lids: number[], flat: boolean) {
   // The first pass finds where a lid can be seen. On a map without hills nothing hides one yet when it is drawn. The second one takes away what was drawn there, and turns the number in the stencil around, into `OPENED`.
   const found = ink("gl_FragColor = vec4(1.0);", { colorWrite: false, depthWrite: false, depthTest: !flat, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, stencilRef: 255 - OPENED, stencilZPass: THREE.ReplaceStencilOp });
   const gone = ink("gl_FragColor = vec4(0.16, 0.155, 0.15, 1.0); gl_FragDepth = 1.0;", { depthFunc: THREE.AlwaysDepth, stencilFunc: THREE.EqualStencilFunc, stencilRef: 255 - OPENED, stencilZPass: THREE.InvertStencilOp });
-  const made = [found, gone].map((paint, i) => { const m = new THREE.Mesh(shape, paint); m.renderOrder = 6.9 + i * 0.02; m.frustumCulled = false; return m; });
+  const made = (lids.length ? [found, gone] : []).map((paint, i) => { const m = new THREE.Mesh(shape, paint); m.renderOrder = 6.9 + i * 0.02; m.frustumCulled = false; return m; });
   // A map without hills paints its ground without depth, so what lies below it would show everywhere.
   if (flat) {
     // Rings around the viewer, wider the farther they are. One plane that large has a depth that is off by meters close by, and hides walls and openings there.
