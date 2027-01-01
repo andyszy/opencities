@@ -25,8 +25,37 @@ const railway = async (t, chicago = true) => {
   t.after(() => rails.dispose());
   return rails;
 };
+const DOOR_PAIRS = { "NYCT R188": [3, 0.26], "MTR S-Train": [5, 0.18] };
+const typedRailway = async (t, map, fleet) => {
+  const coach = {
+    fleet, middleDoor: true, long: 18,
+    paint: ["#bfc4c7", "#c60c30", "#3b4147", "#9da3a7"],
+  };
+  const rails = await buildRails({
+    period: 200, cars: { coach }, trains: { train: { cars: ["coach"], speed: 17 } },
+    routes: [route], tracks: [], trips: [[0, "train", 0]],
+    platforms: [[900, 17, 8, 600, 0, 0, 0, 33, 0, -600, 0, 0]],
+  }, () => -8, { defines: {}, uniforms: {} }, async () => {}, "us", undefined, { id: map, center: [41.88, -87.62], roads: [] });
+  t.after(() => rails.dispose());
+  return rails;
+};
 const spot = () => new Vector3(115, 0.8, -2.4);
 const clear = () => true;
+
+for (const [map, fleet] of [["us/new-york", "NYCT R188"], ["hk/hong-kong", "MTR S-Train"]]) {
+  test(`${fleet} opens its center doors only on ${map}`, async (t) => {
+    const { group, boarding, clock } = await typedRailway(t, map, fleet);
+    const mesh = group.children.find((m) => m.geometry?.attributes?.aDoors);
+    assert.ok(mesh);
+    const [pairs, spacing] = DOOR_PAIRS[fleet];
+    assert.equal(mesh.geometry.attributes.aDoors.itemSize, 2);
+    assert.equal(mesh.geometry.attributes.aInnerDoors?.itemSize, pairs - 2);
+    assert.equal(mesh.material.uniforms.uDoorStep.value, 18 * spacing);
+    clock(first.start + 5);
+    assert.ok(boarding.board(new Vector3(120, 0.8, -2.4), 500, clear));
+    assert.equal(boarding.board(new Vector3(120, 0.8, -2.4), 500, () => false), null);
+  });
+}
 
 test("boarding needs the actual open leaves, correct platform, height and doorway of that instance", async (t) => {
   const { boarding, clock, group, movers } = await railway(t);

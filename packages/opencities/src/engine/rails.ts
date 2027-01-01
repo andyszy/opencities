@@ -9,13 +9,14 @@ import { railFragment, railVertex, trainFragment, trainVertex, wireFragment, wir
 import { footingOf, platformOf } from "./footing.ts";
 import type { Lifts } from "./gondolas.ts";
 import type { TrainCar } from "./train-boarding.ts";
+import type { DoorLayout } from "./train-doors.ts";
 import { type Crossing, gatesOf } from "./gates.ts";
 import { timeline, type Way } from "./timetable.ts";
 import { lampsOf } from "./tunnel-light.ts";
 import { drawViaducts, type Viaduct } from "./viaducts.ts";
 
 /** One car of a train. `long` is its length in meters. `paint` is the color of its sides, of the band over its windows, of its lowest part and of its roof. Its `doors` can have a color of their own, and a line of the color `low` can run along its bottom. The front of a car with a `nose` narrows over that many meters, and can have a color of its own, `front`. */
-export type Coach = { long: number; paint: [string, string, string, string]; low?: string; doors?: string; front?: string; nose?: number; look?: "loco" | "wagon" };
+export type Coach = { long: number; paint: [string, string, string, string]; low?: string; doors?: string; front?: string; nose?: number; look?: "loco" | "wagon"; fleet?: "NYCT R188" | "MTR S-Train"; middleDoor?: true };
 /** The railways of a place, in `rails.json`. Lines are [east, north, up] for each point, in decimeters from the place's center and its zero height, each written as the change from the point before. */
 export type Rails = {
   /** Aerial lifts: the OpenStreetMap way, and its supports as [east, north, 1 for a station] in meters. A fourth number is how high the rope is over the ground there. A station with one is inside a building that the map has, and gets no hall of its own. On a `shuttle`, so many cabins on each rope go back and forth. On the others, cabins go around, `group` of them in a row. `holds` is how many people fit in a cabin, and `speed` is in meters a second. */
@@ -685,6 +686,18 @@ export async function buildRails(data: Rails, ground: Ground, skin: Skin, rest: 
     for (let k = 0; k < rounds; k++) { running.push({ index: route, way: ways[route], cars: cars.map((c) => ({ ...c, mover: moverOf(data.cars[c.kind], ways[route].name) })), time, start: start + k * data.period, round: rounds * data.period }); for (const c of cars) many[c.kind] = (many[c.kind] ?? 0) + 1; }
   }
   await rest();
+  const layouts = new Map<string, DoorLayout>();
+  for (const kind of Object.keys(many)) {
+    const car = data.cars[kind];
+    if (car.look || car.middleDoor !== true) continue;
+    if (map?.id === "us/new-york" && car.fleet === "NYCT R188") layouts.set(kind, { pairs: 3, step: car.long * 0.26 });
+    // Estimated symmetric S-Train spacing, not surveyed: ±18% and ±36% leave the cab taper clear.
+    if (map?.id === "hk/hong-kong" && car.fleet === "MTR S-Train") layouts.set(kind, { pairs: 5, step: car.long * 0.18 });
+  }
+  const passenger = chicago ?? (layouts.size ? {
+    doors: (await import("./train-doors.ts")).trainDoors(data.platforms.map((flat) => lineOf(flat))),
+    boardingOf: (await import("./train-boarding.ts")).boardingOf,
+  } : undefined);
   const meshes: Record<string, THREE.InstancedMesh> = {}, LOOKS = { coach: 0, loco: 1, wagon: 2 };
   // Liveries can share the hull and its smoothed normals, but never another train's door openings.
   const bodies = new Map<string, THREE.BufferGeometry>();
@@ -695,9 +708,10 @@ export async function buildRails(data: Rails, ground: Ground, skin: Skin, rest: 
     const key = `${car.long}/${car.nose ?? 0}/${car.look ?? "coach"}`, body = bodies.get(key);
     const shape = body ? new THREE.BufferGeometry().setAttribute("position", body.attributes.position).setAttribute("normal", body.attributes.normal) : carShape(car);
     if (!body) bodies.set(key, shape);
-    const cta = car !== original;
-    if (cta) chicago?.doors.add(kind, shape, n, car.long);
-    const paint = new THREE.ShaderMaterial({ defines: cta ? { ...skin.defines, TRAIN_DOORS: 1, CTA: 1 } : skin.defines, vertexShader: trainVertex, fragmentShader: trainFragment, uniforms: { ...skin.uniforms, ...(cta && { uRoute: { value: new THREE.Color(original.paint[1]) } }), uPaints: { value: [...car.paint, car.low ?? car.paint[2], car.front ?? car.paint[0], car.doors ?? car.paint[1]].map((c) => new THREE.Color(c)) }, uCar: { value: new THREE.Vector4(car.long / 2, car.nose ?? 0, LOOKS[car.look ?? "coach"], (car.low ? 1 : 0) + (car.front ? 2 : 0)) } }, side: THREE.DoubleSide });
+    const cta = car !== original, layout = layouts.get(kind);
+    if (cta || layout) passenger?.doors.add(kind, shape, n, car.long, layout);
+    const defines = layout ? { ...skin.defines, TRAIN_DOORS: 1, DOOR_PAIRS: layout.pairs } : cta ? { ...skin.defines, TRAIN_DOORS: 1, CTA: 1 } : skin.defines;
+    const paint = new THREE.ShaderMaterial({ defines, vertexShader: trainVertex, fragmentShader: trainFragment, uniforms: { ...skin.uniforms, ...(layout && { uDoorStep: { value: layout.step } }), ...(cta && { uRoute: { value: new THREE.Color(original.paint[1]) } }), uPaints: { value: [...car.paint, car.low ?? car.paint[2], car.front ?? car.paint[0], car.doors ?? car.paint[1]].map((c) => new THREE.Color(c)) }, uCar: { value: new THREE.Vector4(car.long / 2, car.nose ?? 0, LOOKS[car.look ?? "coach"], (car.low ? 1 : 0) + (car.front ? 2 : 0)) } }, side: THREE.DoubleSide });
     const mesh = new THREE.InstancedMesh(shape, paint, n);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.renderOrder = 11;
     meshes[kind] = mesh; group.add(mesh); disposable.push(shape, paint, mesh);
@@ -715,7 +729,10 @@ export async function buildRails(data: Rails, ground: Ground, skin: Skin, rest: 
   inTurn.push(Object.values(meshes));
   if (chicago && platforms) inTurn.push([chicago.buffers.group], [chicago.signals.group], [platforms.group]);
   const pickable = chicago ? running.flatMap((r) => r.cars.map(({ kind, mover }) => ({ name: r.way.name, mover, shape: meshes[kind].geometry.attributes.position }))) : [];
-  const boarding = chicago?.boardingOf(group, running.flatMap((r) => r.cars.filter(({ kind }) => meshes[kind].geometry.hasAttribute("aDoors")).map(({ mover }) => mover)));
+  const boarding = passenger?.boardingOf(group, running.flatMap((r) => r.cars.filter(({ kind }) => meshes[kind].geometry.hasAttribute("aDoors")).map(({ kind, mover }) => {
+    mover.layout = layouts.get(kind);
+    return mover;
+  })));
   if (lifts) { group.add(lifts.group); disposable.push(lifts); inTurn.push([lifts.group]); }
   let clock = 0, liftClock = 0, crossings: Crossing[] = [];
   /** The stretch of each way that trains take up now, with the 90 m in front of them, in meters along its line. */
@@ -728,14 +745,14 @@ export async function buildRails(data: Rails, ground: Ground, skin: Skin, rest: 
     for (const b of busy) b.length = 0;
     for (const r of running) {
       const t = (((clock - r.start) % r.round) + r.round) % r.round, away = t > r.time.total, front = away ? 0 : r.time.at(t);
-      const wait = chicago && !away ? r.time.waitAt(t) : undefined;
+      const wait = passenger && !away ? r.time.waitAt(t) : undefined;
       if (!away) { const last = r.cars[r.cars.length - 1]; busy[r.index].push([(front - last.behind - last.long / 2 - 4) * r.way.scale, (front + 90) * r.way.scale]); }
       r.cars.forEach((car, i) => {
         const mesh = meshes[car.kind], n = (next[car.kind] = (next[car.kind] ?? -1) + 1), s = front - car.behind, reach = car.long * 0.34;
         if (away || s - car.long / 2 < -0.7 || s + car.long / 2 > r.way.long + 0.7 || r.way.hidden.some(([a, b]) => s - car.long / 2 > a + INSIDE && s + car.long / 2 < b - INSIDE)) {
           mesh.setMatrixAt(n, none);
           car.mover.y = -1e4;
-          car.mover.doors = chicago?.doors.set(car.kind, n, none, t);
+          car.mover.doors = passenger?.doors.set(car.kind, n, none, t);
           return;
         }
         spot(r.way, s + reach, fore); spot(r.way, s - reach, aft);
@@ -744,7 +761,7 @@ export async function buildRails(data: Rails, ground: Ground, skin: Skin, rest: 
         x.crossVectors(up, z).normalize(); y.crossVectors(z, x);
         fore.add(aft).multiplyScalar(0.5);
         mesh.setMatrixAt(n, matrix.makeBasis(x, y, z).setPosition(fore));
-        if (chicago) car.mover.doors = chicago.doors.set(car.kind, n, matrix, t, wait);
+        if (passenger) car.mover.doors = passenger.doors.set(car.kind, n, matrix, t, wait);
         const { mover } = car, flat = Math.hypot(z.x, z.z) || 1;
         mover.x = fore.x; mover.y = fore.y; mover.z = fore.z; mover.sin = z.x / flat; mover.cos = z.z / flat; mover.pitch = Math.atan2(z.y, flat);
         if (i === r.cars.length >> 1) seen.push({ name: r.way.name, x: fore.x, y: fore.y, z: fore.z, heading: Math.atan2(z.x, -z.z) });

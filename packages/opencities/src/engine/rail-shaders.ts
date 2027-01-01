@@ -251,12 +251,22 @@ export const trainVertex = /* glsl */ `
   varying vec3 vAt; varying vec3 vOwn; varying vec3 vN; varying vec3 vPos; varying float vDist;
   #ifdef TRAIN_DOORS
   attribute vec2 aDoors; varying vec2 vDoors;
+  #ifdef DOOR_PAIRS
+  #if DOOR_PAIRS == 5
+  attribute vec3 aInnerDoors; varying vec3 vInnerDoors;
+  #else
+  attribute float aInnerDoors; varying float vInnerDoors;
+  #endif
+  #endif
   #endif
   void main() {
     vec4 at = instanceMatrix * vec4(position, 1.0);
     vAt = position; vOwn = normal; vN = mat3(instanceMatrix) * normal; vPos = at.xyz;
     #ifdef TRAIN_DOORS
     vDoors = aDoors;
+    #ifdef DOOR_PAIRS
+    vInnerDoors = aInnerDoors;
+    #endif
     #endif
     vec4 mv = modelViewMatrix * at;
     vDist = -mv.z;
@@ -273,6 +283,14 @@ export const trainFragment = /* glsl */ `
   varying vec3 vAt; varying vec3 vOwn; varying vec3 vN; varying vec3 vPos; varying float vDist;
   #ifdef TRAIN_DOORS
   varying vec2 vDoors;
+  #ifdef DOOR_PAIRS
+  #if DOOR_PAIRS == 5
+  varying vec3 vInnerDoors;
+  #else
+  varying float vInnerDoors;
+  #endif
+  uniform float uDoorStep;
+  #endif
   #endif
   float upTo(float x, float a) { return floor(x) * a + min(fract(x), a); }
   float part(float x, float a) { float w = max(fwidth(x), 0.0001); return (upTo(x + w * 0.5, a) - upTo(x - w * 0.5, a)) / w; }
@@ -282,6 +300,12 @@ export const trainFragment = /* glsl */ `
     if (dot(n, eye) < 0.0) n = -n;
     float tip = uCar.x - vAt.z, nose = uCar.y > 0.0 ? clamp(1.0 - tip / uCar.y, 0.0, 1.0) : 0.0, y = vAt.y, glass = 0.0, lamp = 0.0;
     bool wall = abs(own.x) > 0.6, long2 = uCar.y > 3.0;
+    #ifdef DOOR_PAIRS
+    float doorIndex = min(floor(abs(vAt.z) / uDoorStep + 0.5), float(DOOR_PAIRS / 2));
+    float edge = abs(abs(vAt.z) - doorIndex * uDoorStep);
+    #else
+    float edge = abs(abs(vAt.z) - uCar.x * 0.52);
+    #endif
     vec3 c = uPaints[0];
     #ifdef TRAIN_DOORS
     float opening = 0.0;
@@ -303,12 +327,22 @@ export const trainFragment = /* glsl */ `
       if (wall && y > 1.0) {
       #endif
         if (uCar.z < 0.5) {
-          float inside = step(1.2, uCar.x - abs(vAt.z)) * step(nose, 0.05), row = between(y, 1.72, 2.62), panes = part((vAt.z + uCar.x) / 2.2 + 0.15, 0.76), door = between(abs(abs(vAt.z) - uCar.x * 0.52), -1.0, 0.72);
+          float inside = step(1.2, uCar.x - abs(vAt.z)) * step(nose, 0.05), row = between(y, 1.72, 2.62), panes = part((vAt.z + uCar.x) / 2.2 + 0.15, 0.76);
+          float door = between(edge, -1.0, 0.72);
           glass = max(glass, row * inside * max(panes, 0.0) * (1.0 - door));
           #ifdef TRAIN_DOORS
           // Two leaves slide into pockets. Their panes and rubber seals move with them.
-          float slide = 0.69 * max(0.0, sign(vAt.x) * (vAt.z < 0.0 ? vDoors.x : vDoors.y));
-          float edge = abs(abs(vAt.z) - uCar.x * 0.52), leaf = edge - slide, frame = door * inside * between(y, 0.66, 2.90);
+          float doorOpening = vAt.z < 0.0 ? vDoors.x : vDoors.y;
+          #ifdef DOOR_PAIRS
+          #if DOOR_PAIRS == 5
+          if (doorIndex < 0.5) doorOpening = vInnerDoors.y;
+          else if (doorIndex < 1.5) doorOpening = vAt.z < 0.0 ? vInnerDoors.x : vInnerDoors.z;
+          #else
+          if (doorIndex < 0.5) doorOpening = vInnerDoors;
+          #endif
+          #endif
+          float slide = 0.69 * max(0.0, sign(vAt.x) * doorOpening);
+          float leaf = edge - slide, frame = door * inside * between(y, 0.66, 2.90);
           float seal = max(between(leaf, -0.025, 0.025), between(edge, 0.67, 0.73));
           c = mix(c, mix(uPaints[6] * 0.9, vec3(0.09, 0.10, 0.12), seal), frame);
           glass = max(glass, frame * between(leaf, 0.10, 0.60) * between(y, 1.65, 2.60) * 0.9);
@@ -331,7 +365,7 @@ export const trainFragment = /* glsl */ `
     if (!gl_FrontFacing) {
       if (opening > 0.5 || glass > 0.45) discard;
       vec3 lining = mix(vec3(0.66, 0.66, 0.63), vec3(0.26, 0.28, 0.31), 1.0 - smoothstep(1.48, 1.54, y));
-      if (wall && abs(abs(vAt.z) - uCar.x * 0.52) < 0.73) lining = c * 0.85;
+      if (wall && edge < 0.73) lining = c * 0.85;
       lining *= 1.0 - 0.8 * smoothstep(0.01, 0.42, glass);
       gl_FragColor = vec4(lining, 1.0);
       return;

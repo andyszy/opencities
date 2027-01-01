@@ -3,27 +3,29 @@ import type { Mover } from "./explore/carry.ts";
 import { shapesOf } from "./explore/shapes.ts";
 import { topOf } from "./footing.ts";
 import type { Point } from "./rails.ts";
-import type { Doorway } from "./train-doors.ts";
+import { doorCenters, type DoorLayout, type Doorway } from "./train-doors.ts";
 
-export type TrainCar = Mover & { name: string; tall: number; doors?: Doorway[] };
+export type TrainCar = Mover & { name: string; tall: number; doors?: Doorway[]; layout?: DoorLayout };
 type Clear = (landing: Point) => boolean;
 const FLOOR = 0.66;
 
-/** One estimated interior, only for the coach seen from inside. Leave both vestibules clear. */
-function cabin(half: number) {
-  const parts = shapesOf(), door = half * 0.52;
+/** One estimated interior, only for the coach seen from inside. Leave every vestibule clear. */
+function cabin(half: number, layout?: DoorLayout) {
+  const parts = shapesOf(), doors = doorCenters(2 * half, layout);
+  const ends = [-half + 1.2, ...doors.flatMap((door) => [door - 0.9, door + 0.9]), half - 1.2];
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) =>
     parts.add(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color);
   box(0, FLOOR - 0.04, 0, 2.76, 0.08, 2 * half, 0x46484c);
   box(0, 3.05, 0, 2.76, 0.1, 2 * half, 0xb8b4ac);
   for (const side of [-1, 1]) {
     box(side * 0.64, 2.98, 0, 0.19, 0.05, half * 2 - 1, 0xfff9e6);
-    box(side * 0.85, 2.74, 0, 0.04, 0.04, 2 * door + 1.6, 0x979ba1);
-    for (const end of [-1, 1]) {
-      box(side * 1.29, FLOOR + 0.01, end * door, 0.18, 0.02, 1.42, 0xe7b748);
-      for (const off of [-0.8, 0.8]) box(side * 0.85, 1.71, end * door + off, 0.045, 2.1, 0.045, 0x9ca2a5);
+    box(side * 0.85, 2.74, 0, 0.04, 0.04, 2 * doors.at(-1)! + 1.6, 0x979ba1);
+    for (const door of doors) {
+      box(side * 1.29, FLOOR + 0.01, door, 0.18, 0.02, 1.42, 0xe7b748);
+      for (const off of [-0.8, 0.8]) box(side * 0.85, 1.71, door + off, 0.045, 2.1, 0.045, 0x9ca2a5);
     }
-    for (const [from, to] of [[-half + 1.2, -door - 0.9], [-door + 0.9, door - 0.9], [door + 0.9, half - 1.2]]) {
+    for (let i = 0; i < ends.length - 1; i += 2) {
+      const from = ends[i], to = ends[i + 1];
       const z = (from + to) / 2, d = to - from;
       if (d <= 0) continue;
       box(side * 1.16, 0.88, z, 0.38, 0.44, d, 0x67696b);
@@ -59,7 +61,7 @@ export function boardingOf(group: THREE.Group, coaches: TrainCar[]) {
     board(p: Point, reach: number, clear: Clear) {
       const entry = near(p, reach, clear);
       if (!entry) return null;
-      const { car, door } = entry, room = cabin(car.long);
+      const { car, door } = entry, room = cabin(car.long, car.layout);
       group.add(room);
       let ahead = door.ahead, side = 0, heading = Math.atan2(car.sin, car.cos), last = door;
       const place = () => {

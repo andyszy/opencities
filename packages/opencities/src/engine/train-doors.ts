@@ -4,6 +4,12 @@ import type { Point } from "./rails.ts";
 
 /** Only a scheduled station wait, in seconds on the train's own clock. */
 type Wait = { start: number; end: number };
+export type DoorLayout = { pairs: 2 | 3 | 5; step: number };
+export function doorCenters(long: number, layout?: DoorLayout) {
+  const step = layout?.step ?? long * 0.26;
+  if (layout?.pairs === 5) return [-2 * step, -step, 0, step, 2 * step];
+  return layout?.pairs === 3 ? [-step, 0, step] : [-step, step];
+}
 export type Doorway = { ahead: number; side: number; landing: Point; platform: ReturnType<typeof topped> };
 
 /** Pause after arriving and before moving off. Short waits leave the doors shut. */
@@ -13,7 +19,7 @@ export function doorOpening(t: number, wait?: Wait) {
   return f * f * (3 - 2 * f);
 }
 
-/** Signed openings at the two doorways of each car, in its own coordinates. */
+/** Signed openings in car coordinates. The outer pair always uses the same two GPU slots. */
 export function trainDoors(platforms: Point[][]) {
   const reach = 2.5, stands = platforms.map(topped);
   // Cast across the actual car, including its pitch and any reversal. The builder
@@ -47,32 +53,43 @@ export function trainDoors(platforms: Point[][]) {
       const y = topOf(a.platform, x, z);
       if (y === null || Math.abs(y - (m[13] + m[9] * ahead + 0.64)) > 0.5) continue;
       doors.push({ ahead, side: sign, landing: { x, y, z }, platform: a.platform });
-      break;
+      return sign;
     }
-    return sign;
+    return 0;
   };
-  type Sides = { stop: number; rear: number; front: number; doors: Doorway[] };
-  const cars = new Map<string, { openings: InstancedBufferAttribute; offset: number; sides: Sides[] }>();
+  type Sides = { stop: number; rear: number; front: number; inner?: number[]; doors: Doorway[] };
+  const cars = new Map<string, { openings: InstancedBufferAttribute; inner?: InstancedBufferAttribute; centers: number[]; sides: Sides[] }>();
   return {
-    add(kind: string, shape: BufferGeometry, count: number, long: number) {
-      const openings = new InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(DynamicDrawUsage);
+    add(kind: string, shape: BufferGeometry, count: number, long: number, layout?: DoorLayout) {
+      const attribute = (size: number) => new InstancedBufferAttribute(new Float32Array(count * size), size).setUsage(DynamicDrawUsage);
+      const openings = attribute(2), centers = doorCenters(long, layout), inner = centers.length > 2 ? attribute(centers.length - 2) : undefined;
       shape.setAttribute("aDoors", openings);
-      cars.set(kind, { openings, offset: long * 0.26, sides: [] });
+      if (inner) shape.setAttribute("aInnerDoors", inner);
+      cars.set(kind, { openings, inner, centers, sides: [] });
     },
     set(kind: string, index: number, matrix: Matrix4, t: number, wait?: Wait) {
       const car = cars.get(kind);
       if (!car) return;
-      const { openings, offset, sides } = car, open = Math.fround(doorOpening(t, wait));
+      const { openings, inner, centers, sides } = car, open = Math.fround(doorOpening(t, wait));
       // A mesh instance always belongs to the same car. Test the platform only
       // once on arrival, even if the clock jumps directly into a later wait.
       if (open && wait && sides[index]?.stop !== wait.start) {
         const doors: Doorway[] = [];
-        sides[index] = { stop: wait.start, rear: doorway(matrix.elements, -offset, doors), front: doorway(matrix.elements, offset, doors), doors };
+        const rear = doorway(matrix.elements, centers[0], doors);
+        const extra = inner && centers.slice(1, -1).map((ahead) => doorway(matrix.elements, ahead, doors));
+        sides[index] = { stop: wait.start, rear, front: doorway(matrix.elements, centers.at(-1)!, doors), inner: extra, doors };
       }
       const rear = open ? open * sides[index].rear : 0, front = open ? open * sides[index].front : 0;
       if (rear !== openings.getX(index) || front !== openings.getY(index)) {
         openings.setXY(index, rear, front);
         openings.needsUpdate = true;
+      }
+      if (inner) for (let i = 0; i < inner.itemSize; i++) {
+        const amount = open ? open * sides[index].inner![i] : 0;
+        if (inner.getComponent(index, i) !== amount) {
+          inner.setComponent(index, i, amount);
+          inner.needsUpdate = true;
+        }
       }
       if (open === 1) return sides[index].doors;
     },
