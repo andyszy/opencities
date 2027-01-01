@@ -165,6 +165,7 @@
   "walk.leave": "Harita görünümü",
   "walk.vr": "VR'ye gir",
   "walk.vr.leave": "VR'den çık",
+  "walk.vr.pinch": "Atlamak için yere bakıp parmaklarını birleştir ve bırak\nDönmek için ↶ veya ↷ üzerinde parmaklarını birleştir\nYükselmek veya alçalmak için ↑ veya ↓ tuşunu basılı tut\n? Yardım · VR'den çıkmak için × tuşunu basılı tut",
   "walk.vr.loading": "VR başlatılıyor...",
   "walk.vr.help": "Sol çubuk: yürü\nSağ çubuk: dön\nTetiği basılı tut ve bırak: bir noktaya atla\nYan düğme: daha hızlı git\nA: yukarı, B: aşağı\nX: bu listeyi göster veya gizle\nY'yi basılı tut: VR'den çık",
   "walk.keys": "Hareket için WASD veya oklar, etrafa bakmak için sürükle, koşmak için Shift. Daha yükseğe çıkmak için boşluk tuşuna art arda bas. Ayrıntılar için bir binaya veya dükkân tabelasına tıkla",

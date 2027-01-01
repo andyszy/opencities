@@ -1789,7 +1789,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
       }
     },
     /** Shows the city in a headset, for whoever is roaming. Call it right from a click, because browsers ask for one. `help` names the controls, and `ended` is told when they take it off. It gives false when it didn't start. */
-    async wear(help: string, ended: () => void) {
+    async wear(help: string, ended: () => void, pinch?: { help: string; active: (on: boolean) => void }) {
       if (!person || worn || gone() || !navigator.xr) return false;
       const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "layers"] }), who = person;
       if (!who || worn || gone()) { await session.end().catch(() => {}); return false; }
@@ -1806,7 +1806,7 @@ async function start(el: HTMLElement, { place: id, base = "https://opencities.de
         }, 0);
       });
       try {
-        const { wear: put } = await import("./explore/vr.ts"), made = await put({ session, renderer, scene: city.scene, camera, person: who, help });
+        const { wear: put } = await import("./explore/vr.ts"), made = await put({ session, renderer, scene: city.scene, camera, person: who, help, pinch });
         // They left the street, or took it off, while it was getting ready.
         if (person !== who || worn !== session || gone()) { made.remove(); await session.end().catch(() => {}); return false; }
         headset = made;

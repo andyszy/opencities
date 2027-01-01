@@ -3,10 +3,19 @@ import test from "node:test";
 import { aside } from "../src/engine/aside.ts";
 import { leavesOf, treeGeometry } from "../src/engine/detail.ts";
 import { CONE, ROUND } from "../src/engine/tree-shapes.mjs";
-import { PACE, pacer, raiseFor, snap, stick, strideOf, turned } from "../src/engine/explore/headset.ts";
+import { PACE, pacer, pinchKey, pinchTurn, raiseFor, snap, stick, strideOf, turned } from "../src/engine/explore/headset.ts";
 
 const roam = (more) => ({ facing: 0, ahead: 0, side: 0, fast: false, lift: 0, step: [0, 0], ...more });
 const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9, `${a} is not ${b}`));
+
+test("a pinch on the strip turns by one stick step; gaps don't point into the city", () => {
+  assert.equal(pinchTurn(pinchKey(-0.38, 0)), snap()(-1));
+  assert.equal(pinchTurn(pinchKey(-0.21, 0)), snap()(1));
+  assert.equal(pinchKey(0, 0), "gap");
+  assert.equal(pinchKey(0.45, 0), "gap");
+  assert.equal(pinchKey(0.38, -0.2), null);
+  assert.equal(pinchKey(-0.6, 0), null);
+});
 
 test("a stick near its middle is let go, and pushed all the way is 1", () => {
   assert.equal(stick(0.1), 0);

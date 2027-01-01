@@ -165,6 +165,7 @@
   "walk.leave": "Vista do mapa",
   "walk.vr": "Entrar em RV",
   "walk.vr.leave": "Sair da RV",
+  "walk.vr.pinch": "Olhe para o chão, junte os dedos e solte para saltar\nFaça uma pinça em ↶ ou ↷ para girar\nSegure ↑ ou ↓ para subir ou descer\n? Ajuda · Segure × para sair da RV",
   "walk.vr.loading": "Iniciando a RV...",
   "walk.vr.help": "Analógico esquerdo: andar\nAnalógico direito: virar\nSegure e solte o gatilho: pular para um ponto\nBotão lateral: ir mais rápido\nA: subir, B: descer\nX: mostrar ou ocultar esta lista\nSegure Y: sair da RV",
   "walk.keys": "WASD ou setas para se mover, arraste para olhar, Shift para correr. Aperte Espaço várias vezes para subir mais. Clique em um prédio ou na placa de uma loja para ver detalhes",

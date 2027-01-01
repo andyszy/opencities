@@ -16,6 +16,19 @@ export type Roam = {
 /** Meters a second. Real walking speeds, because the fast ones on a screen make people sick in a headset. */
 export const PACE = { walk: 3, run: 8, fly: 14, rush: 45, lift: 8, climb: 25 };
 const TURN = Math.PI / 6, DEAD = 0.15;
+export const PINCH_KEYS = ["↶", "↷", "↑", "↓", "?", "×"] as const;
+export const KEY_WIDTH = 0.15;
+
+/** Hit the strip in its own plane. The gaps absorb near misses rather than teleporting. */
+export function pinchKey(x: number, y: number, noteHeight = 0) {
+  if (noteHeight && Math.abs(x) <= 0.3 && y >= 0.1 && y <= 0.1 + noteHeight) return "gap";
+  const column = x / KEY_WIDTH + PINCH_KEYS.length / 2;
+  if (Math.abs(y) > KEY_WIDTH * 0.65 || column < -0.15 || column > PINCH_KEYS.length + 0.15) return null;
+  if (Math.abs(y) > KEY_WIDTH / 2 || Math.abs(column - Math.round(column)) < 0.05) return "gap";
+  return PINCH_KEYS[Math.floor(column)] ?? "gap";
+}
+
+export const pinchTurn = (key: ReturnType<typeof pinchKey>) => key === "↶" ? TURN : key === "↷" ? -TURN : 0;
 /** Someone whose head is lower than this sits down, and is lifted to the height of someone who stands. */
 const SEATED = 1.35, STANDING = 1.65;
 

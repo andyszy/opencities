@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { explorer, Landing } from "./index.ts";
-import { pacer, raiseFor, type Roam, snap, stick, turned } from "./headset.ts";
+import { KEY_WIDTH, pacer, PINCH_KEYS, pinchKey, pinchTurn, raiseFor, type Roam, snap, stick, turned } from "./headset.ts";
 
 type Person = NonNullable<Awaited<ReturnType<typeof explorer>>>;
 /** How long the button to leave is held, in seconds, so nobody leaves by accident. */
@@ -9,8 +9,8 @@ const HOLD = 1;
 const FAR = 3200;
 
 /** A small board with the controls, on the left hand. */
-function boardOf(text: string) {
-  const page = document.createElement("canvas"), pen = page.getContext("2d")!, W = 768, size = 40, pad = 36;
+function boardOf(text: string, key = false, fit = false) {
+  const page = document.createElement("canvas"), pen = page.getContext("2d")!, W = key ? 128 : 768, size = key ? 70 : 40, pad = key ? 15 : 36;
   const font = `500 ${size}px system-ui, sans-serif`;
   pen.font = font;
   const lines = text.split("\n").flatMap((line) => {
@@ -22,7 +22,7 @@ function boardOf(text: string) {
   Object.assign(pen, { font, textAlign: "center", textBaseline: "middle", fillStyle: "#0a0a0a" });
   pen.fillRect(0, 0, page.width, page.height);
   pen.fillStyle = "#ffffff";
-  lines.forEach((line, i) => pen.fillText(line, W / 2, pad + (i + 0.5) * size * 1.4));
+  lines.forEach((line, i) => pen.fillText(line, W / 2, pad + (i + 0.5) * size * 1.4, fit ? W - pad * 2 : undefined));
   const wide = 0.3, high = (wide * page.height) / W, map = new THREE.CanvasTexture(page);
   const board = new THREE.Mesh(new THREE.PlaneGeometry(wide, high), new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }));
   board.position.set(0, 0.06 + high / 2, -0.06);
@@ -31,7 +31,7 @@ function boardOf(text: string) {
 }
 
 /** Shows the city in a headset, seen through the eyes of the person roaming. The session has already started. */
-export async function wear({ session, renderer, scene, camera, person, help }: { session: XRSession; renderer: THREE.WebGLRenderer; scene: THREE.Scene; /** Follows the head, for whatever loads by what is in view. */ camera: THREE.PerspectiveCamera; person: Person; help: string }) {
+export async function wear({ session, renderer, scene, camera, person, help, pinch }: { session: XRSession; renderer: THREE.WebGLRenderer; scene: THREE.Scene; /** Follows the head, for whatever loads by what is in view. */ camera: THREE.PerspectiveCamera; person: Person; help: string; pinch?: { help: string; active: (on: boolean) => void } }) {
   // Without a floor, the headset counts from where the head was at first.
   const floor = await session.requestReferenceSpace("local-floor").then(() => true, () => false);
   renderer.xr.enabled = true;
@@ -52,6 +52,46 @@ export async function wear({ session, renderer, scene, camera, person, help }: {
   for (const o of [dots, ring]) { o.renderOrder = 40; o.frustumCulled = o.visible = false; }
   scene.add(room, dots, ring);
   let aiming: THREE.Object3D | null = null, spot: Landing | null = null;
+  // Safari has no input sources between pinches. Keep the strip level, below the horizon.
+  const strip = new THREE.Group(), ray = new THREE.Ray();
+  const tiles: ReturnType<typeof boardOf>[] = [];
+  strip.visible = false;
+  room.add(strip);
+  let owner: THREE.Object3D | null = null, key: ReturnType<typeof pinchKey> = null, hints = 12;
+  const cancel = () => {
+    if (!owner) return;
+    for (const tile of tiles) tile.material.color.set("#ffffff");
+    if (aiming === owner) { aiming = null; spot = null; }
+    owner = null; key = null; leaving = 0;
+  };
+  const controls = () => {
+    if (!pinch) return;
+    const visible = !Array.from(session.inputSources).some((s) => s.gamepad);
+    if (visible === strip.visible) return;
+    strip.visible = visible;
+    pinch.active(visible);
+    if (!visible) return cancel();
+    if (strip.children.length) return;
+    for (const [i, label] of [...PINCH_KEYS, pinch.help].entries()) {
+      const button = i < PINCH_KEYS.length, tile = boardOf(label, button, true);
+      tiles.push(tile);
+      own.push(tile.geometry, tile.material, tile.material.map!);
+      Object.assign(tile.material, over, { depthWrite: false });
+      tile.renderOrder = 41;
+      tile.rotation.x = 0;
+      tile.scale.setScalar(button ? KEY_WIDTH * 0.9 / 0.3 : 2);
+      tile.position.set(button ? (i - (PINCH_KEYS.length - 1) / 2) * KEY_WIDTH : 0, button ? 0 : 0.1 + tile.geometry.parameters.height, 0);
+      strip.add(tile);
+    }
+  };
+  controls();
+  session.addEventListener("inputsourceschange", controls);
+  session.addEventListener("visibilitychange", cancel);
+  const aim = (hand: THREE.Object3D) => {
+    ray.origin.setFromMatrixPosition(hand.matrixWorld);
+    ray.direction.set(0, 0, -1).transformDirection(hand.matrixWorld);
+    return ray;
+  };
   const hands = [0, 1].map((i) => {
     const hand = renderer.xr.getController(i), body = new THREE.Mesh(grip, dark);
     const on = {
@@ -60,9 +100,32 @@ export async function wear({ session, renderer, scene, camera, person, help }: {
         body.visible = Boolean(e.data.gamepad) && e.data.targetRayMode === "tracked-pointer";
         if (e.data.handedness === "left" && body.visible) hand.add(board);
       },
-      disconnected: () => { body.visible = false; if (board.parent === hand) board.removeFromParent(); if (aiming === hand) aiming = null; },
-      selectstart: () => { aiming = hand; },
-      selectend: () => { if (aiming !== hand) return; aiming = null; if (spot) person.land(spot); spot = null; },
+      disconnected: () => { body.visible = false; if (board.parent === hand) board.removeFromParent(); if (owner === hand) cancel(); if (aiming === hand) aiming = null; },
+      selectstart: ({ data }: { data: XRInputSource }) => {
+        if (!pinch || data.targetRayMode !== "transient-pointer" || data.gamepad) { aiming = hand; return; }
+        if (owner || !started || !hand.visible || !strip.visible || session.visibilityState !== "visible") return;
+        // Only the initial ray follows the gaze. Lock the choice until release.
+        owner = hand;
+        hand.updateMatrixWorld();
+        const { origin, direction } = aim(hand).clone().applyMatrix4(strip.matrixWorld.clone().invert());
+        const distance = -origin.z / direction.z, x = origin.x + distance * direction.x, y = origin.y + distance * direction.y;
+        const note = tiles[PINCH_KEYS.length];
+        key = distance > 0 ? pinchKey(x, y, hints > 0 ? 2 * note.geometry.parameters.height : 0) : null;
+        PINCH_KEYS.forEach((label, i) => { if (key === label) tiles[i].material.color.set("#f3c56b"); });
+        if (key === "?") hints = hints > 0 ? 0 : Infinity;
+        else hints = 0;
+        if (!key) {
+          aiming = hand;
+          spot = person.throw(ray.origin, ray.direction).spot;
+        }
+      },
+      select: () => {
+        if (owner !== hand || !hand.visible || session.visibilityState !== "visible") return;
+        turn += pinchTurn(key);
+        if (aiming === hand && spot) person.land(spot);
+        cancel();
+      },
+      selectend: () => { if (owner === hand) return cancel(); if (aiming !== hand) return; aiming = null; if (spot) person.land(spot); spot = null; },
     };
     body.visible = false;
     hand.add(body);
@@ -95,6 +158,13 @@ export async function wear({ session, renderer, scene, camera, person, help }: {
     pressed = press;
     shown -= dt;
     board.visible = shown > 0;
+    if (owner && (!owner.visible || session.visibilityState !== "visible")) cancel();
+    if (strip.visible) {
+      hints -= dt;
+      tiles[PINCH_KEYS.length].visible = hints > 0;
+      roam.lift = Number(key === "↑") - Number(key === "↓");
+      leave = key === "×";
+    }
     leaving = leave ? leaving + dt : 0;
     if (leaving > HOLD) { leaving = 0; void session.end().catch(() => {}); }
   };
@@ -116,6 +186,10 @@ export async function wear({ session, renderer, scene, camera, person, help }: {
         front.set(0, 0, -1).applyQuaternion(tilt);
         if (Math.abs(front.y) > 0.9) { const up = front.y > 0 ? -1 : 1; front.set(0, up, 0).applyQuaternion(tilt); }
         const yaw = Math.atan2(-front.x, -front.z);
+        if (strip.visible) {
+          strip.rotation.y = yaw;
+          strip.position.set(0, -0.42, -1.2).applyQuaternion(strip.quaternion).add(head);
+        }
         if (!started) { started = true; turn = person.facing() - yaw; raise = floor ? raiseFor(head.y) : raiseFor(0); before.copy(head); }
         read(dt);
         roam.facing = turn + yaw;
@@ -142,7 +216,7 @@ export async function wear({ session, renderer, scene, camera, person, help }: {
       camera.updateMatrixWorld();
       dots.visible = Boolean(aiming);
       if (aiming) {
-        const from = new THREE.Vector3().setFromMatrixPosition(aiming.matrixWorld), way = new THREE.Vector3(0, 0, -1).transformDirection(aiming.matrixWorld), path = person.throw(from, way);
+        const { origin: from, direction } = aim(aiming), path = person.throw(from, direction);
         spot = path.spot;
         dots.count = Math.min(DOTS, path.line.length);
         path.line.slice(0, DOTS).forEach((p, i) => dots.setMatrixAt(i, dot.makeScale(...new Array(3).fill(1 + p.distanceTo(from) * 0.25) as [number, number, number]).setPosition(p)));
@@ -153,6 +227,9 @@ export async function wear({ session, renderer, scene, camera, person, help }: {
     },
     /** Takes everything away again. The session ends by itself or by whoever calls this. */
     remove() {
+      if (strip.visible) pinch?.active(false);
+      session.removeEventListener("inputsourceschange", controls);
+      session.removeEventListener("visibilitychange", cancel);
       person.embody(null);
       for (const h of hands) h.off();
       board.removeFromParent();

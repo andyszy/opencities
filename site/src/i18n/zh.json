@@ -165,6 +165,7 @@
   "walk.leave": "地图视图",
   "walk.vr": "进入 VR",
   "walk.vr.leave": "退出 VR",
+  "walk.vr.pinch": "看向地面，捏合再松开即可跳转\n捏合 ↶ 或 ↷ 转身\n按住 ↑ 或 ↓ 上升或下降\n? 帮助 · 按住 × 退出 VR",
   "walk.vr.loading": "正在启动 VR...",
   "walk.vr.help": "左摇杆：行走\n右摇杆：转向\n按住扳机后松开：跳到该位置\n侧握键：加速\nA：上升，B：下降\nX：显示或隐藏此列表\n长按 Y：退出 VR",
   "walk.keys": "WASD 或方向键移动，拖动环顾，Shift 奔跑。连按空格跳得更高。点击建筑或店铺招牌查看详情",

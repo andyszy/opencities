@@ -165,6 +165,7 @@
   "walk.leave": "Vista mappa",
   "walk.vr": "Entra in VR",
   "walk.vr.leave": "Esci dalla VR",
+  "walk.vr.pinch": "Guarda a terra, unisci le dita e rilasciale per saltare\nPizzica ↶ o ↷ per girarti\nTieni premuto ↑ o ↓ per salire o scendere\n? Aiuto · Tieni premuto × per uscire dalla VR",
   "walk.vr.loading": "Avvio della VR...",
   "walk.vr.help": "Levetta sinistra: cammina\nLevetta destra: gira\nTieni premuto e rilascia il grilletto: salta in un punto\nPulsante laterale: più veloce\nA: su, B: giù\nX: mostra o nascondi questo elenco\nTieni premuto Y: esci dalla VR",
   "walk.keys": "WASD o frecce per muoverti, trascina per guardarti intorno, Maiusc per correre. Premi più volte Spazio per salire più in alto. Fai clic su un edificio o sull'insegna di un negozio per i dettagli",

@@ -165,6 +165,7 @@
   "walk.leave": "Tampilan peta",
   "walk.vr": "Masuk VR",
   "walk.vr.leave": "Keluar dari VR",
+  "walk.vr.pinch": "Lihat tanah, cubit lalu lepas untuk melompat\nCubit ↶ atau ↷ untuk berputar\nTahan ↑ atau ↓ untuk naik atau turun\n? Bantuan · Tahan × untuk keluar dari VR",
   "walk.vr.loading": "Memulai VR...",
   "walk.vr.help": "Stik kiri: berjalan\nStik kanan: berputar\nTahan lalu lepas pelatuk: lompat ke suatu titik\nTombol samping: lebih cepat\nA: naik, B: turun\nX: tampilkan atau sembunyikan ini\nTahan Y: keluar dari VR",
   "walk.keys": "WASD atau panah untuk bergerak, seret untuk melihat sekeliling, Shift untuk berlari. Tekan spasi berulang kali untuk naik lebih tinggi. Klik bangunan atau papan nama toko untuk detailnya",

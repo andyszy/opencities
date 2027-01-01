@@ -165,6 +165,7 @@
   "walk.leave": "Karttanäkymä",
   "walk.vr": "Siirry VR-tilaan",
   "walk.vr.leave": "Poistu VR-tilasta",
+  "walk.vr.pinch": "Katso maahan, nipistä ja päästä irti hypätäksesi\nKäänny nipistämällä ↶ tai ↷\nPidä ↑ tai ↓ pohjassa noustaksesi tai laskeutuaksesi\n? Ohje · Poistu VR-tilasta pitämällä × pohjassa",
   "walk.vr.loading": "Käynnistetään VR...",
   "walk.vr.help": "Vasen sauva: kävele\nOikea sauva: käänny\nPidä liipaisinta ja päästä irti: hyppää paikkaan\nSivupainike: nopeammin\nA: ylös, B: alas\nX: näytä tai piilota tämä\nPidä Y painettuna: poistu VR-tilasta",
   "walk.keys": "Liiku WASD- tai nuolinäppäimillä, katsele ympärillesi vetämällä, juokse Shiftillä. Nouse korkeammalle painamalla välilyöntiä toistuvasti. Napsauta rakennusta tai kaupan kylttiä, niin näet tiedot",

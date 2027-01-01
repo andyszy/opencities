@@ -171,6 +171,7 @@
   "walk.leave": "Widok mapy",
   "walk.vr": "Włącz VR",
   "walk.vr.leave": "Wyłącz VR",
+  "walk.vr.pinch": "Spójrz na ziemię, złącz i rozsuń palce, aby skoczyć\nZłącz palce na ↶ lub ↷, aby się obrócić\nPrzytrzymaj ↑ lub ↓, aby lecieć w górę lub w dół\n? Pomoc · Przytrzymaj ×, aby wyłączyć VR",
   "walk.vr.loading": "Uruchamianie VR...",
   "walk.vr.help": "Lewa gałka: chodzenie\nPrawa gałka: obrót\nPrzytrzymaj i puść spust: skok w wybrane miejsce\nBoczny przycisk: szybciej\nA: w górę, B: w dół\nX: pokaż lub ukryj tę listę\nPrzytrzymaj Y: wyjście z VR",
   "walk.keys": "WASD lub strzałki, aby się poruszać, przeciąganie, aby się rozglądać, Shift, aby biec. Naciskaj spację, aby wznosić się wyżej. Kliknij budynek lub szyld, aby zobaczyć szczegóły",

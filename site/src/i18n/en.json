@@ -165,6 +165,7 @@
   "walk.leave": "Map view",
   "walk.vr": "Enter VR",
   "walk.vr.leave": "Leave VR",
+  "walk.vr.pinch": "Look at the ground, pinch and release to jump\nPinch ↶ or ↷ to turn\nHold ↑ or ↓ to fly up or down\n? Help · Hold × to leave VR",
   "walk.vr.loading": "Starting VR...",
   "walk.vr.help": "Left stick: walk\nRight stick: turn\nHold the trigger and let go: jump to a spot\nGrip: go faster\nA: up, B: down\nX: show or hide this\nHold Y: leave VR",
   "walk.keys": "WASD or arrows to move, drag to look, Shift to run. Press Space again and again to go higher. Click a building or a shop sign for details",

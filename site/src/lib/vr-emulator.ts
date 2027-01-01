@@ -1,12 +1,12 @@
 import * as THREE from "three";
 
-/** A pretend headset, so VR can be tried on a computer without one: both eyes show side by side on the page. It is only loaded by the development server, for an address with ?vr=emulator, and never by the real site.
+/** A pretend headset, so VR can be tried on a computer without one: both eyes show side by side on the page. Only loaded in development with ?vr=emulator or ?vr=pinch.
  *
  * The keys do what they do when roaming on a screen: WASD or the arrows walk, dragging looks around, Space goes up, H hovers or lands, Shift runs on the ground and comes down in the air, and Escape leaves. Only what a screen doesn't have gets keys of its own: Q and E turn a step, T is the trigger, and X hides the board. To test a headset's room, I, J, K and L walk in it, and C sits down. */
 export const KEYS_HELP = "WASD or arrows: walk\nDrag: look around\nShift: run, or come down in the air\nSpace: go up\nH: hover or land\nQ, E: turn a step\nHold T and let go: jump to a spot\nX: show or hide this\nEsc: leave VR";
 
-/** `flying` says whether the person is in the air, so H knows whether to rise or land. */
-export function emulate(flying: () => boolean) {
+/** With ?vr=pinch, T pinches straight ahead and 1–6 aim at the strip from left to right. */
+export function emulate(flying: () => boolean, pinch = false) {
   const keys = new Set<string>(), head = { x: 0, z: 0, yaw: 0, pitch: 0 };
   let live: EventTarget | null = null, risen = 0, landing = false;
   const any = (...codes: string[]) => codes.some((code) => keys.has(code)), shift = () => any("ShiftLeft", "ShiftRight");
@@ -28,26 +28,57 @@ export function emulate(flying: () => boolean) {
   const session = () => {
     const it = new EventTarget() as EventTarget & { end: () => Promise<void> }, press = (name: string) => { const on = held[name](); return { pressed: on, touched: on, value: Number(on) }; }, axis = (less: string[], more: string[]) => Number(any(...more)) - Number(any(...less));
     const hand = (handedness: "left" | "right", buttons: string[], axes: () => number[]) => ({ handedness, targetRayMode: "tracked-pointer", targetRaySpace: { side: handedness === "left" ? -1 : 1 }, gripSpace: null, profiles: ["generic-trigger-squeeze-thumbstick"], gamepad: { mapping: "xr-standard", connected: true, get buttons() { return buttons.map(press); }, get axes() { return axes(); } } });
-    const inputSources = [hand("left", ["none", "grip", "none", "none", "board", "none"], () => [0, 0, axis(["KeyA", "ArrowLeft"], ["KeyD", "ArrowRight"]), axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"])]), hand("right", ["trigger", "none", "none", "none", "up", "down"], () => [0, 0, axis(["KeyQ"], ["KeyE"]), 0])];
+    const pointer = (code: string) => ({ handedness: "none", targetRayMode: "transient-pointer", targetRaySpace: { code }, gripSpace: null, profiles: ["generic-transient-pointer"], gamepad: null });
+    const inputSources: (ReturnType<typeof hand> | ReturnType<typeof pointer>)[] = pinch ? [] : [hand("left", ["none", "grip", "none", "none", "board", "none"], () => [0, 0, axis(["KeyA", "ArrowLeft"], ["KeyD", "ArrowRight"]), axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"])]), hand("right", ["trigger", "none", "none", "none", "up", "down"], () => [0, 0, axis(["KeyQ"], ["KeyE"]), 0])];
     const state: Record<string, unknown> = { depthNear: 0.1, depthFar: 1000 };
     let over = false, met = false, before = performance.now();
     const tell = (type: string, more: object) => it.dispatchEvent(Object.assign(new Event(type), more));
     const frame = {
+      session: it,
       getViewerPose() {
         const { framebufferWidth: w, framebufferHeight: h } = state.baseLayer as Layer, up = Math.tan(THREE.MathUtils.degToRad(45)), wide = (up * w) / 2 / h, n = state.depthNear as number, f = state.depthFar as number;
         const views = (["left", "right"] as const).map((eye, i) => ({ eye, transform: at(headAt().multiply(new THREE.Matrix4().makeTranslation((i - 0.5) * 0.064, 0, 0))), projectionMatrix: new Float32Array(new THREE.Matrix4().makePerspective(-wide * n, wide * n, up * n, -up * n, n, f).elements) }));
         return { transform: at(headAt()), views };
       },
-      getPose: (space: { side: number }) => ({ transform: at(handAt(space.side)), emulatedPosition: false }),
+      getPose(space: { side: number } | { code: string }) {
+        if ("side" in space) return { transform: at(handAt(space.side)), emulatedPosition: false };
+        const pose = headAt();
+        if (space.code !== "KeyT") {
+          const target = new THREE.Vector3((Number(space.code.slice(-1)) - 3.5) * 0.15, -0.42, -1.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), head.yaw);
+          pose.lookAt(new THREE.Vector3(), target, new THREE.Vector3(0, 1, 0));
+        }
+        return { transform: at(pose), emulatedPosition: false };
+      },
+    };
+    const release = (commit: boolean) => {
+      const inputSource = inputSources[0];
+      if (!pinch || !inputSource) return;
+      if (commit) tell("select", { inputSource, frame });
+      tell("selectend", { inputSource, frame });
+      inputSources.pop();
+      tell("inputsourceschange", { added: [], removed: [inputSource] });
     };
     const down = (e: KeyboardEvent) => { if (e.repeat || e.metaKey || e.ctrlKey) return; keys.add(e.code); if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
+      if (pinch && /^(KeyT|Digit[1-6])$/.test(e.code)) {
+        if (inputSources.length) return;
+        const inputSource = pointer(e.code);
+        inputSources.push(inputSource);
+        tell("inputsourceschange", { added: [inputSource], removed: [] });
+        tell("selectstart", { inputSource, frame });
+        return;
+      }
       if (e.code === "Space") { landing = false; risen = performance.now() + 350; }
       if (e.code === "KeyH") { landing = flying(); risen = landing ? 0 : performance.now() + 1200; }
       if (e.code === "Escape") void it.end();
       if (e.code === "KeyT") tell("selectstart", { inputSource: inputSources[1], frame }); };
-    const up = (e: KeyboardEvent) => { keys.delete(e.code); if (e.code === "KeyT") tell("selectend", { inputSource: inputSources[1], frame }); };
+    const up = (e: KeyboardEvent) => {
+      keys.delete(e.code);
+      const space = inputSources[0]?.targetRaySpace;
+      if (pinch) { if (space && "code" in space && space.code === e.code) release(true); }
+      else if (e.code === "KeyT") tell("selectend", { inputSource: inputSources[1], frame });
+    };
     const drag = (e: PointerEvent) => { if (e.buttons !== 1) return; head.yaw -= e.movementX * 0.005; head.pitch = Math.max(-1.5, Math.min(1.5, head.pitch - e.movementY * 0.004)); };
-    const blur = () => { keys.clear(); risen = 0; landing = false; };
+    const blur = () => { release(false); keys.clear(); risen = 0; landing = false; };
     addEventListener("keydown", down); addEventListener("keyup", up); addEventListener("pointermove", drag); addEventListener("blur", blur);
     live = it;
     return Object.assign(it, {

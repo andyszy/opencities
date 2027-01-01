@@ -8,8 +8,8 @@ export function useHeadset(flying: RefObject<boolean>) {
   useEffect(() => {
     let over = false;
     const look = () => void headsetReady().then((can) => { if (!over) setReady(can); });
-    // On the development server, ?vr=emulator tries VR without a headset.
-    if (process.env.NODE_ENV === "development" && new URLSearchParams(location.search).get("vr") === "emulator") void import("./vr-emulator").then(({ emulate, KEYS_HELP }) => { if (!over) { emulate(() => flying.current); setKeys(KEYS_HELP); look(); } });
+    const mode = new URLSearchParams(location.search).get("vr");
+    if (process.env.NODE_ENV === "development" && (mode === "emulator" || mode === "pinch")) void import("./vr-emulator").then(({ emulate, KEYS_HELP }) => { if (!over) { emulate(() => flying.current, mode === "pinch"); setKeys(mode === "pinch" ? null : KEYS_HELP); look(); } });
     look();
     navigator.xr?.addEventListener("devicechange", look);
     return () => { over = true; navigator.xr?.removeEventListener("devicechange", look); };

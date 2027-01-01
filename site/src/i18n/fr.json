@@ -165,6 +165,7 @@
   "walk.leave": "Vue carte",
   "walk.vr": "Passer en VR",
   "walk.vr.leave": "Quitter la VR",
+  "walk.vr.pinch": "Regardez le sol, pincez et relâchez pour sauter\nPincez ↶ ou ↷ pour tourner\nMaintenez ↑ ou ↓ pour monter ou descendre\n? Aide · Maintenez × pour quitter la VR",
   "walk.vr.loading": "Lancement de la VR...",
   "walk.vr.help": "Stick gauche : marcher\nStick droit : tourner\nMaintenir puis relâcher la gâchette : aller à un endroit\nBouton latéral : aller plus vite\nA : monter, B : descendre\nX : afficher ou masquer cette liste\nMaintenir Y : quitter la VR",
   "walk.keys": "WASD ou flèches pour bouger, glisser pour regarder, Maj pour courir. Appuyez plusieurs fois sur Espace pour monter plus haut. Cliquez sur un bâtiment ou une enseigne pour en savoir plus",

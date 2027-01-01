@@ -115,7 +115,8 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
   const [vr, setVr] = useState<"none" | "ready" | "loading" | "on" | "failed" | "ask">("none"), vrNow = useRef(vr);
   vrNow.current = vr;
   /** The pretend headset has keys instead of controllers, so it brings its own list. */
-  const vrHelp = headset.keys ?? t("walk.vr.help");
+  const [pinching, setPinching] = useState(false);
+  const vrHelp = headset.keys ?? t("walk.vr.help"), pinchHelp = t("walk.vr.pinch");
   const wornNow = useRef(onWorn), worn = vr === "on";
   wornNow.current = onWorn;
   useEffect(() => { wornNow.current(worn); return () => wornNow.current(false); }, [worn]);
@@ -357,7 +358,7 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
     setVr("loading");
     see("behind");
     try {
-      const on = await city.current?.wear(vrHelp, () => setVr((now) => (now === "on" ? "ready" : now)));
+      const on = await city.current?.wear(vrHelp, () => setVr((now) => (now === "on" ? "ready" : now)), { help: pinchHelp, active: setPinching });
       setVr(on ? "on" : late ? "ask" : "failed");
       // People wear a headset on foot.
       if (on) { latest.current++; setWay("walk"); setCar("idle"); setTray(false); setBig(false); setShop(null); }
@@ -528,7 +529,7 @@ export function Walk({ onPhoto, places, found, area: areaId, box, layer, listen,
   if (vr === "on") return (
     <>
       <button onClick={() => void wear()} className="absolute top-3 left-3 z-10 min-h-11 rounded-lg bg-[#f3c56b] px-4 text-lg font-semibold text-black hover:brightness-105">{t("walk.vr.leave")}</button>
-      <p role="status" className="pointer-events-none absolute bottom-12 left-3 glass rounded-lg px-4 py-3 text-[15px] whitespace-pre-line">{vrHelp}</p>
+      <p role="status" className="pointer-events-none absolute bottom-12 left-3 glass rounded-lg px-4 py-3 text-[15px] whitespace-pre-line">{pinching ? pinchHelp : vrHelp}</p>
     </>
   );
   const riding = t(skiing ? "walk.way.ski" : `walk.way.${way}`);

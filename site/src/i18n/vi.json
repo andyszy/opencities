@@ -165,6 +165,7 @@
   "walk.leave": "Xem bản đồ",
   "walk.vr": "Vào VR",
   "walk.vr.leave": "Thoát VR",
+  "walk.vr.pinch": "Nhìn xuống đất, chụm ngón tay rồi thả để nhảy\nChụm ngón tay trên ↶ hoặc ↷ để xoay\nGiữ ↑ hoặc ↓ để bay lên hoặc xuống\n? Trợ giúp · Giữ × để thoát VR",
   "walk.vr.loading": "Đang khởi động VR...",
   "walk.vr.help": "Cần trái: đi bộ\nCần phải: xoay\nGiữ rồi thả cò: nhảy đến một điểm\nNút bên hông: đi nhanh hơn\nA: lên, B: xuống\nX: hiện hoặc ẩn danh sách này\nGiữ Y: thoát VR",
   "walk.keys": "WASD hoặc phím mũi tên để di chuyển, kéo để nhìn quanh, Shift để chạy. Nhấn phím cách liên tục để lên cao hơn. Nhấp vào tòa nhà hoặc biển hiệu để xem chi tiết",
