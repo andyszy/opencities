@@ -861,14 +861,18 @@ export async function buildCity(data: SceneData, look: Look, extras: Extras & { 
       return false;
     },
     /** Adds the tracks, trains and aerial lifts of a place that has them. They come after the first view, in a file of their own. */
-    async addRails(tracks: Rails | null, lifts: Lifts | null, center: [lat: number, lon: number], rest: () => Promise<void>, ready: (what: THREE.Object3D) => Promise<void>, id?: string) {
-      const { buildRails, withLifts } = await import("./rails.ts"), made = await buildRails(withLifts(tracks, lifts, center), ground, this.skin, rest, extras.country, { color: look.ground, paint: hills?.paint }, { id, center, roads: data.roads });
+    async addRails(tracks: Rails | null, lifts: Lifts | null, center: [lat: number, lon: number], rest: () => Promise<void>, ready: (what: THREE.Object3D) => Promise<void>, id?: string, cancelled = () => false) {
+      const { buildRails, withLifts } = await import("./rails.ts");
+      if (closed || rails || cancelled()) return;
+      const made = await buildRails(withLifts(tracks, lifts, center), ground, this.skin, rest, extras.country, { color: look.ground, paint: hills?.paint }, { id, center, roads: data.roads, left: extras.left });
+      if (closed || cancelled()) return made.dispose();
       // Prepare the barriers and lights along with the rest of the railway.
       const streets: { points: THREE.Vector2[]; heights?: number[] }[] = [];
       for (const c of cars) streets[c.route] ??= c;
       const found = made.cross(Array.from(streets, (s) => s ?? { points: [] }));
-      if (!closed) await ready(made.group);
-      if (closed || rails) return made.dispose();
+      try { await ready(made.group); }
+      catch (error) { made.dispose(); throw error; }
+      if (closed || rails || cancelled()) return made.dispose();
       rails = made;
       if (railClock) made.clock(railClock);
       scene.add(made.group);

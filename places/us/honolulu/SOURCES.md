@@ -2,6 +2,12 @@
 
 Some shapes on this map are under other terms than the rest of the city data. See [DATA-LICENSE.md](../../../DATA-LICENSE.md).
 
+## Kahauiki
+
+The [station outline](https://www.openstreetmap.org/way/1359248813) and its [two](https://www.openstreetmap.org/way/1359248808) [platforms](https://www.openstreetmap.org/way/1359248809) are from OpenStreetMap contributors (ODbL). [HART](https://honolulutransit.org/kahauiki/) confirms the side platforms, stairs and elevators. The open sides, pale canopies and dark framing follow [Musashi1600's platform photograph](https://commons.wikimedia.org/wiki/File:Skyline_Kahauiki_Station_platform_2025-11-24.jpg) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The photo is a reference only. Heights, colors, canopy bays and supports are estimates. Checked 2026-12-31.
+
+[Hitachi Rail](https://www.hitachirail.com/products-and-solutions/rolling-stock/driverless-trains/honolulu/) gives Skyline's four cars, three doors per side per car and 78.2 m maximum length. The model divides that length into equal cars with three 0.6 m gaps. Door spacing, cab shape and simplified paint are estimated from [eli fessler's photograph of a Skyline train](https://commons.wikimedia.org/wiki/File:Honolulu_Skyline_train.jpg) ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). No part of the photo is used as a texture. The [two](https://www.openstreetmap.org/relation/15979955) [routes](https://www.openstreetmap.org/relation/15979956) and track geometry come from OpenStreetMap contributors (ODbL). The turnback and wait times are simulated. Checked 2026-12-31.
+
 ## Tradewinds School
 
 Its plan, roofs, fences and ground are measured in the [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program)'s 2020 laser scan, in the public domain. Its colors, doors, windows and yard follow the photos on [the school's own website](https://tradewinds.school/about/campus). Nobody copied or traced those photos, and no part of one is on the map.
