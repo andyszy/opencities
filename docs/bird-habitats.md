@@ -9,3 +9,9 @@ A bird that AVONET places on the ground, and not in forest, keeps a lower forest
 Street chickens are the exception in the scores only. AVONET records *Gallus gallus* as the forest junglefowl. The birds on these maps are the free-roaming hens people report in towns, and the existing rule that keeps a flock of hens on those streets stays.
 
 The license asks for a credit. This page is that credit.
+
+## Forest birds added from sightings
+
+Five forest birds were missing from the shapes, though GBIF records them. On Oʻahu the hills around Lāʻie, from 2016 to 2026, CC0 and CC BY: white-rumped shama, 118 records; red-billed leiothrix, 86; Oʻahu ʻamakihi, 7. At Khao Sok: oriental pied hornbill, 91; great hornbill, 77. The ʻamakihi is near threatened and the great hornbill is vulnerable, so each keeps a weight of 1. The others use the same square-root weights as the rest of the list.
+
+They use the songbird way: one or two birds, and a tree more often than the ground. Length and, where the page gives it, weight come from Wikipedia pages checked on 2027-01-02: [white-rumped shama](https://en.wikipedia.org/wiki/White-rumped_shama), [red-billed leiothrix](https://en.wikipedia.org/wiki/Red-billed_leiothrix), [Oʻahu ʻamakihi](https://en.wikipedia.org/wiki/O%CA%BBahu_%CA%BBamakihi), [oriental pied hornbill](https://en.wikipedia.org/wiki/Oriental_pied_hornbill), [great hornbill](https://en.wikipedia.org/wiki/Great_hornbill). The other measurements are scaled from the white-eye or the jungle crow, because those pages do not give them. Habitat weights follow the forest habitat those pages describe, not a new AVONET extract.

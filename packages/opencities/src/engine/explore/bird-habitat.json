@@ -3750,4 +3750,10 @@
    "water": 0.18
   }
  }
+
+ ,"white-rumped-shama": {"density": 2, "habitat": "Forest", "lifestyle": "Insessorial", "species": "Copsychus malabaricus", "taxonomy": "Wikipedia", "weights": {"farm": 0.12, "forest": 1.0, "grass": 0.1, "park": 0.28, "town": 0.06, "water": 0.08}}
+ ,"red-billed-leiothrix": {"density": 2, "habitat": "Forest", "lifestyle": "Insessorial", "species": "Leiothrix lutea", "taxonomy": "Wikipedia", "weights": {"farm": 0.12, "forest": 1.0, "grass": 0.1, "park": 0.28, "town": 0.06, "water": 0.08}}
+ ,"oahu-amakihi": {"density": 2, "habitat": "Forest", "lifestyle": "Insessorial", "species": "Chlorodrepanis flava", "taxonomy": "Wikipedia", "weights": {"farm": 0.08, "forest": 1.0, "grass": 0.06, "park": 0.18, "town": 0.04, "water": 0.05}}
+ ,"oriental-pied-hornbill": {"density": 2, "habitat": "Forest", "lifestyle": "Insessorial", "species": "Anthracoceros albirostris", "taxonomy": "Wikipedia", "weights": {"farm": 0.16, "forest": 1.0, "grass": 0.08, "park": 0.3, "town": 0.08, "water": 0.1}}
+ ,"great-hornbill": {"density": 3, "habitat": "Forest", "lifestyle": "Insessorial", "species": "Buceros bicornis", "taxonomy": "Wikipedia", "weights": {"farm": 0.06, "forest": 1.0, "grass": 0.04, "park": 0.12, "town": 0.02, "water": 0.04}}
 }

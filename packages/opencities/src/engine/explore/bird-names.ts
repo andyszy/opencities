@@ -77,4 +77,9 @@ export const NAMES: Record<string, string[]> = {
   waterhen: ["Amaurornis phoenicurus"],
   gnatcatcher: ["Polioptila caerulea"],
   "crested-grebe": ["Podiceps cristatus"],
+  "white-rumped-shama": ["Copsychus malabaricus"],
+  "red-billed-leiothrix": ["Leiothrix lutea"],
+  "oahu-amakihi": ["Chlorodrepanis flava", "Hemignathus flavus"],
+  "oriental-pied-hornbill": ["Anthracoceros albirostris"],
+  "great-hornbill": ["Buceros bicornis"],
 };
