@@ -7,14 +7,15 @@ import { away, birdDay, type Habit, habitOf, membersOf, pick, type Seat, staysOf
 import type { World } from "./collide.ts";
 import { patch } from "./patch.ts";
 import type { Roads } from "./roads.ts";
+import { MONKEYS, monkeyFits, monkeyShape, troopSize } from "./monkey.ts";
 import { SQUIRRELS, squirrelShape } from "./squirrel.ts";
 import PLACES from "./wildlife-places.json" with { type: "json" };
 
 /** Which animals live in a place: birds by how often people see them there, and its squirrel. */
-export type Animals = { birds: [id: string, seen: number][]; squirrel?: keyof typeof SQUIRRELS };
+export type Animals = { birds: [id: string, seen: number][]; squirrel?: keyof typeof SQUIRRELS; monkey?: keyof typeof MONKEYS };
 export function animalsOf(place: string): Animals | null {
-  const found = (PLACES as Record<string, { birds: string; squirrel?: string }>)[place];
-  return found ? { birds: found.birds.split(" ").map((b) => { const [id, n] = b.split(":"); return [id, Number(n)] as [string, number]; }).filter(([id]) => id === "chicken" || id in LOOKS), squirrel: found.squirrel as Animals["squirrel"] } : null;
+  const found = (PLACES as Record<string, { birds: string; squirrel?: string; monkey?: string }>)[place];
+  return found ? { birds: found.birds.split(" ").filter(Boolean).map((b) => { const [id, n] = b.split(":"); return [id, Number(n)] as [string, number]; }).filter(([id]) => id === "chicken" || id in LOOKS), squirrel: found.squirrel as Animals["squirrel"], monkey: found.monkey as Animals["monkey"] } : null;
 }
 /** Someone or something that birds keep away from, in the scene's meters and meters per second. */
 export type Scare = Spot & { r?: number; speed?: number };
@@ -110,6 +111,10 @@ export function wildlifeOf(scene: THREE.Scene, world: Pick<World, "ground" | "fl
   const flocks = [...Array.from({ length: small ? 8 : 17 }, (_, i) => flock("land", i)), ...Array.from({ length: small ? 1 : 3 }, (_, i) => flock("sky", i)), ...Array.from({ length: small ? 1 : 2 }, (_, i) => flock("night", i))].filter(({ slot }) => year[0][slot].length || year[1][slot].length);
   const squirrels: Squirrel[] = animals.squirrel ? Array.from({ length: small ? 3 : 7 }, () => ({ ...spot(), on: false, yaw: 0, hop: 0, go: 0, wait: 0, up: 0, flee: false, seed: Math.random(), tree: { x: 0, z: 0, r: 0.2, tall: 5 } })) : [];
   const nuts = animals.squirrel && many(scene, squirrelShape(SQUIRRELS[animals.squirrel]), own(squirrelPaint(uniforms)), squirrels.length);
+  // One troop, and only where sightings named a kind. Three to six, never a crowd.
+  const troop = animals.monkey && animals.monkey in MONKEYS ? troopSize(0.37) : 0;
+  const monkeys: Squirrel[] = Array.from({ length: troop }, (_, i) => ({ ...spot(), on: false, yaw: 0, hop: 0, go: 0, wait: i * 0.2, up: 0, flee: false, seed: 0.2 + i * 0.13, tree: { x: 0, z: 0, r: 0.2, tall: 5 } }));
+  const apes = troop ? many(scene, monkeyShape(MONKEYS[animals.monkey!]), own(squirrelPaint(uniforms)), troop) : null;
   const shadows = many(scene, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), own(patch()), small ? 60 : 140, 12);
 
   const pose = new THREE.Object3D(), frustum = new THREE.Frustum(), view = new THREE.Matrix4(), ball = new THREE.Sphere(), test = spot();
@@ -442,6 +447,32 @@ export function wildlifeOf(scene: THREE.Scene, world: Pick<World, "ground" | "fl
     if (pecks > 0.05) b.look += -b.look * ease(12); else glance();
   };
 
+  const monkeyStep = (q: Squirrel, i: number, dt: number) => {
+    const gap = Math.hypot(q.x - me.x, q.z - me.z);
+    if (!q.on || gap > 90) {
+      q.on = false;
+      if ((tick + i * 5) % 23) return;
+      const far = 28, a = (q.seed * 9 + i) % 6.2832, all = things.treesNear(me.x + Math.sin(a) * far, me.z + Math.cos(a) * far), tree = all[i % Math.max(1, all.length)];
+      if (!tree) return;
+      const x = tree.x + Math.sin(a + i) * (tree.r + 1.4), z = tree.z + Math.cos(a + i) * (tree.r + 1.4);
+      const y = seats.footing(x, z, 0.4, true);
+      if (y === null || inView(x, y, z) || !monkeyFits(x, z, seats.wet, (x, z) => roads.edge(x, z), (x, z) => world.push({ x, y, z }, 0.4, 1.4))) return;
+      Object.assign(q, { on: true, tree, x, y, z, yaw: a, hop: 0, go: 0, wait: 1, up: 0, flee: false });
+      return;
+    }
+    if (room(q) < 8) q.flee = true;
+    if (q.flee) {
+      // Away from whoever came close, and up the tree if it is the nearer way out.
+      const awayYaw = Math.atan2(q.x - me.x, q.z - me.z);
+      q.yaw = awayYaw;
+      const nx = q.x + Math.sin(awayYaw) * 3.4 * dt, nz = q.z + Math.cos(awayYaw) * 3.4 * dt;
+      if (monkeyFits(nx, nz, seats.wet, (x, z) => roads.edge(x, z), (x, z) => world.push({ x, y: q.y, z }, 0.4, 1.4))) { q.x = nx; q.z = nz; }
+      if (Math.hypot(q.tree.x - q.x, q.tree.z - q.z) < q.tree.r + 1.2 && q.up < q.tree.tall) q.up += dt * 2.2;
+      if (gap > 16 && q.up === 0) q.flee = false;
+      q.y = world.floor(q.x, q.y + 0.4, q.z);
+    }
+  };
+
   const squirrelStep = (q: Squirrel, i: number, dt: number, night: boolean) => {
     const away = Math.hypot(q.x - me.x, q.z - me.z);
     if (!q.on || away > 80) {
@@ -497,6 +528,11 @@ export function wildlifeOf(scene: THREE.Scene, world: Pick<World, "ground" | "fl
     for (const { near, far } of rows.values()) { near?.done(); far.done(); }
     if (nuts) {
       nuts.begin();
+      for (const q of monkeys) if (q.on && inView(q.x, q.y + q.up, q.z)) {
+        pose.position.set(q.x, q.y + q.up, q.z); pose.rotation.set(q.up > 0 ? 0.8 : 0, q.yaw, 0); pose.updateMatrix();
+        apes!.add(pose.matrix, q.hop, 0, 0.2, 0);
+      }
+      apes?.done();
       for (const q of squirrels) if (q.on && q.up < q.tree.tall && inView(q.x, q.y + q.up, q.z)) {
         const climbs = q.up > 0, still = !q.flee && q.go <= 0, arc = still || climbs ? 0 : Math.max(0, Math.sin(q.hop * TAU)) * 0.07;
         if (!climbs) shade(q.x, q.y + arc, q.z, q.y, 0.3);
@@ -514,12 +550,12 @@ export function wildlifeOf(scene: THREE.Scene, world: Pick<World, "ground" | "fl
     for (const l of flocks) if (l.on && away(stays, l.id, day) && !l.birds.some((b) => inView(b.x, b.y, b.z, 1))) { l.on = false; l.birds = []; l.wait = 1; }
   };
   let idle = false;
-  const clear = () => { if (idle) return; idle = true; for (const l of flocks) { l.on = false; l.birds = []; } for (const q of squirrels) q.on = false; draw(); };
+  const clear = () => { if (idle) return; idle = true; for (const l of flocks) { l.on = false; l.birds = []; } for (const q of squirrels) q.on = false; for (const q of monkeys) q.on = false; draw(); };
   return {
     /** Takes every animal away until the next `follow`. */
     clear,
     /** The animals now, for tests and pictures. */
-    get flocks() { return flocks; }, get squirrels() { return squirrels; },
+    get flocks() { return flocks; }, get squirrels() { return squirrels; }, get monkeys() { return monkeys; },
     /** `at` is who roams, and `others` is anybody or anything else that birds keep away from. */
     follow(dt: number, at: Spot, speed: number, camera: THREE.Camera, others: readonly Scare[] = []) {
       if (!read) { read = seats.read(0.6); return; }
@@ -535,8 +571,9 @@ export function wildlifeOf(scene: THREE.Scene, world: Pick<World, "ground" | "fl
       const waiting = flocks.filter((l) => !l.on && l.wait <= step), looking = waiting[tick % (waiting.length || 1)];
       for (const l of flocks) if (l.on) flockStep(l, step, night); else if (l === looking) appear(l, night); else l.wait = Math.max(0, l.wait - step);
       squirrels.forEach((q, i) => squirrelStep(q, i, step, night));
+      monkeys.forEach((q, i) => monkeyStep(q, i, step));
       draw(step);
     },
-    dispose() { for (const { near, far } of rows.values()) { near?.dispose(); far.dispose(); } if (nuts) nuts.dispose(); shadows.dispose(); for (const m of materials) m.dispose(); },
+    dispose() { for (const { near, far } of rows.values()) { near?.dispose(); far.dispose(); } if (nuts) nuts.dispose(); apes?.dispose(); shadows.dispose(); for (const m of materials) m.dispose(); },
   };
 }

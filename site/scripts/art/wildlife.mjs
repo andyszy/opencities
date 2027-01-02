@@ -49,6 +49,9 @@ for (const p of every) if (!counted.includes(p)) {
   if (near[1] < 100) { out[p] = out[near[0]]; console.log(`${p} takes the birds of ${near[0]}, ${Math.round(near[1])} km away`); } else without.push(p);
 }
 const file = new URL("../../../packages/opencities/src/engine/explore/wildlife-places.json", import.meta.url);
+// A rebuild of the birds keeps each place's monkey. Sightings of monkeys are written beside the birds, and a place without them gets none.
+const had = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+for (const [place, row] of Object.entries(had)) if (row.monkey) (out[place] ??= { birds: row.birds }).monkey = row.monkey;
 writeFileSync(file, `{\n${Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)).map(([p, v]) => `  ${JSON.stringify(p)}: ${JSON.stringify(v)}`).join(",\n")}\n}\n`);
 console.log(`${Object.keys(out).length} of ${every.length} places, without ${without.join(", ") || "none"}, from ${source}, ${checked}`);
 console.log("Common birds without a shape:", [...missing].sort((a, b) => b[1].length - a[1].length).slice(0, 60).map(([n, p]) => `${n} (${p.length}: ${p.slice(0, 2)})`).join("; ") || "none");
