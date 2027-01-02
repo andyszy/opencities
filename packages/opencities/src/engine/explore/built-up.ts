@@ -1,13 +1,13 @@
 /** Scene rings are half meters east and north. Explore uses meters east and south. */
 type Ring = readonly number[];
-type Building = readonly [unknown, unknown, ...number[]];
+export type Building = readonly [string | 0, number, ...number[]];
 
 const CELL = 48;
 const key = (i: number, j: number) => i * 65536 + j;
 const cell = (v: number) => Math.floor(v / CELL);
 
 function ringOf(building: Building): Ring {
-  return building.slice(2);
+  return building.slice(2) as number[];
 }
 
 function inside(x: number, z: number, ring: Ring) {
