@@ -1,9 +1,12 @@
 import * as THREE from "three";
+import { chooseFlock, weigh } from "./bird-choice.ts";
 import { LOOKS } from "./bird-looks.ts";
 import { birdPaint, LOW, squirrelPaint } from "./bird-paint.ts";
 import { type Grass, type Land, type Place, seatsOf, type Spot, type Things, type Wires } from "./bird-seats.ts";
 import { birdShape, type Measures } from "./bird-shape.ts";
 import { away, birdDay, type Habit, habitOf, membersOf, pick, type Seat, staysOf, type Where } from "./bird-ways.ts";
+import { builtUpOf } from "./built-up.ts";
+import { type Habitat, type HabitatMap, habitatReader } from "./habitat.ts";
 import type { World } from "./collide.ts";
 import { patch } from "./patch.ts";
 import type { Roads } from "./roads.ts";
@@ -81,6 +84,14 @@ export function wildlifeOf(scene: THREE.Scene, world: Pick<World, "ground" | "fl
   const birds = animals.birds.map(([id, n]) => { const way = id === "chicken" ? "chicken" : LOOKS[id].way; return { id, n, habit: habitOf(id, way), way }; });
   const stays = staysOf(calendar?.where), today = () => birdDay(calendar?.day());
   let day = stays.size ? today() : "";
+  const map = land as HabitatMap;
+  const builtScore = builtUpOf(map.buildings ?? []);
+  const habitatAt = habitatReader({ land: map, builtUp: builtScore, treesNear: (x, z, far) => things.treesNear(x, z, far), ground: (x, z) => world.ground(x, z) });
+  let habitat: Habitat = "park", habitatX = Infinity, habitatZ = Infinity;
+  const habitatHere = () => {
+    if (Math.hypot(me.x - habitatX, me.z - habitatZ) > 24) { habitat = habitatAt(me.x, me.z); habitatX = me.x; habitatZ = me.z; }
+    return habitat;
+  };
   /** The birds that may turn up for one kind of flock, by day or by night, now or at any time of the year. */
   const may = (slot: Flock["slot"], night: boolean, always = false) => birds.filter(({ id, habit, way }) => (always || !away(stays, id, day)) && (slot === "sky" ? Boolean(habit.sky) && !night : slot === "night" ? way === "owl" && (night || habit.out === "both") : !habit.sky && way !== "owl" && (!night || habit.out === "both"))).map(({ id, n }) => [id, n] as const);
   const listed = (always = false) => [false, true].map((night) => ({ land: may("land", night, always), sky: may("sky", night, always), night: may("night", night, always) }));
@@ -270,10 +281,11 @@ export function wildlifeOf(scene: THREE.Scene, world: Pick<World, "ground" | "fl
     const early = seen < 5;
     l.wait = early ? 0.08 : 0.5;
     if (!l.birds.length) {
-      const n = night ? 1 : 0, turn = flocks.indexOf(l) % 4, fit = l.slot !== "land" ? [] : turn === 1 && wetNear() ? swimmers[n] : turn < 3 ? crowds[n] : [];
+      const n = night ? 1 : 0, turn = flocks.indexOf(l) % 4, wet = wetNear(), here = habitatHere();
       // Where hens walk the streets, one flock is nearly always theirs. By chance alone, a phone with its few flocks often had none.
       const hens = flocks.indexOf(l) === 3 && lists[n].land.some(([id, seen]) => id === "chicken" && seen >= 25) && !flocks.some((o) => o !== l && o.id === "chicken" && o.birds.length) && (early || Math.random() < 0.8);
-      const id = hens ? "chicken" : pick(fit.length ? fit : lists[n][l.slot]);
+      // Downtown keeps today's crowds. Elsewhere the habitat of this spot weighs the place's own list.
+      const id = hens ? "chicken" : l.slot === "land" ? chooseFlock(lists[n].land, here, turn, wet, swimmers[n]) : pick(weigh(lists[n][l.slot], here, wet));
       // A second flock of the same kind is common, and a third looks odd.
       if (id && flocks.filter((o) => o !== l && o.id === id && o.birds.length).length > 1 && Math.random() < 0.8) return;
       if (!id) { l.wait = 3; return; }
